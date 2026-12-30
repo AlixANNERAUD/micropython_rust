@@ -12,7 +12,7 @@
 > [!NOTE]
 > **Version 0.1.** The API can change before version 1.0.
 
-**Run Python scripts inside your Rust program. No `unsafe` in your code, no operating system, no allocator needed.**
+**Run Python scripts inside your Rust program. No `unsafe` to use the API, no operating system, no allocator needed.**
 `micropython` embeds the [MicroPython](https://micropython.org) interpreter in Rust firmware and applications. It is a
 safe `no_std` API for scripting on a microcontroller (ESP32, STM32 and other Cortex-M, RISC-V), on a desktop or in a
 web browser. Your program gives the interpreter a buffer, a place to print and the Rust functions that scripts can call.

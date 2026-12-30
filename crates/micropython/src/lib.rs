@@ -59,7 +59,8 @@
 //!
 //! # Safety
 //!
-//! A program needs no `unsafe` code. The compiler refuses a program that uses an [`Object`] outside
+//! The API needs no `unsafe` code in the program. A program for a web page needs it only to declare
+//! its own imports and exports. The compiler refuses a program that uses an [`Object`] outside
 //! its scope or on another thread. The one unsafe function is [`Interpreter::recover`].
 //!
 //! The crate protects the program from its own mistakes. It does not make a hostile script safe: a

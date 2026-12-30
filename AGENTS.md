@@ -122,3 +122,4 @@ The owner approves each release.
 4. Push the tag `v<version>`. `release.yml` publishes both crates on crates.io
    and creates the GitHub release. A published version cannot change. If the
    workflow fails, run its failed jobs again: it skips a crate that crates.io has.
+   If a file must change, never move the tag: release a new version.

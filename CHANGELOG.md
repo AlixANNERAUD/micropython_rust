@@ -11,8 +11,9 @@ The first version.
 
 ### Added
 
-- `micropython`: a safe API to run MicroPython v1.29.0 in a `no_std` program. A program has no `unsafe` code, no
-  allocator and no Python installation.
+- `micropython`: a safe API to run MicroPython v1.29.0 in a `no_std` program. The API needs no
+  `unsafe` code in the program, no allocator and no Python installation. A program for a web page needs `unsafe` to
+  declare its imports and exports.
   - A `Host` gives the output, the time, the files and the stop of a script.
   - Scripts call Rust functions and closures, and Rust calls Python functions.
   - An exception, a full heap or a deep recursion of a script becomes an `Error`.
