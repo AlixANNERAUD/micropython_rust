@@ -1,3 +1,282 @@
 //! The MicroPython interpreter and a narrow C interface to it.
+//!
+//! This crate has no safe function. Use the crate `micropython`, unless you write another safe
+//! interface. `interface/interface.h` is the reference for each function and its conditions.
+//!
+//! Each function with a `result` parameter returns a status, and always writes `*result`:
+//!
+//! - [`OK`]: the object, or null if the function gives no object.
+//! - [`EXCEPTION`] and [`EXIT`]: the exception.
+//! - [`MEMORY`], [`STACK`] and [`ABORT`]: null.
 
 #![no_std]
+
+use core::ffi::c_void;
+use core::marker::{PhantomData, PhantomPinned};
+
+/// A reference to a Python object that the garbage collector can find.
+#[repr(C)]
+pub struct Cell {
+    data: [u8; 0],
+    marker: PhantomData<(*mut u8, PhantomPinned)>,
+}
+
+/// Status: no error.
+pub const OK: i32 = 0;
+/// Status: a Python exception.
+pub const EXCEPTION: i32 = 1;
+/// Status: the exception `SystemExit`.
+pub const EXIT: i32 = 2;
+/// Status: the MicroPython heap is full.
+pub const MEMORY: i32 = 3;
+/// Status: the stack limit, or a call on another stack.
+pub const STACK: i32 = 4;
+/// Status: `poll` stopped the script.
+pub const ABORT: i32 = 5;
+
+/// Constant: `None`.
+pub const NONE: i32 = 0;
+/// Constant: `False`.
+pub const FALSE: i32 = 1;
+/// Constant: `True`.
+pub const TRUE: i32 = 2;
+
+/// Collection: an empty list.
+pub const LIST: i32 = 0;
+/// Collection: an empty dictionary.
+pub const DICTIONARY: i32 = 1;
+
+/// Output of `str(object)`.
+pub const PRINT_STRING: i32 = 0;
+/// Output of `repr(object)`.
+pub const PRINT_REPRESENTATION: i32 = 1;
+/// Output of the type and the message of an exception.
+pub const PRINT_EXCEPTION: i32 = 2;
+/// Output of the traceback, the type and the message of an exception.
+pub const PRINT_TRACEBACK: i32 = 3;
+
+/// Path: it does not exist.
+pub const PATH_MISSING: i32 = 0;
+/// Path: a directory.
+pub const PATH_DIRECTORY: i32 = 1;
+/// Path: a file.
+pub const PATH_FILE: i32 = 2;
+
+/// Exception type: `BaseException`.
+pub const BASE_EXCEPTION: i32 = 0;
+/// Exception type: `AttributeError`.
+pub const ATTRIBUTE_ERROR: i32 = 1;
+/// Exception type: `ImportError`.
+pub const IMPORT_ERROR: i32 = 2;
+/// Exception type: `IndexError`.
+pub const INDEX_ERROR: i32 = 3;
+/// Exception type: `KeyError`.
+pub const KEY_ERROR: i32 = 4;
+/// Exception type: `NameError`.
+pub const NAME_ERROR: i32 = 5;
+/// Exception type: `NotImplementedError`.
+pub const NOT_IMPLEMENTED_ERROR: i32 = 6;
+/// Exception type: `OSError`.
+pub const OS_ERROR: i32 = 7;
+/// Exception type: `OverflowError`.
+pub const OVERFLOW_ERROR: i32 = 8;
+/// Exception type: `RuntimeError`.
+pub const RUNTIME_ERROR: i32 = 9;
+/// Exception type: `SyntaxError`.
+pub const SYNTAX_ERROR: i32 = 10;
+/// Exception type: `TypeError`.
+pub const TYPE_ERROR: i32 = 11;
+/// Exception type: `ValueError`.
+pub const VALUE_ERROR: i32 = 12;
+
+/// The functions that the Rust program supplies. Only `call` and `lookup` can call this crate.
+#[repr(C)]
+pub struct Functions {
+    /// Write output.
+    pub write: extern "C" fn(host: *mut c_void, text: *const u8, length: usize),
+    /// Give the next byte of the input, or a negative number at the end.
+    pub read_input: extern "C" fn(host: *mut c_void) -> i32,
+    /// Give one of the `PATH_*` constants.
+    pub path_kind: extern "C" fn(host: *mut c_void, path: *const u8, length: usize) -> i32,
+    /// Open a file. A negative result is a negative error number, but not `i32::MIN`.
+    pub open: extern "C" fn(host: *mut c_void, path: *const u8, length: usize) -> i32,
+    /// Read from the open file. The result is the number of bytes, 0 at the end of the file, or
+    /// a negative error number.
+    pub read: extern "C" fn(host: *mut c_void, buffer: *mut u8, length: usize) -> i32,
+    /// Close the open file.
+    pub close: extern "C" fn(host: *mut c_void),
+    /// Give the microseconds of a clock that never goes back.
+    pub monotonic: extern "C" fn(host: *mut c_void) -> u64,
+    /// Give the seconds since 1970, or a negative number if there is no wall clock.
+    pub wall_clock: extern "C" fn(host: *mut c_void) -> i64,
+    /// Wait.
+    pub sleep: extern "C" fn(host: *mut c_void, microseconds: u32),
+    /// Give true to stop the script.
+    pub poll: extern "C" fn(host: *mut c_void) -> bool,
+    /// Call a Rust function. It gives a status and writes the result.
+    pub call: extern "C" fn(
+        function: *const c_void,
+        arguments: *const c_void,
+        count: usize,
+        result: *mut *mut Cell,
+    ) -> i32,
+    /// Find a name in the table of a module. [`OK`] without a result: the name does not exist.
+    pub lookup: extern "C" fn(
+        table: *const c_void,
+        name: *const u8,
+        length: usize,
+        result: *mut *mut Cell,
+    ) -> i32,
+}
+
+unsafe extern "C" {
+    /// Start the interpreter. The result is [`OK`], [`MEMORY`] or [`STACK`].
+    pub fn micropython_start(
+        heap: *mut c_void,
+        length: usize,
+        stack_top: *mut c_void,
+        stack_limit: usize,
+    ) -> i32;
+    /// Stop the interpreter. It uses the heap no more.
+    pub fn micropython_stop();
+    /// Set the functions and the stack for the calls until [`micropython_leave`].
+    pub fn micropython_enter(
+        functions: *const Functions,
+        host: *mut c_void,
+        stack_top: *mut c_void,
+        stack_limit: usize,
+        poll_interval: u32,
+    );
+    /// Remove all cells.
+    pub fn micropython_leave();
+
+    /// Run source text, or evaluate one expression.
+    pub fn micropython_run_source(
+        source: *const u8,
+        length: usize,
+        evaluate: bool,
+        result: *mut *mut Cell,
+    ) -> i32;
+    /// Run a file with a list or a tuple of arguments, or null.
+    #[cfg(feature = "import")]
+    pub fn micropython_run_file(
+        path: *const u8,
+        length: usize,
+        arguments: *const Cell,
+        result: *mut *mut Cell,
+    ) -> i32;
+    /// Read a name of `__main__`. [`OK`] without a result: the name does not exist.
+    pub fn micropython_get_global(name: *const u8, length: usize, result: *mut *mut Cell) -> i32;
+    /// Write a name of `__main__`.
+    pub fn micropython_set_global(
+        name: *const u8,
+        length: usize,
+        value: *const Cell,
+        result: *mut *mut Cell,
+    ) -> i32;
+    /// Make a module from a table.
+    pub fn micropython_new_module(
+        name: *const u8,
+        length: usize,
+        table: *const c_void,
+        result: *mut *mut Cell,
+    ) -> i32;
+
+    /// Give `None`, `False` or `True`.
+    pub fn micropython_new_constant(constant: i32, result: *mut *mut Cell) -> i32;
+    /// Make an integer.
+    pub fn micropython_new_integer(value: i64, result: *mut *mut Cell) -> i32;
+    /// Make a floating-point number.
+    #[cfg(feature = "float")]
+    pub fn micropython_new_float(value: f32, result: *mut *mut Cell) -> i32;
+    /// Make a string from UTF-8 text.
+    pub fn micropython_new_string(data: *const u8, length: usize, result: *mut *mut Cell) -> i32;
+    /// Make a `bytes` object.
+    pub fn micropython_new_bytes(data: *const u8, length: usize, result: *mut *mut Cell) -> i32;
+    /// Make an empty list or dictionary.
+    pub fn micropython_new_collection(kind: i32, result: *mut *mut Cell) -> i32;
+    /// Make a tuple of the items of a list or a tuple.
+    pub fn micropython_new_tuple(items: *const Cell, result: *mut *mut Cell) -> i32;
+    /// Make a function object for a Rust function.
+    pub fn micropython_new_function(function: *const c_void, result: *mut *mut Cell) -> i32;
+    /// Make an exception. `kind` is one of the exception type constants.
+    pub fn micropython_new_exception(
+        kind: i32,
+        message: *const u8,
+        length: usize,
+        result: *mut *mut Cell,
+    ) -> i32;
+    /// Make a second cell for the same object.
+    pub fn micropython_copy(cell: *const Cell, result: *mut *mut Cell) -> i32;
+    /// Read one of the arguments that `call` received.
+    pub fn micropython_argument(
+        arguments: *const c_void,
+        index: usize,
+        result: *mut *mut Cell,
+    ) -> i32;
+    /// Remove a cell.
+    pub fn micropython_release(cell: *mut Cell);
+
+    /// Give [`NONE`], [`FALSE`], [`TRUE`], or -1 for another object.
+    pub fn micropython_constant(cell: *const Cell) -> i32;
+    /// Test if the type of the object is an exception type or a subclass of it.
+    pub fn micropython_is_kind(cell: *const Cell, kind: i32) -> bool;
+    /// Give the data of a string or of a `bytes` object, or null for another type. The data of a
+    /// string can be invalid UTF-8.
+    pub fn micropython_string(cell: *const Cell, bytes: bool, length: *mut usize) -> *const u8;
+    /// Give the name of the type. It can be invalid UTF-8.
+    pub fn micropython_type_name(cell: *const Cell, length: *mut usize) -> *const u8;
+    /// Read an integer.
+    pub fn micropython_get_integer(
+        cell: *const Cell,
+        value: *mut i64,
+        result: *mut *mut Cell,
+    ) -> i32;
+    /// Read a number as a floating-point number.
+    #[cfg(feature = "float")]
+    pub fn micropython_get_float(cell: *const Cell, value: *mut f32, result: *mut *mut Cell)
+    -> i32;
+    /// Give the result of `len(object)`.
+    pub fn micropython_length(cell: *const Cell, length: *mut usize, result: *mut *mut Cell)
+    -> i32;
+
+    /// Call an object with a list or a tuple of arguments, or null.
+    pub fn micropython_call(
+        function: *const Cell,
+        arguments: *const Cell,
+        result: *mut *mut Cell,
+    ) -> i32;
+    /// Append an object to a list. The first cell must hold a list.
+    pub fn micropython_append(list: *const Cell, value: *const Cell, result: *mut *mut Cell)
+    -> i32;
+    /// Read an attribute.
+    pub fn micropython_get_attribute(
+        cell: *const Cell,
+        name: *const u8,
+        length: usize,
+        result: *mut *mut Cell,
+    ) -> i32;
+    /// Give the result of `object[key]`.
+    pub fn micropython_get_item(cell: *const Cell, key: *const Cell, result: *mut *mut Cell)
+    -> i32;
+    /// Do `object[key] = value`.
+    pub fn micropython_set_item(
+        cell: *const Cell,
+        key: *const Cell,
+        value: *const Cell,
+        result: *mut *mut Cell,
+    ) -> i32;
+    /// Give the result of `iter(object)`.
+    pub fn micropython_iterate(cell: *const Cell, result: *mut *mut Cell) -> i32;
+    /// Give the next object of an iterator. [`OK`] without a result: the iterator is at the end.
+    pub fn micropython_next(iterator: *const Cell, result: *mut *mut Cell) -> i32;
+    /// Print an object. `write` gives false to stop the output, and this raises `OSError`.
+    /// `write` must not call this interface: a script could then free the text.
+    pub fn micropython_print(
+        cell: *const Cell,
+        kind: i32,
+        write: extern "C" fn(context: *mut c_void, text: *const u8, length: usize) -> bool,
+        context: *mut c_void,
+        result: *mut *mut Cell,
+    ) -> i32;
+}
