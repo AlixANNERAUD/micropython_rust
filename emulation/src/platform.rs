@@ -5,10 +5,32 @@
 
 #![allow(unsafe_code)]
 // Not each program of this package uses each function.
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
 
 use core::fmt::{self, Write};
 use core::panic::PanicInfo;
+
+/// The number of bytes of the stack that `work` uses. It must be less than 16 KB.
+#[inline(never)]
+pub fn stack_used(work: impl FnOnce()) -> usize {
+    const WINDOW: usize = 16 * 1024;
+    const PATTERN: u32 = 0xA5A5_A5A5;
+    let marker = 0u32;
+    let top = core::hint::black_box(&raw const marker).addr();
+    // Not the words just below the marker, which are the frame of this function.
+    let words = (top - WINDOW..top - 256).step_by(4);
+    for address in words.clone() {
+        // SAFETY: The stack of each emulated machine has at least 16 KB free here, and no
+        // value is there.
+        unsafe { (address as *mut u32).write_volatile(PATTERN) };
+    }
+    work();
+    let mut used = words.skip_while(|&address| {
+        // SAFETY: As above. The words have a value.
+        unsafe { (address as *const u32).read_volatile() == PATTERN }
+    });
+    used.next().map_or(256, |address| top - address)
+}
 
 /// Run the program. `black_box` keeps its code out of the caller: on Cortex-M, the floating-point
 /// unit is off until the startup turns it on.
