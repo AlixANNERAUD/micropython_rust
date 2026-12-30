@@ -4,10 +4,50 @@ version = "0.1.0+micropython.1.29.0"
 description = "MicroPython sources, build script and a narrow C interface"
 links = "micropython"
 publish = false
+# The files of the build and their licenses. The `!` lines are files of `py/` that are empty in
+# each configuration: native code, precompiled code, threads, the interactive prompt, the profiler
+# and complex numbers.
+include = [
+    "/build.rs",
+    "/build/**",
+    "/interface/**",
+    "/src/**",
+    "/LICENSE-APACHE",
+    "/LICENSE-MIT",
+    "/NOTICE",
+    "/micropython/LICENSE",
+    "/micropython/py/*.h",
+    "/micropython/py/*.c",
+    "!/micropython/py/asm*.c",
+    "!/micropython/py/emitinline*.c",
+    "!/micropython/py/emitn*.c",
+    "!/micropython/py/frozenmod.c",
+    "!/micropython/py/modcmath.c",
+    "!/micropython/py/modthread.c",
+    "!/micropython/py/modweakref.c",
+    "!/micropython/py/nativeglue.c",
+    "!/micropython/py/objcomplex.c",
+    "!/micropython/py/objringio.c",
+    "!/micropython/py/objtemplate.c",
+    "!/micropython/py/persistentcode.c",
+    "!/micropython/py/profile.c",
+    "!/micropython/py/pystack.c",
+    "!/micropython/py/repl.c",
+    "!/micropython/py/showbc.c",
+    "/micropython/extmod/modjson.c",
+    "/micropython/extmod/modplatform.h",
+    "/micropython/extmod/modtime.c",
+    "/micropython/extmod/modtime.h",
+    "/micropython/lib/libm/*.c",
+    "/micropython/lib/libm/*.h",
+    "/micropython/shared/readline/readline.h",
+]
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+# The code of this crate, then MicroPython (MIT) and the functions of Sun Microsystems in
+# `lib/libm` of MicroPython. `NOTICE` has the details.
+license = "(MIT OR Apache-2.0) AND MIT AND SunPro"
 repository.workspace = true
 
 [features]
