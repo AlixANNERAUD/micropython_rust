@@ -15,6 +15,8 @@ mr-boxington = "latest"
 # C library for the targets, because the crate has its own headers. A new system
 # header is a compile error in the RISC-V builds and in `cross-clang` only:
 # `gcc-arm-none-eabi` recommends newlib, so apt installs it with the compiler.
+# These emulators have no fixed version: on `ubuntu-latest`, they change with the
+# runner image. Only the Espressif QEMU of `test-emulated-xtensa` has one.
 [bootstrap.packages]
 "apt:gcc-arm-none-eabi" = { os = "linux" }
 "apt:gcc-riscv64-unknown-elf" = { os = "linux" }
@@ -37,8 +39,11 @@ AR_riscv32imafc_unknown_none_elf = "riscv64-unknown-elf-ar"
 features = "import,float,big-integers,json,math,time,sys,input,extended-language"
 
 [tasks.fmt]
-description = "Check the format of the workspace"
-run = "cargo fmt --all --check"
+description = "Check the format of the workspace and of emulation/"
+run = [
+  "cargo fmt --all --check",
+  "cargo fmt --manifest-path emulation/Cargo.toml --all --check",
+]
 
 [tasks.clippy]
 description = "Run clippy on the workspace, with no feature and with all features"
@@ -184,17 +189,44 @@ mbx build -p micropython --target xtensa-esp32-none-elf -Zbuild-std=core --featu
 """
 
 [tasks.test-emulated]
-description = "Run the test program of emulation/ in QEMU: Cortex-M4F, riscv32imac and riscv32imafc"
+description = "Run the test program of emulation/ in QEMU: Cortex-M4F (GCC and Clang), riscv32imac and riscv32imafc"
 # Its own Cargo workspace. The QEMU runner of each target is in
 # emulation/.cargo/config.toml; the link arguments come from its build script,
 # because `RUSTFLAGS` replaces the flags of that file.
 dir = "{{config_root}}/emulation"
 env.RUSTFLAGS = "-D warnings"
-run = [
-  "cargo run --release --target thumbv7em-none-eabihf",
-  "cargo run --release --target riscv32imac-unknown-none-elf",
-  "cargo run --release --target riscv32imafc-unknown-none-elf",
-]
+# Clippy for emulation/ runs here, because it needs a target. Each build also runs with a collection
+# at each allocation.
+run = """
+set -e
+cargo clippy --release --target thumbv7em-none-eabihf --bins
+for feature in "" micropython-sys/collect-always; do
+  for target in thumbv7em-none-eabihf riscv32imac-unknown-none-elf riscv32imafc-unknown-none-elf; do
+    cargo run --release --target $target --features "$feature"
+  done
+  CC_thumbv7em_none_eabihf=clang CFLAGS_thumbv7em_none_eabihf=-nostdlibinc CARGO_TARGET_DIR=target/clang \\
+    cargo run --release --target thumbv7em-none-eabihf --features "$feature"
+done
+"""
+
+# As the `cross-esp*` tasks: it needs `mise run install-esp` first, and calls mbx directly.
+[tasks.test-emulated-xtensa]
+description = "Run the test program of emulation/ on the emulated ESP32-S3 and ESP32"
+dir = "{{config_root}}/emulation"
+# The Espressif fork of QEMU. It needs the libraries libgcrypt, libpixman, libSDL2 and libslirp.
+tools = { "github:espressif/qemu" = { version = "esp-develop-9.2.2-20261109", asset_pattern = "qemu-xtensa-softmmu-*-{{ arch() | replace(from='arm64', to='aarch64') | replace(from='x64', to='x86_64') }}-linux-gnu.tar.xz" } }
+env.RUSTFLAGS = "-D warnings"
+run = """
+set -e
+. "${ESP_EXPORT:-$HOME/export-esp.sh}"
+export RUSTUP_TOOLCHAIN="${ESP_TOOLCHAIN:-esp}"
+for core in esp32s3 esp32; do
+  export CC_xtensa_${core}_none_elf=xtensa-$core-elf-gcc AR_xtensa_${core}_none_elf=xtensa-$core-elf-ar
+  for feature in "" micropython-sys/collect-always; do
+    mbx run --release --target xtensa-$core-none-elf -Zbuild-std=core --features "$feature"
+  done
+done
+"""
 
 [tasks.fuzz]
 description = "Fuzz the interpreter with random source text for one minute (MICROPYTHON_FUZZ_SECONDS sets the duration)"
@@ -267,6 +299,8 @@ cargo update
 cargo check --workspace --lib
 cargo check --workspace --lib --all-features
 cargo check -p micropython --target thumbv7em-none-eabihf --features {{vars.features}}
+# One linked program. Its own lock file selects the releases.
+cargo build --locked --release --manifest-path emulation/Cargo.toml --target thumbv7em-none-eabihf
 """
 
 [tasks.doc]

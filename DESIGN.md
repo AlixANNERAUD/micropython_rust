@@ -52,7 +52,7 @@ No lock and no critical section is held during a call to `Host`. Each `Host` fun
 
 ## Modules in Rust
 
-A `Module` is a constant table of names and values. It stays in flash. The interpreter allocates one module object with a `__getattr__` function that searches the table, and it creates a function object when a script reads the name. With 140 functions, a small script that calls one of them needs a heap of 1.6 KB on Cortex-M4. If it stores all 140 functions in an object first, it needs 22.6 KB. Rust does not know the layout of a MicroPython structure. There is no registration of single functions at run time, because no test showed a need for it.
+A `Module` is a constant table of names and values. It stays in flash. The interpreter allocates one module object with a `__getattr__` function that searches the table, and it creates a function object when a script reads the name. With 140 functions, a small script that calls one of them needs a heap of 1.6 KB on Cortex-M4. If it stores all 140 functions in an object first, it needs 22.6 KB (`emulation/src/bin/table.rs`). Rust does not know the layout of a MicroPython structure. There is no registration of single functions at run time, because no test showed a need for it.
 
 ## Risks
 

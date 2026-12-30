@@ -184,6 +184,43 @@ jobs:
           cache-key-suffix: ${{ matrix.task }}
       - run: mise run ${{ matrix.task }}
 
+  emulated:
+    name: Emulated (Cortex-M4F, riscv32imac, riscv32imafc)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: jdx/mise-action@v5
+      # C compilers and emulators of `[bootstrap.packages]` in mise.toml.
+      - run: sudo apt-get update && mise bootstrap packages apply --yes
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: emulated
+      - run: mise run test-emulated
+
+  emulated-xtensa:
+    name: Emulated (ESP32-S3, ESP32)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: jdx/mise-action@v5
+      - run: mise run install-esp
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The libraries of the Espressif QEMU.
+      - run: sudo apt-get update && sudo apt-get install -y libgcrypt20 libpixman-1-0 libsdl2-2.0-0 libslirp0
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: emulated-xtensa
+      - run: mise run test-emulated-xtensa
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   tables:
     name: Generated tables
     runs-on: ubuntu-latest
@@ -267,7 +304,7 @@ jobs:
   required:
     name: Required checks
     if: always()
-    needs: [fmt, clippy, test, stress, compile-fail, sanitizers, cross, xtensa, tables, micropython, msrv, docs, package, deny]
+    needs: [fmt, clippy, test, stress, compile-fail, sanitizers, cross, xtensa, emulated, emulated-xtensa, tables, micropython, msrv, docs, package, deny]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
