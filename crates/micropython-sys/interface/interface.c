@@ -28,10 +28,11 @@ MP_REGISTER_ROOT_POINTER(struct _micropython_cell_t *micropython_cells);
 
 #define MAIN_DICTIONARY (&MP_STATE_VM(dict_main))
 
-// MicroPython's jump code does not restore all floating-point registers that a function must
-// preserve, and Rust can use the others. This makes the compiler save them at the start of the
-// function, and restore them at the end. GCC ignores the registers that
-// the build reserves (`-ffixed-*`), so the C code must not change those.
+// UPSTREAM(float-registers-after-jump): MicroPython's jump code does not restore all
+// floating-point registers that a function must preserve, and Rust can use the others. This makes
+// the compiler save them at the start of the function, and restore them at the end. GCC ignores
+// the registers that the build reserves (`-ffixed-*`), so the C code must not change those.
+// Remove this macro and `reserved_registers` in `build.rs` when the jump code saves all of them.
 #if defined(__aarch64__)
 #define SAVE_FLOAT_REGISTERS() __asm__ volatile ("" ::: "d8", "d9", "d10", "d11", "d12", "d13", "d14", "d15")
 #elif defined(__arm__) && defined(__ARM_FP)
@@ -354,6 +355,10 @@ static mp_obj_t table_call(mp_obj_t self, size_t count, size_t keyword_count, co
 
 static MP_DEFINE_CONST_OBJ_TYPE(table_type, MP_QSTR_function, MP_TYPE_FLAG_NONE, call, table_call);
 
+// UPSTREAM(import-after-memory-error): `mp_obj_new_module` adds the name to the loaded modules
+// before it allocates the module. If the allocation raises, the name stays with a null value, and
+// the next `import` of the name uses the null pointer. This function removes such names. Remove it
+// and `micropython_import` when MicroPython adds only a complete module.
 void micropython_forget_incomplete_modules(void) {
     mp_map_t *map = &MP_STATE_VM(mp_loaded_modules_dict).map;
     for (size_t i = 0; i < map->alloc; i++) {
