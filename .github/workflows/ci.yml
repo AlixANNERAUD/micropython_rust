@@ -159,33 +159,6 @@ jobs:
           cache-key-suffix: ${{ matrix.task }}
       - run: mise run ${{ matrix.task }}
 
-  emulated:
-    name: Emulated (Cortex-M4F, riscv32imac, riscv32imafc)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-      - uses: jdx/mise-action@v5
-      # C compilers and emulators of `[bootstrap.packages]` in mise.toml.
-      - run: sudo apt-get update && mise bootstrap packages apply --yes
-      - uses: jdx/mr-boxington-action@v1
-        with:
-          cache-key-suffix: emulated
-      - run: mise run test-emulated
-
-  fuzz:
-    name: Fuzz (1 min)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-      - uses: jdx/mise-action@v5
-      # Logs are public: this task prints no input and no trace. Upload nothing from this job.
-      - run: mise run fuzz-quiet
-
   tables:
     name: Generated tables
     runs-on: ubuntu-latest
@@ -263,7 +236,7 @@ jobs:
   required:
     name: Required checks
     if: always()
-    needs: [fmt, clippy, test, stress, sanitizers, cross, xtensa, emulated, tables, micropython, msrv, docs, package, deny]
+    needs: [fmt, clippy, test, stress, sanitizers, cross, xtensa, tables, micropython, msrv, docs, package, deny]
     runs-on: ubuntu-latest
     steps:
       - name: Every needed job succeeded

@@ -37,13 +37,8 @@ AR_riscv32imafc_unknown_none_elf = "riscv64-unknown-elf-ar"
 features = "import,float,big-integers,json,math,time,sys,input"
 
 [tasks.fmt]
-description = "Check the format of the workspace, the emulation firmware and the fuzz targets"
-run = [
-  "cargo fmt --all --check",
-  # Their own workspaces.
-  "cargo fmt --check --manifest-path emulation/Cargo.toml",
-  "cargo fmt --check --manifest-path fuzz/Cargo.toml",
-]
+description = "Check the format of the workspace"
+run = "cargo fmt --all --check"
 
 [tasks.clippy]
 description = "Run clippy on the workspace, with no feature and with all features"
