@@ -369,10 +369,13 @@ static mp_obj_t new_module_body(const request_t *request) {
         || mp_module_get_builtin(name, true) != MP_OBJ_NULL) {
         mp_raise_ValueError(MP_ERROR_TEXT("module exists"));
     }
-    // Make this object first. A module without it must not exist.
-    mp_obj_t table = new_rust_object(&table_type, request->value);
-    mp_obj_t module = mp_obj_new_module(name);
-    mp_store_attr(module, MP_QSTR___getattr__, table);
+    // Make the complete module before `import` can find it, because each step can raise.
+    mp_module_context_t *module = mp_obj_malloc(mp_module_context_t, &mp_type_module);
+    mp_obj_t globals = mp_obj_new_dict(2);
+    module->module.globals = MP_OBJ_TO_PTR(globals);
+    mp_obj_dict_store(globals, MP_OBJ_NEW_QSTR(MP_QSTR___name__), MP_OBJ_NEW_QSTR(name));
+    mp_obj_dict_store(globals, MP_OBJ_NEW_QSTR(MP_QSTR___getattr__), new_rust_object(&table_type, request->value));
+    mp_obj_dict_store(MP_OBJ_FROM_PTR(&MP_STATE_VM(mp_loaded_modules_dict)), MP_OBJ_NEW_QSTR(name), MP_OBJ_FROM_PTR(module));
     return MP_OBJ_NULL;
 }
 

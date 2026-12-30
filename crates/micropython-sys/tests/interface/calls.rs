@@ -74,6 +74,25 @@ fn module() {
     assert_eq!(host.output, "42 None <module 'host'>\n3\nFalse\n");
 }
 
+/// A module is complete, or it does not exist.
+#[test]
+fn module_without_memory() {
+    with(&mut Host::default(), || {
+        // Each cell uses one block of the heap.
+        let mut cells: Vec<_> = std::iter::from_fn(|| Handle::constant(NONE).ok()).collect();
+        let mut failures = 0;
+        while let Err(failure) = new_module("host", &MODULE) {
+            assert_eq!(failure.status, MEMORY);
+            failures += 1;
+            cells.pop();
+        }
+        assert!(failures > 5);
+        cells.clear();
+        let number = evaluate("__import__('host').number").unwrap();
+        assert_eq!(number.as_integer().unwrap(), 42);
+    });
+}
+
 #[test]
 fn failures_of_rust_functions() {
     let mut host = Host::default();
