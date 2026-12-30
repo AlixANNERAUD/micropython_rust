@@ -120,6 +120,6 @@ The function does not follow symbolic links.
 - `.mpy` files are not loaded. A module has no `__file__`.
 - A file `time.py`, `json.py` or `io.py` replaces the module of this name. `math`, `sys`, `builtins` and your modules
   in Rust come before a file.
-- Paths are at most 127 bytes: see [the limits](../reference/limits.md).
+- Paths are at most 127 bytes on a 32-bit target, and 255 bytes on a 64-bit target: see [the limits](../reference/limits.md).
 
 The example `desktop` in `crates/micropython/examples/` reads files of the file system. It does not check the paths.
