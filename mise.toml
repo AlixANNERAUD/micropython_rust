@@ -7,7 +7,7 @@ min_version = "2026.9.2"
 # `targets` are the cross targets of the `cross-*` tasks. `mr_boxington` routes
 # Cargo through mbx, a shared build cache: C objects and build script outputs
 # are restored instead of recompiled.
-rust = { version = "stable", components = "rustfmt,clippy,llvm-tools", targets = "thumbv7em-none-eabihf,thumbv8m.main-none-eabihf,riscv32imac-unknown-none-elf,riscv32imafc-unknown-none-elf", mr_boxington = true }
+rust = { version = "stable", components = "rustfmt,clippy,llvm-tools", targets = "thumbv6m-none-eabi,thumbv7em-none-eabihf,thumbv8m.main-none-eabihf,riscv32imac-unknown-none-elf,riscv32imafc-unknown-none-elf", mr_boxington = true }
 mr-boxington = "latest"
 
 # C compilers and emulators (`mise bootstrap packages apply`), for Debian 13 or
@@ -85,6 +85,14 @@ env.CARGO_TARGET_DIR = "target/sanitizers"
 # An explicit --target keeps the build scripts without instrumentation.
 # The texts of `compile_fail` are those of stable Rust, not of nightly Rust.
 run = "cargo test --workspace --features {{vars.features}} --target \"$(rustc -vV | sed -n 's/^host: //p')\" -- --skip compile_fail"
+
+[tasks.cross-thumbv6m]
+description = "Build the crates for Cortex-M0+ (thumbv6m-none-eabi, no atomic exchange), with no feature and with all features"
+env.RUSTFLAGS = "-D warnings"
+run = [
+  "cargo build -p micropython --target thumbv6m-none-eabi",
+  "cargo build -p micropython --target thumbv6m-none-eabi --features {{vars.features}}",
+]
 
 [tasks.cross-thumbv7em]
 description = "Build the crates for Cortex-M4F and M7 (thumbv7em-none-eabihf), with no feature and with all features"

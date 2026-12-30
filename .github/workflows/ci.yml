@@ -130,6 +130,7 @@ jobs:
       fail-fast: false
       matrix:
         task:
+          - cross-thumbv6m
           - cross-thumbv7em
           - cross-thumbv8m
           - cross-riscv32imac

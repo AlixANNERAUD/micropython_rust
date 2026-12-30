@@ -88,7 +88,7 @@ apply` for the C compilers and the emulators. `mise tasks` lists all tasks.
 | `mise run check` | Run before you push: format, clippy, host tests, two cross builds, MicroPython submodule. |
 | `mise run test` | Host tests. Arguments go to `cargo test`. |
 | `mise run test-all-features`, `test-stress`, `test-sanitizers` | Host tests with all features, with a collection at each allocation, with sanitizers. |
-| `mise run cross-<target>`, `cross-clang` | Cross builds: `thumbv7em`, `thumbv8m`, `riscv32imac`, `riscv32imafc`. |
+| `mise run cross-<target>`, `cross-clang` | Cross builds: `thumbv6m`, `thumbv7em`, `thumbv8m`, `riscv32imac`, `riscv32imafc`. |
 | `mise run install-esp`, then `cross-esp32s3`, `cross-esp32` | Xtensa builds. |
 | `mise run test-emulated` | Run the test program in QEMU. |
 | `mise run fuzz` | Fuzz the interpreter. |
