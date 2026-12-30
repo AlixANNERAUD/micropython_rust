@@ -60,13 +60,26 @@
 #define MICROPY_PY_BUILTINS_BYTEARRAY (MICROPYTHON_FEATURE_EXTENDED_LANGUAGE)
 #define MICROPY_PY_ASYNC_AWAIT (MICROPYTHON_FEATURE_EXTENDED_LANGUAGE)
 #define MICROPY_PY_ASSIGN_EXPR (MICROPYTHON_FEATURE_EXTENDED_LANGUAGE)
+#define MICROPY_PY_BUILTINS_STR_COUNT (MICROPYTHON_FEATURE_EXTENDED_METHODS)
+#define MICROPY_PY_BUILTINS_STR_PARTITION (MICROPYTHON_FEATURE_EXTENDED_METHODS)
+#define MICROPY_PY_BUILTINS_STR_SPLITLINES (MICROPYTHON_FEATURE_EXTENDED_METHODS)
+#define MICROPY_PY_ALL_SPECIAL_METHODS (MICROPYTHON_FEATURE_EXTENDED_METHODS)
+#define MICROPY_PY_ALL_INPLACE_SPECIAL_METHODS (MICROPYTHON_FEATURE_EXTENDED_METHODS)
+#define MICROPY_PY_REVERSE_SPECIAL_METHODS (MICROPYTHON_FEATURE_EXTENDED_METHODS)
+#define MICROPY_PY_DELATTR_SETATTR (MICROPYTHON_FEATURE_EXTENDED_METHODS)
+#define MICROPY_PY_BUILTINS_NOTIMPLEMENTED (MICROPYTHON_FEATURE_EXTENDED_METHODS)
+// For `str.encode`, `bytes.decode` and `object.__setattr__`. It also makes other behaviour
+// nearer to Python: `__class__`, `__dict__`, `__name__`, `super().__init__()` and syntax errors.
+// `objstringio.c` does not have it: see `closed_string.h`.
+#define MICROPY_CPYTHON_COMPAT (MICROPYTHON_FEATURE_EXTENDED_METHODS)
 // `time.time()` does not fit in a small integer of a 32-bit target.
 #define MICROPY_PY_TIME_TIME_TIME_NS (MICROPYTHON_FEATURE_TIME && MICROPYTHON_FEATURE_BIG_INTEGERS)
 #define MICROPY_PY_TIME_CUSTOM_SLEEP (1)
 #define MICROPY_EPOCH_IS_1970 (1)
 // UPSTREAM(#6): without `MICROPY_CPYTHON_COMPAT`, `from name import *` reads the
 // loaded object as a module and does not check its type. With `sys.modules`, a script can put
-// another object there. Do not set this to 1 before MicroPython checks the type.
+// another object there. Do not set this to 1 before MicroPython checks the type. With
+// `MICROPY_CPYTHON_COMPAT`, it reads `__dict__`, and `star_import.h` checks its type.
 #define MICROPY_PY_SYS_MODULES (0)
 
 // For the tests: a collection before each allocation.

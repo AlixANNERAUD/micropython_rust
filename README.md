@@ -138,6 +138,7 @@ All features are off by default.
 | `float` | Floating-point numbers in single precision, and the `/` operator. Without it, use `//` |
 | `big-integers` | Integers of any size. Without it, an integer has one bit less than a machine word (31 bits on a 32-bit target), and a larger result raises `OverflowError` |
 | `extended-language` | Slices (`text[1:3]`), f-strings, `%` formatting, `bytearray`, `async` and `await`, and the `:=` operator |
+| `extended-methods` | `str.count`, `splitlines`, `partition` and `encode`, `bytes.decode`, the operator methods of a class such as `__mul__` and `__radd__`, `__setattr__`, `__delattr__` and `NotImplemented`. Adds 2.8 kB of flash on a Cortex-M4F |
 | `json` | The `json` module |
 | `math` | The `math` module. Enables `float` |
 | `time` | The `time` module: sleep and ticks. `time.time()` also needs `big-integers` |
@@ -152,8 +153,9 @@ smallest configuration, because flash and RAM have priority. Scripts have functi
 exceptions, comprehensions, `with`, lists, tuples, dictionaries and sets.
 
 Without the feature `extended-language`, a script has no slices, f-strings, `%` formatting (use `str.format`),
-`bytearray`, `async` and `await`, or the `:=` operator. Multiple inheritance, threads, native code emitters and `.mpy` files
-are never available. The modules of MicroPython for hardware, such as `machine`, are not included: you decide which
+`bytearray`, `async` and `await`, or the `:=` operator. Without the feature `extended-methods`, `str` has no `count`,
+`splitlines`, `partition` or `encode`, `bytes` has no `decode`, and the operator methods of a class work only for `+`,
+`-` and the comparisons. Multiple inheritance, threads, native code emitters and `.mpy` files are never available. The modules of MicroPython for hardware, such as `machine`, are not included: you decide which
 hardware a script can reach, and you give it Rust functions for that.
 
 ## Which microcontrollers are planned?

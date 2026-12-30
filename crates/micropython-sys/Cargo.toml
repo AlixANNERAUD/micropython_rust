@@ -60,6 +60,7 @@ time = []
 sys = []
 input = []
 extended-language = []
+extended-methods = []
 # For the tests only: a garbage collection at each allocation.
 collect-always = []
 

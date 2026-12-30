@@ -22,6 +22,7 @@ all = [
     "sys",
     "input",
     "extended-language",
+    "extended-methods",
 ]
 import = ["micropython/import"]
 float = ["micropython/float"]
@@ -32,6 +33,7 @@ time = ["micropython/time"]
 sys = ["micropython/sys"]
 input = ["micropython/input"]
 extended-language = ["micropython/extended-language"]
+extended-methods = ["micropython/extended-methods"]
 
 [dependencies]
 micropython = { path = "../crates/micropython" }

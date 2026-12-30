@@ -175,6 +175,11 @@ int32_t micropython_start(void *heap, size_t length, void *stack_top, size_t sta
         return MICROPYTHON_MEMORY;
     }
     set_stack(stack_top, stack_limit);
+    #if MICROPY_PY_BUILTINS_STR_SPLITLINES && MICROPY_PY_BUILTINS_BYTEARRAY
+    // UPSTREAM(#19): `bytearray.splitlines` can read one byte after the array. This
+    // byte must be in the memory of the program when the array is at the end of the heap.
+    length--;
+    #endif
     gc_init(heap, (uint8_t *)heap + length);
     #if MICROPY_GC_ALLOC_THRESHOLD
     MP_STATE_MEM(gc_alloc_threshold) = 0;

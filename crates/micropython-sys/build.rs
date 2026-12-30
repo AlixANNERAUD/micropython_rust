@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 /// Each Cargo feature. `mpconfigport.h` reads `MICROPYTHON_FEATURE_<NAME>`.
-const FEATURES: [&str; 10] = [
+const FEATURES: [&str; 11] = [
     "IMPORT",
     "FLOAT",
     "BIG_INTEGERS",
@@ -20,6 +20,7 @@ const FEATURES: [&str; 10] = [
     "SYS",
     "INPUT",
     "EXTENDED_LANGUAGE",
+    "EXTENDED_METHODS",
     "COLLECT_ALWAYS",
 ];
 
@@ -327,7 +328,7 @@ fn main() {
     build.flag("-Wno-unused-parameter").flag("-Wpointer-arith");
     generate(&build, &manifest, &output, &sources);
 
-    let (checked_sources, others): (Vec<_>, Vec<_>) = sources
+    let (checked_sources, mut others): (Vec<_>, Vec<_>) = sources
         .iter()
         .partition(|path| CHECKED_SOURCES.iter().any(|name| path.ends_with(name)));
     let mut checked = build.clone();
@@ -337,6 +338,24 @@ fn main() {
         .files(checked_sources);
     for object in checked.compile_intermediates() {
         build.object(object);
+    }
+    // `MICROPY_CPYTHON_COMPAT`, which this feature sets, adds a fault to each of these files. Only
+    // its header of `interface/` corrects it.
+    if feature("EXTENDED_METHODS") {
+        for (source, header) in [
+            ("runtime.c", "star_import.h"),
+            ("objstringio.c", "closed_string.h"),
+        ] {
+            others.retain(|path| !path.ends_with(source));
+            let mut corrected = build.clone();
+            corrected
+                .flag("-include")
+                .flag(manifest.join("interface").join(header))
+                .file(micropython.join("py").join(source));
+            for object in corrected.compile_intermediates() {
+                build.object(object);
+            }
+        }
     }
     build.files(others);
     let assembly = manifest.join("interface/xtensa.S");
