@@ -87,6 +87,25 @@ fn line_ends_of_the_input() {
     );
 }
 
+/// The `\n` after a `\r` can come in the next call of `run`.
+#[cfg(feature = "input")]
+#[test]
+fn line_end_between_two_runs() {
+    let mut host = TestHost {
+        input: b"one\r\ntwo\r\n".to_vec(),
+        ..TestHost::default()
+    };
+    let _lock = lock();
+    let mut heap = heap(65536);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    for _ in 0..2 {
+        interpreter.run(&mut host, |python| {
+            python.execute("print(input())").unwrap()
+        });
+    }
+    assert_eq!(host.text(), "one\ntwo\n");
+}
+
 #[cfg(feature = "time")]
 #[test]
 fn time() {
