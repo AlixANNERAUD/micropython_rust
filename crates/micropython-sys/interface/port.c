@@ -1,0 +1,237 @@
+// The functions that MicroPython expects from a port. They call the Rust program.
+#include "state.h"
+#include "py/builtin.h"
+#include "py/lexer.h"
+#include "py/mperrno.h"
+#include "py/mphal.h"
+#include "py/reader.h"
+#include "py/runtime.h"
+
+micropython_state_t micropython_state;
+
+#define HOST(function, ...) micropython_state.functions->function(micropython_state.host, ##__VA_ARGS__)
+
+// Each entry from Rust sets a jump point first, so nothing can call this function.
+MP_NORETURN void nlr_jump_fail(void *value) {
+    (void)value;
+    __builtin_trap();
+}
+
+MP_NORETURN void micropython_abort(void) {
+    micropython_state.aborting = true;
+    nlr_jump_abort();
+}
+
+static void check_poll(void) {
+    if (HOST(poll)) {
+        micropython_abort();
+    }
+}
+
+void micropython_poll(void) {
+    if (++micropython_state.poll_count >= micropython_state.poll_interval) {
+        micropython_state.poll_count = 0;
+        check_poll();
+    }
+}
+
+void micropython_write(const char *text, size_t length) {
+    HOST(write, (const uint8_t *)text, length);
+    micropython_poll();
+}
+
+mp_obj_t micropython_import(size_t count, const mp_obj_t *arguments) {
+    micropython_forget_incomplete_modules();
+    return mp_builtin___import___default(count, arguments);
+}
+
+#if MICROPY_ENABLE_EXTERNAL_IMPORT
+
+// The number of bytes that one call of `read` asks for. The block is in the MicroPython heap
+// while the parser reads a file.
+#define FILE_BLOCK_SIZE (64)
+
+typedef struct {
+    uint8_t position;
+    uint8_t length;
+    bool end;
+    uint8_t data[FILE_BLOCK_SIZE];
+} file_reader_t;
+
+void micropython_close_file(void) {
+    if (micropython_state.file_open) {
+        micropython_state.file_open = false;
+        HOST(close);
+    }
+}
+
+// The error number in a negative result of the host. The negation of INT32_MIN does not fit.
+static int32_t error_number(int32_t result) {
+    return result == INT32_MIN ? MP_EIO : -result;
+}
+
+static mp_uint_t file_read_byte(void *data) {
+    file_reader_t *reader = data;
+    if (reader->position == reader->length) {
+        if (reader->end) {
+            return MP_READER_EOF;
+        }
+        int32_t length = HOST(read, reader->data, FILE_BLOCK_SIZE);
+        if (length < 0 || length > FILE_BLOCK_SIZE) {
+            mp_raise_OSError(length < 0 ? error_number(length) : MP_EIO);
+        }
+        reader->position = 0;
+        reader->length = length;
+        if (length == 0) {
+            reader->end = true;
+            return MP_READER_EOF;
+        }
+        // No bytecode runs while the parser reads a file, and the file can have no end.
+        micropython_poll();
+    }
+    return reader->data[reader->position++];
+}
+
+static void file_close(void *data) {
+    micropython_close_file();
+    m_del_obj(file_reader_t, data);
+}
+
+// The parser reads the complete file and closes it before the script runs, so one open file
+// is sufficient. `mp_lexer_new` can raise before the parser owns the reader. The file is then
+// still open here, or when the outermost entry returns.
+mp_lexer_t *mp_lexer_new_from_file(qstr name) {
+    file_reader_t *reader = m_new0(file_reader_t, 1);
+    micropython_close_file();
+    size_t length;
+    const byte *path = qstr_data(name, &length);
+    int32_t error = HOST(open, path, length);
+    if (error < 0) {
+        mp_raise_OSError_with_filename(error_number(error), (const char *)path);
+    }
+    micropython_state.file_open = true;
+    return mp_lexer_new(name, (mp_reader_t) { reader, file_read_byte, file_close });
+}
+
+mp_import_stat_t mp_import_stat(const char *path) {
+    switch (HOST(path_kind, (const uint8_t *)path, strlen(path))) {
+        case MICROPYTHON_PATH_DIRECTORY:
+            return MP_IMPORT_STAT_DIR;
+        case MICROPYTHON_PATH_FILE:
+            return MP_IMPORT_STAT_FILE;
+        default:
+            return MP_IMPORT_STAT_NO_EXIST;
+    }
+}
+
+#endif
+
+#if MICROPY_PY_IO
+
+// `json` needs the `io` module, and that module needs this function. Scripts have no access to
+// files.
+mp_obj_t mp_builtin_open(size_t count, const mp_obj_t *arguments, mp_map_t *keywords) {
+    (void)count;
+    (void)arguments;
+    (void)keywords;
+    mp_raise_OSError(MP_EOPNOTSUPP);
+}
+MP_DEFINE_CONST_FUN_OBJ_KW(mp_builtin_open_obj, 0, mp_builtin_open);
+
+#endif
+
+#if MICROPY_PY_BUILTINS_INPUT
+
+#include "shared/readline/readline.h"
+
+int micropython_read_line(vstr_t *line, const char *prompt) {
+    (void)prompt;
+    for (;;) {
+        int32_t byte = HOST(read_input);
+        if (byte < 0) {
+            return CHAR_CTRL_D;
+        }
+        if (byte == '\n') {
+            return 0;
+        }
+        vstr_add_byte(line, byte);
+        micropython_poll();
+    }
+}
+
+#endif
+
+#if MICROPY_PY_TIME
+
+// The longest time without a call of `poll` during a sleep.
+#define SLEEP_SLICE_MICROSECONDS (10000)
+
+static void sleep_microseconds(uint64_t microseconds) {
+    do {
+        uint32_t slice = MIN(microseconds, SLEEP_SLICE_MICROSECONDS);
+        HOST(sleep, slice);
+        microseconds -= slice;
+        check_poll();
+    } while (microseconds > 0);
+}
+
+void mp_hal_delay_us(mp_uint_t microseconds) {
+    sleep_microseconds(microseconds);
+}
+
+void mp_hal_delay_ms(mp_uint_t milliseconds) {
+    sleep_microseconds((uint64_t)milliseconds * 1000);
+}
+
+void mp_time_sleep(mp_obj_t seconds) {
+    #if MICROPY_PY_BUILTINS_FLOAT
+    mp_float_t value = mp_obj_get_float(seconds);
+    // About 30 years. This is false for a value that is not a number.
+    bool valid = value >= 0 && value < MICROPY_FLOAT_CONST(1e9);
+    #else
+    mp_int_t value = mp_obj_get_int(seconds);
+    bool valid = value >= 0;
+    #endif
+    if (!valid) {
+        mp_raise_ValueError(MP_ERROR_TEXT("invalid sleep time"));
+    }
+    #if MICROPY_PY_BUILTINS_FLOAT
+    sleep_microseconds((uint64_t)(value * MICROPY_FLOAT_CONST(1e6)));
+    #else
+    sleep_microseconds((uint64_t)value * 1000000);
+    #endif
+}
+
+mp_uint_t mp_hal_ticks_us(void) {
+    return HOST(monotonic);
+}
+
+mp_uint_t mp_hal_ticks_ms(void) {
+    return HOST(monotonic) / 1000;
+}
+
+mp_uint_t mp_hal_ticks_cpu(void) {
+    return mp_hal_ticks_us();
+}
+
+#if MICROPY_PY_TIME_TIME_TIME_NS
+
+static uint64_t wall_clock(void) {
+    int64_t seconds = HOST(wall_clock);
+    if (seconds < 0) {
+        mp_raise_OSError(MP_ENODEV);
+    }
+    return seconds;
+}
+
+mp_obj_t mp_time_time_get(void) {
+    return mp_obj_new_int_from_ull(wall_clock());
+}
+
+uint64_t mp_hal_time_ns(void) {
+    return wall_clock() * 1000000000;
+}
+
+#endif
+
+#endif

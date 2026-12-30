@@ -8,8 +8,13 @@
 // A reference to a Python object that the garbage collector can find.
 typedef struct _micropython_cell_t micropython_cell_t;
 
-// The result of each function that can raise. For EXCEPTION and EXIT, the cell holds the
-// exception. For the other failures, there is no cell.
+// The status of each function that has a `result`. These functions always write `*result`:
+//   - OK: the object, or NULL if the function gives no object.
+//   - EXCEPTION and EXIT: the exception. EXIT is `SystemExit`.
+//   - MEMORY, STACK and ABORT: NULL.
+// Give each cell back to `micropython_release`, or let `micropython_leave` remove it.
+// These functions can call Python code and the functions of `micropython_functions_t`. Call
+// them only between `micropython_enter` and `micropython_leave`.
 enum {
     MICROPYTHON_OK = 0,
     MICROPYTHON_EXCEPTION = 1,
@@ -21,73 +26,124 @@ enum {
 
 enum { MICROPYTHON_NONE, MICROPYTHON_FALSE, MICROPYTHON_TRUE };
 enum { MICROPYTHON_LIST, MICROPYTHON_DICTIONARY };
+// PRINT_EXCEPTION is the type and the message.
 enum { MICROPYTHON_PRINT_STRING, MICROPYTHON_PRINT_REPRESENTATION, MICROPYTHON_PRINT_EXCEPTION, MICROPYTHON_PRINT_TRACEBACK };
 enum { MICROPYTHON_PATH_MISSING, MICROPYTHON_PATH_DIRECTORY, MICROPYTHON_PATH_FILE };
+enum {
+    MICROPYTHON_BASE_EXCEPTION,
+    MICROPYTHON_ATTRIBUTE_ERROR,
+    MICROPYTHON_IMPORT_ERROR,
+    MICROPYTHON_INDEX_ERROR,
+    MICROPYTHON_KEY_ERROR,
+    MICROPYTHON_NAME_ERROR,
+    MICROPYTHON_NOT_IMPLEMENTED_ERROR,
+    MICROPYTHON_OS_ERROR,
+    MICROPYTHON_OVERFLOW_ERROR,
+    MICROPYTHON_RUNTIME_ERROR,
+    MICROPYTHON_SYNTAX_ERROR,
+    MICROPYTHON_TYPE_ERROR,
+    MICROPYTHON_VALUE_ERROR,
+};
 
-// The functions that the Rust program supplies. None of them raises or unwinds.
+// The functions that the Rust program supplies. None of them unwinds. Only `call` and
+// `lookup` can call this interface.
 typedef struct {
     void (*write)(void *host, const uint8_t *text, size_t length);
-    // The next byte of the input, or -1 at the end.
+    // The next byte of the input, or a negative number at the end.
     int32_t (*read_input)(void *host);
     int32_t (*path_kind)(void *host, const uint8_t *path, size_t length);
-    // These two return a negative error number on failure.
+    // At most one file is open. `open` and `read` return a negative error number on failure.
+    // `read` returns the number of bytes, and 0 at the end of the file.
     int32_t (*open)(void *host, const uint8_t *path, size_t length);
     int32_t (*read)(void *host, uint8_t *buffer, size_t length);
     void (*close)(void *host);
     // Microseconds of a clock that never goes back.
     uint64_t (*monotonic)(void *host);
-    // Seconds since 1970, or -1 if there is no wall clock.
+    // Seconds since 1970, or a negative number if there is no wall clock.
     int64_t (*wall_clock)(void *host);
     void (*sleep)(void *host, uint32_t microseconds);
     // True to stop the script.
     bool (*poll)(void *host);
-    // Call a Rust function.
+    // Call a Rust function. It returns a status and writes `*result`, as the functions of this
+    // interface do. The caller releases the cell. `*result` is NULL before the call.
     int32_t (*call)(const void *function, const void *arguments, size_t count, micropython_cell_t **result);
     // Find a name in a table. On success without a result, the name does not exist.
     int32_t (*lookup)(const void *table, const uint8_t *name, size_t length, micropython_cell_t **result);
 } micropython_functions_t;
 
+// Start the interpreter in `heap`. The heap must stay valid until `micropython_stop`. The
+// status is OK, MEMORY if the heap is too small, or STACK. Only one interpreter can exist.
+//
+// `stack_top` is an address in the frame of a caller. The stack must have `stack_limit` bytes
+// below it, and also the stack that the functions of `micropython_functions_t` need.
 int32_t micropython_start(void *heap, size_t length, void *stack_top, size_t stack_limit);
 void micropython_stop(void);
+// Set the functions and the stack for the calls until `micropython_leave`. The interpreter
+// calls `poll` once in `poll_interval` of these events: a jump or a return of the bytecode, an
+// output, a byte of input or a block of a file.
 void micropython_enter(const micropython_functions_t *functions, void *host, void *stack_top, size_t stack_limit, uint32_t poll_interval);
+// Remove all cells. They are not valid after this call.
 void micropython_leave(void);
 
+// Run source text in `__main__`. With `evaluate`, the text is one expression and the result is
+// its value.
 int32_t micropython_run_source(const uint8_t *source, size_t length, bool evaluate, micropython_cell_t **result);
-int32_t micropython_run_file(const uint8_t *path, size_t length, const micropython_cell_t *arguments);
+// Run a file in `__main__`. This function exists with the feature `import`. With the feature
+// `sys`, `sys.path[0]` becomes the directory of the file, and `sys.argv` the path and the items
+// of the list or tuple `arguments`. Without this feature, `arguments` has no effect.
+int32_t micropython_run_file(const uint8_t *path, size_t length, const micropython_cell_t *arguments, micropython_cell_t **result);
+// On success without a result, the name does not exist.
 int32_t micropython_get_global(const uint8_t *name, size_t length, micropython_cell_t **result);
-int32_t micropython_set_global(const uint8_t *name, size_t length, const micropython_cell_t *value);
-int32_t micropython_new_module(const uint8_t *name, size_t length, const void *table);
+int32_t micropython_set_global(const uint8_t *name, size_t length, const micropython_cell_t *value, micropython_cell_t **result);
+// Make a module whose names come from `lookup`. It raises `ValueError` if the module exists.
+int32_t micropython_new_module(const uint8_t *name, size_t length, const void *table, micropython_cell_t **result);
 
 int32_t micropython_new_constant(int32_t constant, micropython_cell_t **result);
+// Without the feature `big-integers`, a large value raises `OverflowError`.
 int32_t micropython_new_integer(int64_t value, micropython_cell_t **result);
 int32_t micropython_new_float(float value, micropython_cell_t **result);
+// The data must be valid UTF-8.
 int32_t micropython_new_string(const uint8_t *data, size_t length, micropython_cell_t **result);
 int32_t micropython_new_bytes(const uint8_t *data, size_t length, micropython_cell_t **result);
 int32_t micropython_new_collection(int32_t kind, micropython_cell_t **result);
-int32_t micropython_new_tuple(const micropython_cell_t *list, micropython_cell_t **result);
+// Make a tuple of the items of a list or a tuple.
+int32_t micropython_new_tuple(const micropython_cell_t *items, micropython_cell_t **result);
 int32_t micropython_new_function(const void *function, micropython_cell_t **result);
 int32_t micropython_new_exception(int32_t kind, const uint8_t *message, size_t length, micropython_cell_t **result);
 int32_t micropython_copy(const micropython_cell_t *cell, micropython_cell_t **result);
+// Read one of the arguments that `call` received. `index` must be less than `count`.
 int32_t micropython_argument(const void *arguments, size_t index, micropython_cell_t **result);
 void micropython_release(micropython_cell_t *cell);
 
+// The next four functions do not raise and do not allocate.
 // The constant, or -1 for another object.
 int32_t micropython_constant(const micropython_cell_t *cell);
-bool micropython_is_kind(const micropython_cell_t *exception, int32_t kind);
-const char *micropython_type_name(const micropython_cell_t *cell);
-// NULL if the object does not have the type.
+bool micropython_is_kind(const micropython_cell_t *cell, int32_t kind);
+// The data stays valid and does not change while the object is alive. The result is NULL if the
+// object is not a `str`, or not a `bytes` object if `bytes` is true.
+//
+// The data of a `str` can be invalid UTF-8. A script can make a surrogate ("\ud800"), and a
+// source file can contain any byte.
 const uint8_t *micropython_string(const micropython_cell_t *cell, bool bytes, size_t *length);
-int32_t micropython_get_integer(const micropython_cell_t *cell, int64_t *value);
-int32_t micropython_get_float(const micropython_cell_t *cell, float *value);
-int32_t micropython_length(const micropython_cell_t *cell, size_t *length);
+// The name of the type. It is valid until `micropython_stop`, and can be invalid UTF-8.
+const uint8_t *micropython_type_name(const micropython_cell_t *cell, size_t *length);
 
+// These functions write the value only on success.
+// It raises `TypeError` for another type, and `OverflowError` for a value that does not fit.
+int32_t micropython_get_integer(const micropython_cell_t *cell, int64_t *value, micropython_cell_t **result);
+int32_t micropython_get_float(const micropython_cell_t *cell, float *value, micropython_cell_t **result);
+int32_t micropython_length(const micropython_cell_t *cell, size_t *length, micropython_cell_t **result);
+
+// `arguments` is a list or a tuple, or NULL for no arguments.
 int32_t micropython_call(const micropython_cell_t *function, const micropython_cell_t *arguments, micropython_cell_t **result);
-int32_t micropython_append(const micropython_cell_t *list, const micropython_cell_t *value);
+// `list` must be a list.
+int32_t micropython_append(const micropython_cell_t *list, const micropython_cell_t *value, micropython_cell_t **result);
 int32_t micropython_get_attribute(const micropython_cell_t *cell, const uint8_t *name, size_t length, micropython_cell_t **result);
 int32_t micropython_get_item(const micropython_cell_t *cell, const micropython_cell_t *key, micropython_cell_t **result);
-int32_t micropython_set_item(const micropython_cell_t *cell, const micropython_cell_t *key, const micropython_cell_t *value);
+int32_t micropython_set_item(const micropython_cell_t *cell, const micropython_cell_t *key, const micropython_cell_t *value, micropython_cell_t **result);
 int32_t micropython_iterate(const micropython_cell_t *cell, micropython_cell_t **result);
 // On success without a result, the iterator is at the end.
 int32_t micropython_next(const micropython_cell_t *iterator, micropython_cell_t **result);
-// `write` returns false to stop the output.
-int32_t micropython_print(const micropython_cell_t *cell, int32_t kind, bool (*write)(void *context, const uint8_t *text, size_t length), void *context);
+// `write` returns false to stop the output. The function then raises `OSError`. One call of
+// `write` can contain only a part of a character.
+int32_t micropython_print(const micropython_cell_t *cell, int32_t kind, bool (*write)(void *context, const uint8_t *text, size_t length), void *context, micropython_cell_t **result);

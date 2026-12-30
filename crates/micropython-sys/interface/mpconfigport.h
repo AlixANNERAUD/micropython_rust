@@ -1,6 +1,7 @@
 // The configuration of MicroPython. The build script defines each MICROPYTHON_FEATURE_*
 // macro as 0 or 1, from the Cargo features.
 
+#include <stddef.h>
 #include <stdint.h>
 
 #define MICROPY_CONFIG_ROM_LEVEL (MICROPY_CONFIG_ROM_LEVEL_MINIMUM)
@@ -63,16 +64,26 @@
 // For the tests: a collection before each allocation.
 #define MICROPY_GC_ALLOC_THRESHOLD (MICROPYTHON_FEATURE_COLLECT_ALWAYS)
 
-// `poll` runs at each jump of the bytecode and at each return of a function.
+// The stack that C functions can use between two checks of the limit.
+#define MICROPY_STACK_CHECK_MARGIN (256 * sizeof(void *))
+
+void micropython_write(const char *text, size_t length);
+#define MP_PLAT_PRINT_STRN(text, length) micropython_write(text, length)
+
+// This function removes incomplete modules, then calls the function of MicroPython.
+#define mp_builtin___import__ micropython_import
+
+// `poll` runs at each jump of the bytecode and at each return of a function. A recursion
+// without a loop has only returns.
 void micropython_poll(void);
 #define MICROPY_VM_HOOK_LOOP micropython_poll();
 #define MICROPY_VM_HOOK_RETURN micropython_poll();
 
 // The jump code of MicroPython for Xtensa does not support register windows. AddressSanitizer
-// intercepts `longjmp` only.
+// supports only `longjmp`.
 #if defined(__has_feature)
-#if __has_feature(address_sanitizer)
-#define MICROPY_NLR_SETJMP (1)
+#if __has_feature(address_sanitizer) && !defined(__SANITIZE_ADDRESS__)
+#define __SANITIZE_ADDRESS__
 #endif
 #endif
 #if defined(__XTENSA_WINDOWED_ABI__) || defined(__SANITIZE_ADDRESS__)
@@ -80,11 +91,12 @@ void micropython_poll(void);
 #endif
 
 typedef long mp_off_t;
+#ifndef alloca
 #define alloca __builtin_alloca
+#endif
 
 #define MICROPY_HW_BOARD_NAME "embedded"
 #define MICROPY_HW_MCU_NAME "unknown"
 #define MICROPY_MPHALPORT_H "mphalport.h"
+// There are no pins. Without this line, `mphal.h` includes a file for them.
 #define mp_hal_pin_obj_t
-
-#define MP_STATE_PORT MP_STATE_VM
