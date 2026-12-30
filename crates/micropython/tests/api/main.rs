@@ -2,6 +2,8 @@
 
 mod common;
 mod conversions;
+#[cfg(unix)]
+mod coroutines;
 mod errors;
 #[cfg(feature = "import")]
 mod files;
