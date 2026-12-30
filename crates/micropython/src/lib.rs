@@ -86,6 +86,13 @@
 //! | `extended-language` | Slices, f-strings, `%` with strings, `bytearray`, `async`, `await` and `:=` |
 //! | `extended-methods` | More methods of `str` and `bytes`, and more special methods of a class |
 //!
+//! # Guides
+//!
+//! The [documentation] has a tutorial, how-to guides, the Python that a script can use, and the
+//! status of each target. Microcontrollers are tested in emulation only, not on real hardware.
+//!
+//! [documentation]: https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/README.md
+//!
 //! # Limitations
 //!
 //! - Only one interpreter can exist at a time.
@@ -95,6 +102,8 @@
 //! - `-flto` in `CFLAGS` is not supported: the code after a Python exception can then be wrong.
 
 #![no_std]
+// docs.rs sets `docsrs`. Each item then shows the feature that it needs.
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod convert;
 mod error;
