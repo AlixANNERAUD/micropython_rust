@@ -229,3 +229,34 @@ fn callees_that_allocate_first() {
         }
     });
 }
+
+/// `map` puts the arguments in an array that only C code holds, and nothing else holds the items.
+#[test]
+fn calls_from_map() {
+    with(&mut Host::default(), || {
+        set_global("collect", &Handle::function(&COLLECT).unwrap()).unwrap();
+        execute("def items(i): return ([str(n + i) * 9] for n in range(3))").unwrap();
+        for function in [
+            "collect",
+            "lambda *a: a",
+            "lambda *a: list(zip(*a))[0]",
+            "zip",
+        ] {
+            let result = evaluate(&format!(
+                "[[list(a) for a in b] for b in map({function}, *[items(i) for i in range(8)])]"
+            ))
+            .unwrap();
+            let expected = match function {
+                "collect" | "lambda *a: a" => "[[str(n + i) * 9] for i in range(8)]",
+                "zip" => "[[str(n + i) * 9 for i in range(8)]]",
+                _ => "[list(str(n + i) * 9) for i in range(8)]",
+            };
+            let expected = evaluate(&format!("[{expected} for n in range(3)]")).unwrap();
+            assert_eq!(
+                result.print(PRINT_REPRESENTATION),
+                expected.print(PRINT_REPRESENTATION),
+                "{function}"
+            );
+        }
+    });
+}

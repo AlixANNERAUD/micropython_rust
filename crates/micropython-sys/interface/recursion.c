@@ -1,4 +1,5 @@
 // The functions that `recursion.h` puts in the place of functions of MicroPython.
+#include "state.h"
 #include "py/cstack.h"
 #include "py/emit.h"
 #include "py/runtime.h"
@@ -28,7 +29,13 @@ mp_obj_t micropython_checked_call_function_1(mp_obj_t function, mp_obj_t argumen
 mp_obj_t micropython_checked_call_function_n_kw(
     mp_obj_t function, size_t positional, size_t keywords, const mp_obj_t *arguments) {
     mp_cstack_check();
-    return mp_call_function_n_kw(function, positional, keywords, arguments);
+    mp_obj_t result = mp_call_function_n_kw(function, positional, keywords, arguments);
+    // UPSTREAM(map-arguments): `map` puts the arguments in a new array and keeps no pointer to it
+    // during the call. A function can read them with an address inside the array, and the collector
+    // then frees the array. Remove this line, and `objmap.c` from `CHECKED_SOURCES` in `build.rs`,
+    // when `map` keeps the array.
+    micropython_keep_alive(arguments);
+    return result;
 }
 
 mp_obj_t micropython_checked_call_method_n_kw(

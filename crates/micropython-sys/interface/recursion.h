@@ -1,5 +1,6 @@
 // The build script includes this header before each file of MicroPython that has a recursion with
-// no stack check: `sequence.c`, `objdict.c`, `objtuple.c`, `objtype.c` and `compile.c`.
+// no stack check: `sequence.c`, `objdict.c`, `objtuple.c`, `objtype.c` and `compile.c`. For
+// `objmap.c`, see `micropython_checked_call_function_n_kw`.
 //
 // UPSTREAM(unchecked-recursion): MicroPython checks the stack when it calls a function of the
 // script, but not when it compares nested lists, hashes nested tuples, calls an instance through

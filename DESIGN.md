@@ -52,7 +52,7 @@ A `Module` is a constant table of names and values. It stays in flash. The inter
 
 ## Risks
 
-- **Conservative scan.** A C compiler can keep only an interior pointer to an object. The collector then frees a live object. MicroPython has this risk on all its ports.
+- **Conservative scan.** A C compiler can keep only an interior pointer to an object. The collector then frees a live object. MicroPython has this risk on all its ports. The C interface keeps the address of the block until the end of the call (`micropython_keep_alive`). `mise run test-stress` collects at each allocation, also in a release build.
 - **Register collection.** The code is different on each architecture. The tests force a collection at each allocation, and run on the emulated targets that the README lists.
 - **Stack limit.** MicroPython checks the stack only at some calls. `interface/recursion.h` and `micropython_check_stack` add the checks that are missing for recursion in C and for large arrays on the stack. The margin between two checks is a constant, not a proof.
 - **Memory after an error.** An old word on the stack can look like a pointer. It keeps an object alive that nothing uses, and all objects that this object refers to. This is safe, but the memory can stay in use until the word changes.
