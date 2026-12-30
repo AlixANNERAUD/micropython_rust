@@ -1,0 +1,39 @@
+# A push to `main` opens or updates the release pull request. AGENTS.md describes a release.
+[workspace]
+semver_check = true
+dependencies_update = false
+pr_name = "chore: release v{{ version }}"
+git_tag_name = "v{{ version }}"
+# `release.yml` publishes the crates and creates the tag and the GitHub release.
+git_tag_enable = false
+git_release_enable = false
+changelog_update = false
+
+[changelog]
+header = """
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+"""
+protect_breaking_commits = true
+sort_commits = "oldest"
+commit_parsers = [
+  { message = "^feat", group = "Added" },
+  { message = "^fix", group = "Fixed" },
+  { message = "^perf", group = "Performance" },
+  { message = "^refactor", group = "Changed" },
+  { message = "^docs", group = "Documentation" },
+  { message = "^revert", group = "Reverted" },
+  { message = "^(chore|ci|build|conf|test|style)", skip = true },
+  { message = "^.*", group = "Other" },
+]
+
+# One changelog for both crates.
+[[package]]
+name = "micropython"
+changelog_update = true
+changelog_path = "CHANGELOG.md"
+changelog_include = ["micropython-sys"]

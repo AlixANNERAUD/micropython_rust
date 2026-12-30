@@ -113,13 +113,23 @@ target directory at the same time.
 
 ## Release
 
-The owner approves each release.
+The owner approves each release: the merge of the release pull request publishes
+both crates.
 
-1. Set the version of both crates and the exact dependency on `micropython-sys`.
-   `micropython-sys` has the MicroPython release after the `+`.
-2. In `CHANGELOG.md`, give the version and the date to the section `Unreleased`.
-3. Push to `main` and wait for the end of `ci.yml`.
-4. Push the tag `v<version>`. `release.yml` publishes both crates on crates.io
-   and creates the GitHub release. A published version cannot change. If the
-   workflow fails, run its failed jobs again: it skips a crate that crates.io has.
-   If a file must change, never move the tag: release a new version.
+1. `release.yml` opens or updates the pull request `chore: release v<version>`
+   after each push to `main` that changes a crate. release-plz selects the version
+   from the titles of the commits and from a check of the API. It writes
+   `CHANGELOG.md` from these titles. A title with `!`, such as `feat!:`, is a
+   breaking change.
+2. Correct `CHANGELOG.md` on the branch of this pull request if necessary. Do it
+   last: the next push to `main` closes this pull request and opens a new one
+   without your correction.
+3. Approve the workflow runs of the pull request: GitHub does not start them,
+   because a bot opened it. Wait for the checks.
+4. Merge it with squash. Keep the title: `release.yml` publishes only for a commit
+   that starts with `chore: release v`. It waits for the end of `ci.yml`, publishes
+   both crates on crates.io, and creates the tag and the GitHub release.
+
+A published version cannot change. If the workflow fails, run its failed jobs
+again: it skips a crate that crates.io has. If a file must change, never move the
+tag: release a new version.
