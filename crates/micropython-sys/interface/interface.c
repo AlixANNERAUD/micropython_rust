@@ -30,7 +30,8 @@ MP_REGISTER_ROOT_POINTER(struct _micropython_cell_t *micropython_cells);
 
 // MicroPython's jump code does not restore all floating-point registers that a function must
 // preserve, and Rust can use the others. This makes the compiler save them at the start of the
-// function, and restore them at the end.
+// function, and restore them at the end. GCC ignores the registers that
+// the build reserves (`-ffixed-*`), so the C code must not change those.
 #if defined(__aarch64__)
 #define SAVE_FLOAT_REGISTERS() __asm__ volatile ("" ::: "d8", "d9", "d10", "d11", "d12", "d13", "d14", "d15")
 #elif defined(__arm__) && defined(__ARM_FP)
