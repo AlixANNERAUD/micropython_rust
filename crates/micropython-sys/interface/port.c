@@ -80,7 +80,7 @@ static bool wait_for_host(int32_t result) {
     return true;
 }
 
-// This function also runs after an abort, so it does not wait for the host.
+// This function runs after an abort or an exception, so it does not wait for the host.
 void micropython_close_file(void) {
     if (micropython_state.file_open) {
         micropython_state.file_open = false;
@@ -120,10 +120,12 @@ static mp_uint_t file_read_byte(void *data) {
 }
 
 static void file_close(void *data) {
-    // If the program stops the script here, `file_open` is true, and the outermost entry closes the file.
-    while (wait_for_host(HOST(close, micropython_state.file))) {
+    // During an abort, do not wait. `file_open` stays true, and the outermost entry closes the file.
+    if (!micropython_state.aborting) {
+        while (wait_for_host(HOST(close, micropython_state.file))) {
+        }
+        micropython_state.file_open = false;
     }
-    micropython_state.file_open = false;
     m_del_obj(file_reader_t, data);
 }
 

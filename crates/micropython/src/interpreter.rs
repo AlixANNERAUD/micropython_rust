@@ -68,6 +68,9 @@ pub struct Limits {
     /// - an exception that a function catches;
     /// - an output, a byte of input or a block of a file.
     ///
+    /// The interpreter also calls it after each [`ErrorNumber::NOT_READY`](crate::ErrorNumber::NOT_READY)
+    /// and during a sleep, without a count.
+    ///
     /// 0 is the same as 1.
     ///
     /// The default is 256.

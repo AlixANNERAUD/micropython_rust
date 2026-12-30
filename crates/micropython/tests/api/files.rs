@@ -88,6 +88,15 @@ fn errors_of_the_host() {
     }
 }
 
+/// The parser reads this file in more than three blocks.
+const LONG: &str = concat!(
+    "text = '",
+    "0123456789012345678901234567890123456789012345678901234567890123456789",
+    "0123456789012345678901234567890123456789012345678901234567890123456789",
+    "0123456789012345678901234567890123456789012345678901234567890123456789",
+    "'\n",
+);
+
 fn files_that_wait(functions: &[&'static str], count: usize) -> TestHost {
     TestHost {
         not_ready: (functions.to_vec(), count),
@@ -95,6 +104,7 @@ fn files_that_wait(functions: &[&'static str], count: usize) -> TestHost {
             ("main.py", "import helper\nprint(helper.VALUE)"),
             ("helper.py", "VALUE = 1"),
             ("empty.py", ""),
+            ("long.py", LONG),
         ])
     }
 }
@@ -134,6 +144,12 @@ fn stop_while_a_file_waits() {
     assert_eq!(
         calls("close", file),
         ["open", "read", "close", "close", "close"]
+    );
+    // The stop comes while the parser reads. The interpreter calls `poll` no more.
+    let long = |python: Python<'_>| matches!(python.run_file("long.py", &[]), Err(Error::Abort));
+    assert_eq!(
+        calls("close", long),
+        ["open", "read", "read", "read", "close"]
     );
     // The first call of `poll` is at the start of the script.
     let import = |python: Python<'_>| matches!(python.execute("import helper"), Err(Error::Abort));

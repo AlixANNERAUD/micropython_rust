@@ -16,12 +16,16 @@ use crate::object::slice;
 /// calls [`Host::poll`](crate::Host::poll), and calls the function again with the same arguments. To
 /// save power, a function can first wait for a short time.
 ///
-/// **Paths.** The interpreter gives each path as the script wrote it, for example an absolute path or
-/// a path with `..`. If you do not trust the script, check the path.
+/// **Errors.** An error of [`open`](Files::open) or [`read`](Files::read) raises `OSError` with its
+/// number.
+///
+/// **Paths.** The interpreter does not check a path and does not simplify it. A script can cause an
+/// absolute path or a path with `..`. If you do not trust the script, check the path.
 ///
 /// **Closing.** An open file belongs to one call of [`Interpreter::run`](crate::Interpreter::run).
-/// When this function returns, close all files that are still open. After a stop, the interpreter
-/// calls [`close`](Files::close) one time only, also if the result is [`ErrorNumber::NOT_READY`].
+/// When this function returns, close all files that are still open. After a stop or an error, the
+/// interpreter calls [`close`](Files::close) one time only, also if the result is
+/// [`ErrorNumber::NOT_READY`].
 ///
 /// The rules of [`Host`](crate::Host) for a call of the interpreter and for a panic are also the
 /// rules of this trait.
@@ -34,10 +38,12 @@ pub trait Files {
     /// Open a file, and give a number for it. The next functions receive this number.
     fn open(&mut self, path: &str, mode: OpenMode) -> Result<FileNumber, ErrorNumber>;
 
-    /// Read the next bytes of the file. The result is their number, and 0 at the end of the file.
+    /// Read the next bytes of the file. The result is their number, and 0 at the end of the file. A
+    /// number that is larger than the length of `buffer` raises `OSError`.
     fn read(&mut self, file: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber>;
 
-    /// Close the file. After this call, [`open`](Files::open) can give its number again.
+    /// Close the file. After this call, [`open`](Files::open) can give its number again. `import`
+    /// ignores an error.
     fn close(&mut self, file: FileNumber) -> Result<(), ErrorNumber>;
 }
 
