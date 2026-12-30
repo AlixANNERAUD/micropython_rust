@@ -59,9 +59,14 @@ env.RUSTFLAGS = "-D warnings"
 run = "cargo test --workspace --features {{vars.features}}"
 
 [tasks.test-stress]
-description = "Run the host tests with a collection at each allocation"
+description = "Run the host tests with a collection at each allocation, in a debug and in a release build"
 env.RUSTFLAGS = "-D warnings"
-run = "cargo test --workspace --features {{vars.features}},micropython-sys/collect-always"
+# Without optimisation, copies of each pointer stay on the stack and hide an object that the C code
+# does not keep alive. The debug build has the assertions of MicroPython.
+run = [
+  "cargo test --workspace --features {{vars.features}},micropython-sys/collect-always",
+  "cargo test --workspace --release --features {{vars.features}},micropython-sys/collect-always",
+]
 
 [tasks.test-sanitizers]
 description = "Run the host tests with AddressSanitizer and UndefinedBehaviorSanitizer on the C and Rust code (nightly Rust and clang)"
