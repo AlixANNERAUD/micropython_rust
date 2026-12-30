@@ -98,8 +98,8 @@ methods (`__get__`, `__set__`).
 Missing in each configuration: `aiter`, `anext`, `ascii`, `breakpoint`, `compile`, `complex`, `dir`, `exit`,
 `format`, `frozenset`, `help`, `memoryview`, `quit`, `vars`, `RecursionError`,
 `UnboundLocalError`, `ModuleNotFoundError`, `SystemError`, `ReferenceError`, `BufferError`, `FloatingPointError`,
-`TabError`, `IOError`, `ExceptionGroup`, the subclasses of `UnicodeError`, the subclasses of `OSError` such as
-`FileNotFoundError`, and the warnings.
+`TabError`, `IOError`, `EnvironmentError`, `ExceptionGroup`, `BaseExceptionGroup`, `PythonFinalizationError`, the
+subclasses of `UnicodeError`, the subclasses of `OSError` such as `FileNotFoundError`, and the warnings.
 
 Missing without a feature:
 

@@ -118,6 +118,8 @@ The function does not follow symbolic links.
 - Relative imports, such as `from . import sibling`, work in a file of a directory.
 - A module stays loaded until the interpreter stops.
 - `.mpy` files are not loaded. A module has no `__file__`.
+- A file `time.py`, `json.py` or `io.py` replaces the module of this name. `math`, `sys`, `builtins` and your modules
+  in Rust come before a file.
 - Paths are at most 127 bytes: see [the limits](../reference/limits.md).
 
 The example `desktop` in `crates/micropython/examples/` reads files of the file system. It does not check the paths.

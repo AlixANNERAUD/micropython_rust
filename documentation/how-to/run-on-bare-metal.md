@@ -61,6 +61,18 @@ pub fn run_script(
 
 See [how to choose the heap and the stack](choose-heap-and-stack.md).
 
+On Cortex-M, with the crate `cortex-m-rt`, `main` gives the memory and calls `run_script`:
+
+```rust,ignore
+#[cortex_m_rt::entry]
+fn main() -> ! {
+    let heap = cortex_m::singleton!(: [MaybeUninit<u8>; 16 * 1024] = [MaybeUninit::uninit(); 16 * 1024]).unwrap();
+    // `send` is the write function of your serial port.
+    run_script(heap, send, "print('Hello')").unwrap();
+    loop {}
+}
+```
+
 ## 4. Give the clock and the input, if scripts need them
 
 A firmware has no clock that the crate can find. With the feature `time`, implement `Host::monotonic` and

@@ -17,7 +17,8 @@
 | Integers from and to Rust | The range of `i64`, also with `big-integers` |
 | Floating-point numbers | Single precision |
 
-A stack limit that is not much larger than the margin gives `SetupError::StackTooSmall` or `RuntimeError`.
+A stack limit that is not much larger than the margin gives `SetupError::StackTooSmall`, `Error::Stack` or
+`RuntimeError`. The text of the exception can then be `<unprintable object>`.
 
 ## WebAssembly
 
@@ -64,7 +65,7 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
 - **The real stack.** The crate does not compare `Limits::stack` with the stack of the program.
 - **Memory after an error.** The garbage collector reads the stack and cannot tell an old word from an address. After
   `Error::Memory`, or at other times, an object that nothing uses can stay in memory until the word changes. A new
-  interpreter starts with an empty heap.
+  interpreter starts with an empty heap. This occurs more often in a debug build.
 - **Time.** There is no time limit. Use [`Host::poll`](../how-to/stop-a-script.md).
 
 ## Restrictions of the build

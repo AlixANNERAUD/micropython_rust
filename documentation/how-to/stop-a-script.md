@@ -54,7 +54,7 @@ interpreter on its own stack, and leave that stack in `poll` and `sleep`:
 - on one thread, run the interpreter in a coroutine, and suspend it in `poll` and `sleep`. The example
   [`cooperative`](../../crates/micropython/examples/cooperative.rs) does this.
 
-Do these rules:
+Obey these rules:
 
 - Let a suspended script come to its end. To end it early, give `Break` in `poll` and resume it until it returns.
 - Do not drop a suspended coroutine: the unwind through the C code stops the process.

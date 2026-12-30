@@ -27,4 +27,7 @@ The build needs Rust 1.85 or later. The Xtensa targets need the Rust toolchain o
 A web browser must support the older format of WebAssembly exceptions: Chrome 95, Firefox 100, Safari 15.2 or
 later.
 
+A target that is not in the table, such as `riscv32imc-unknown-none-elf` (ESP32-C3) or `thumbv7m-none-eabi`
+(Cortex-M3), is not tested, and continuous integration does not build it.
+
 macOS: not built and not tested. Windows is not supported. UEFI on x86_64 is not supported.

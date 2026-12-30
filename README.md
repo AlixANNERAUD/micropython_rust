@@ -78,11 +78,11 @@ fn main() -> Result<(), SetupError> {
 | --- | --- |
 | Interpreter | MicroPython v1.29.0, unchanged C sources in the crate |
 | Safety | Python objects cannot leave the scope of the interpreter: the compiler refuses it. A Python exception is a Rust `Error` |
-| Memory | One buffer that you supply. No global allocator |
+| Memory | One buffer that you supply, and a part of the stack that you limit. No global allocator |
 | Build | Cargo and a C compiler for your target. No Python, `make`, `bindgen` or network |
 | Input and output | Only through your `Host` implementation: text, files, clocks and sleep |
-| Control | The interpreter calls your `poll` function while a script runs. It can stop the script |
-| Targets | Cortex-M, RISC-V, Xtensa (ESP32), WebAssembly and Linux. Microcontrollers are tested in emulation only, not on real hardware. Cortex-M0+ and Cortex-M33 are only built. Safari is not tested. See [the status of each target](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/reference/targets.md) |
+| Control | The interpreter calls your `poll` function while a script runs. It can stop the script, but not in the middle of one long operation in C, such as a sort of a large list |
+| Targets | Cortex-M, RISC-V, Xtensa (ESP32), WebAssembly and Linux. Microcontrollers are tested in emulation only, not on real hardware. Cortex-M0+ and Cortex-M33 are only built. Safari is not tested. A program for a web page needs `unsafe` to declare its imports and exports. See [the status of each target](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/reference/targets.md) |
 
 ## Why embed MicroPython in Rust?
 
@@ -129,11 +129,12 @@ The [tutorial](https://github.com/AlixANNERAUD/micropython_rust/blob/main/docume
 
 ## Is it safe to run untrusted scripts?
 
-No. **Run only scripts that you trust.** The API protects your Rust program from its own mistakes. A script that you do
-not trust can corrupt memory. One such fault has no workaround
-([issue 15](https://github.com/AlixANNERAUD/micropython_rust/issues/15)). The known faults have the label
-[`upstream`](https://github.com/AlixANNERAUD/micropython_rust/issues?q=label%3Aupstream). Read the
-[threat model](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/explanation/threat-model.md).
+No. **Run only scripts that you trust.** The API protects your Rust program from its own mistakes, with one exception:
+it cannot check that the stack is as large as `Limits::stack` says. If the stack is smaller and has no guard, a deep
+recursion of a script overwrites other memory. A script that you do not trust can corrupt memory. One such fault has no
+workaround ([issue 15](https://github.com/AlixANNERAUD/micropython_rust/issues/15)). The known faults have the label
+[`upstream`](https://github.com/AlixANNERAUD/micropython_rust/issues?q=label%3Aupstream). Read the [threat
+model](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/explanation/threat-model.md).
 
 ## Contributing
 

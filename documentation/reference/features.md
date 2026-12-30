@@ -12,7 +12,7 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | `extended-language` | Slices, f-strings, `%` with strings, `bytearray`, `async`, `await` and `:=` | 7,092 |
 | `extended-methods` | More methods of `str` and `bytes`, the operator methods of a class, `__setattr__`, `__delattr__` and `NotImplemented`: see [the language page](language.md) | 2,808 |
 | `json` | The module `json`, and with it the module `io` | 3,892 |
-| `math` | The module `math`. It enables `float` | 13,908 |
+| `math` | The module `math`. It enables `float`, and the size includes `float` | 13,908 |
 | `time` | The module `time`. `time.time()` also needs `big-integers` | 1,762 |
 | `sys` | The module `sys` | 856 |
 | `input` | The function `input()` | 176 |

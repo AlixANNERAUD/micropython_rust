@@ -55,7 +55,9 @@ fn fits(heap: &mut [MaybeUninit<u8>], script: &str) -> bool {
     })
 }
 
-let mut heap = [MaybeUninit::uninit(); 16 * 1024];
-assert!(fits(&mut heap, "print(sum([1, 2, 3]))"));
-assert!(!fits(&mut heap, "a = [0] * 100000"));
+fn main() {
+    let mut heap = [MaybeUninit::uninit(); 16 * 1024];
+    assert!(fits(&mut heap, "print(sum([1, 2, 3]))"));
+    assert!(!fits(&mut heap, "a = [0] * 100000"));
+}
 ```
