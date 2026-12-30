@@ -44,6 +44,8 @@ public. No publication of a crate or a release is approved: no workflow uses
   other projects that embed MicroPython.
 - Do not report a memory fault of MicroPython in the repository, in an issue or
   in a pull request. Tell the owner privately.
+- A crash of the fuzzer goes to the owner in private, not in an issue, a commit
+  or a corpus.
 
 ## Text
 
@@ -76,6 +78,7 @@ apply` for the C compilers and the emulators. `mise tasks` lists all tasks.
 | `mise run install-esp`, then `cross-esp32s3`, `cross-esp32` | Xtensa builds. |
 | `mise run test-emulated` | Run the test program in QEMU. |
 | `mise run fuzz` | Fuzz the interpreter. |
+| `mise run fuzz-quiet` | Fuzz with no crash details in the output, for public logs. |
 | `mise run measure` | Measure flash, static RAM, heap and stack. |
 | `mise run compare-tables`, `check-vendored` | Check the generated tables and the vendored files. |
 | `mise run deny`, `msrv`, `doc`, `package`, `coverage` | Dependencies, minimum Rust version, documentation, packages, coverage. |

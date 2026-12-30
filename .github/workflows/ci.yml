@@ -165,7 +165,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
-      - run: mise run fuzz
+      # Logs are public: this task prints no input and no trace. Upload nothing from this job.
+      - run: mise run fuzz-quiet
 
   tables:
     name: Generated tables

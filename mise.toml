@@ -190,6 +190,26 @@ run = [
   "cargo fuzz run script -- -max_total_time=${MICROPYTHON_FUZZ_SECONDS:-60} -timeout=20",
 ]
 
+# The repository and its logs are public. A crash of the fuzzer can show a memory
+# fault of MicroPython, so this task sends the output of the run to a file that
+# stays on the machine. Continuous integration runs this task, not `fuzz`.
+[tasks.fuzz-quiet]
+description = "Fuzz like `fuzz`, but print only whether the run failed (for public logs)"
+tools = { rust = { version = "nightly" }, "cargo:cargo-fuzz" = "latest" }
+env.CC = "clang"
+env.CFLAGS = "-fsanitize=address,fuzzer-no-link"
+env.ASAN_OPTIONS = "detect_stack_use_after_return=0"
+# The build runs first and prints normally: a compile error has no input.
+run = """
+set -eu
+mkdir -p fuzz/corpus/script target
+cargo fuzz build script
+if ! cargo fuzz run script -- -max_total_time="${MICROPYTHON_FUZZ_SECONDS:-60}" -timeout=20 > target/fuzz-quiet.log 2>&1; then
+  echo 'The fuzzer stopped with a failure. Run `mise run fuzz` on your machine to reproduce it. Do not publish the input or the trace.'
+  exit 1
+fi
+"""
+
 [tasks.measure]
 description = "Measure flash, static RAM, smallest heap and stack of a small script, and the flash cost of each feature"
 run = "tools/measure.sh"
