@@ -52,9 +52,10 @@ version metadata of `micropython-sys`. Then run `mise run check-micropython`.
 - Code from MicroPython (MIT) keeps its notice (`NOTICE`). Copy no code from
   other projects that embed MicroPython.
 - Do not report a memory fault of MicroPython in the repository, in an issue or
-  in a pull request. Tell the owner privately.
-- A crash of the fuzzer goes to the owner in private, not in an issue, a commit
-  or a corpus.
+  in a pull request. Tell the owner privately:
+  <https://github.com/AlixANNERAUD/micropython_rust/security/advisories/new>.
+- A crash of the fuzzer goes to the owner in private, with the same link, not in
+  an issue, a commit or a corpus.
 
 ## Text
 
