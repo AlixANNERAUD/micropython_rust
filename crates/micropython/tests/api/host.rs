@@ -1,5 +1,8 @@
 //! The functions of `Host`.
 
+use std::cell::Cell;
+use std::ops::ControlFlow;
+
 use micropython::*;
 
 use crate::common::*;
@@ -26,6 +29,11 @@ fn defaults() {
         let error = python.execute("import missing").unwrap_err();
         assert!(error.is(ExceptionKind::ImportError));
 
+        #[cfg(feature = "import")]
+        {
+            let error = python.run_file("missing.py", &[]).unwrap_err();
+            assert_eq!(error.to_string(), "OSError: (2, \"can't open missing.py\")");
+        }
         #[cfg(feature = "input")]
         {
             let error = python.execute("input()").unwrap_err();
@@ -77,4 +85,105 @@ fn time() {
         python.execute("assert time.time() == 1798600000").unwrap();
     });
     assert_eq!(host.text(), "25000\n");
+}
+
+thread_local! {
+    static ENTER: Cell<Option<&'static dyn Fn()>> = const { Cell::new(None) };
+}
+
+/// Permit [`enter`] to call a function that borrows local variables, during `body`. Crates such as
+/// `scoped-tls` give this to a program without `unsafe` code.
+fn with_enter(function: &dyn Fn(), body: impl FnOnce()) {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            ENTER.set(None);
+        }
+    }
+    let _reset = Reset;
+    // SAFETY: `_reset` removes the reference before this function returns.
+    let function = unsafe { std::mem::transmute::<&dyn Fn(), &'static dyn Fn()>(function) };
+    ENTER.set(Some(function));
+    body();
+}
+
+/// A host whose functions use the interpreter.
+#[derive(Default)]
+struct Enters {
+    host: TestHost,
+    writes: usize,
+    reads: usize,
+    polls: usize,
+}
+
+fn enter(count: &mut usize) {
+    if let Some(function) = ENTER.get() {
+        function();
+        *count += 1;
+    }
+}
+
+impl Host for Enters {
+    fn write(&mut self, text: &[u8]) {
+        enter(&mut self.writes);
+        self.host.write(text);
+    }
+    fn open(&mut self, path: &str) -> Result<(), ErrorNumber> {
+        self.host.open(path)
+    }
+    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+        enter(&mut self.reads);
+        self.host.read(buffer)
+    }
+    fn close(&mut self) {
+        self.host.close();
+    }
+    fn poll(&mut self) -> ControlFlow<()> {
+        enter(&mut self.polls);
+        ControlFlow::Continue(())
+    }
+}
+
+/// A function of the host finds a token in a thread-local variable. Each operation gives an error,
+/// and the script continues.
+#[test]
+fn cannot_use_the_interpreter() {
+    const SCRIPT: &str = "for i in range(20): print(str(i) * 9, 'text')";
+    let _lock = lock();
+    let mut heap = heap(65536);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    let mut host = Enters::default();
+    #[cfg(feature = "import")]
+    host.host.files.insert("main.py", SCRIPT);
+    interpreter.run(&mut host, |python| {
+        let list = python.list([1, 2]).unwrap();
+        let operations = || {
+            for result in [
+                python.execute("print('nested')"),
+                python.evaluate("[0] * 1000").map(drop),
+                python.object("text").map(drop),
+                python.set_global("i", 0),
+                python.global("i").map(drop),
+                list.call(&[]).map(drop),
+                list.attribute("clear").map(drop),
+                list.set_item(0, 0),
+            ] {
+                assert!(matches!(result, Err(Error::Stack)), "{result:?}");
+            }
+            assert_eq!(list.to_string(), "<unprintable object>");
+        };
+        with_enter(&operations, || {
+            python.execute(SCRIPT).unwrap();
+            #[cfg(feature = "import")]
+            python.run_file("main.py", &[]).unwrap();
+        });
+        assert_eq!(list.to_string(), "[1, 2]");
+    });
+    assert!(host.writes > 0 && host.polls > 0);
+    assert_eq!(host.reads > 0, cfg!(feature = "import"));
+    let expected: String = (0..20)
+        .map(|i| format!("{} text\n", i.to_string().repeat(9)))
+        .collect();
+    let count = if cfg!(feature = "import") { 2 } else { 1 };
+    assert_eq!(host.host.text(), expected.repeat(count));
 }

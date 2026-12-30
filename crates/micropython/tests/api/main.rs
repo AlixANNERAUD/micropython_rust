@@ -3,6 +3,8 @@
 mod common;
 mod conversions;
 mod errors;
+#[cfg(feature = "import")]
+mod files;
 mod host;
 mod lifecycle;
 mod printing;

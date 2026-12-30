@@ -37,6 +37,14 @@ pub struct TestHost {
 }
 
 impl TestHost {
+    #[cfg(feature = "import")]
+    pub fn with_files(files: &[(&'static str, &'static str)]) -> Self {
+        Self {
+            files: files.iter().copied().collect(),
+            ..Self::default()
+        }
+    }
+
     pub fn text(&self) -> &str {
         std::str::from_utf8(&self.output).unwrap()
     }

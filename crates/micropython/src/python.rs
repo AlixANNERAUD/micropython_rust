@@ -59,6 +59,26 @@ impl<'python> Python<'python> {
         }
     }
 
+    /// Run a file in the module `__main__`. [`Host`](crate::Host) supplies the file.
+    ///
+    /// With the feature `sys`, `sys.argv` becomes the path and `arguments`, and `sys.path[0]` the
+    /// directory of the file, so that `import` finds the files beside it.
+    ///
+    /// # Errors
+    ///
+    /// `OSError` if the host cannot open or read the file, or an error in the file.
+    #[cfg(feature = "import")]
+    pub fn run_file(self, path: &str, arguments: &[&str]) -> Result<(), Error<'python>> {
+        let arguments = self.list(arguments)?;
+        // SAFETY: The path is valid during the call, and the object is a list.
+        unsafe {
+            self.outcome(|result| {
+                sys::micropython_run_file(path.as_ptr(), path.len(), arguments.cell(), result)
+            })
+        }
+        .map(drop)
+    }
+
     /// Read a global name of the module `__main__`. `None`: the name does not exist.
     ///
     /// # Errors

@@ -1,0 +1,117 @@
+//! Scripts and modules from files of the host.
+
+use micropython::*;
+
+use crate::common::*;
+
+fn run_file(host: &mut TestHost, path: &str) -> Result<(), String> {
+    let result = with(host, |python| {
+        python.run_file(path, &[]).map_err(|error| {
+            let mut text = String::new();
+            error.write_traceback(&mut text).unwrap();
+            text
+        })
+    });
+    assert!(host.open.is_none(), "a file stays open");
+    result
+}
+
+#[test]
+fn import() {
+    let mut host = TestHost::with_files(&[
+        (
+            "main.py",
+            "import helper\nfrom package import inner\nprint(helper.VALUE, inner.VALUE)",
+        ),
+        ("helper.py", "VALUE = 1"),
+        ("package/__init__.py", ""),
+        ("package/inner.py", "VALUE = 2"),
+    ]);
+    run_file(&mut host, "main.py").unwrap();
+    assert_eq!(host.text(), "1 2\n");
+}
+
+#[test]
+fn error_in_a_module() {
+    let mut host = TestHost::with_files(&[
+        ("main.py", "\nimport helper"),
+        ("helper.py", "def fail():\n  return 1 // 0\nfail()"),
+        ("syntax.py", "import broken"),
+        ("broken.py", ")"),
+        ("absent.py", "import missing"),
+    ]);
+    let text = run_file(&mut host, "main.py").unwrap_err();
+    assert_eq!(
+        text,
+        "Traceback (most recent call last):\n  File \"main.py\", line 2, in <module>\n  \
+         File \"helper.py\", line 3, in <module>\n  File \"helper.py\", line 2, in fail\n\
+         ZeroDivisionError: divide by zero\n"
+    );
+    let text = run_file(&mut host, "syntax.py").unwrap_err();
+    assert!(
+        text.contains("File \"broken.py\", line 1\nSyntaxError"),
+        "{text}"
+    );
+    let text = run_file(&mut host, "absent.py").unwrap_err();
+    assert!(
+        text.ends_with("ImportError: no module named 'missing'\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn modules_that_import_each_other() {
+    let mut host = TestHost::with_files(&[
+        (
+            "main.py",
+            "import first\nprint(first.get(), first.second.first is first)",
+        ),
+        ("first.py", "import second\ndef get(): return second.VALUE"),
+        ("second.py", "import first\nVALUE = 5"),
+    ]);
+    run_file(&mut host, "main.py").unwrap();
+    assert_eq!(host.text(), "5 True\n");
+}
+
+#[test]
+fn errors_of_the_host() {
+    let mut host = TestHost::with_files(&[("main.py", "print(1)")]);
+    let text = run_file(&mut host, "missing.py").unwrap_err();
+    assert!(
+        text.ends_with("OSError: (2, \"can't open missing.py\")\n"),
+        "{text}"
+    );
+    for (number, expected) in [(5, 5), (5000, 5000), (0, 5), (-3, 5), (i32::MIN, 5)] {
+        host.read_error = Some(ErrorNumber(number));
+        let text = run_file(&mut host, "main.py").unwrap_err();
+        assert!(text.ends_with(&format!("OSError: {expected}\n")), "{text}");
+    }
+}
+
+/// A path that is not UTF-8 does not reach the host.
+#[test]
+fn name_that_is_not_text() {
+    with(&mut TestHost::default(), |python| {
+        let error = python.execute(r"__import__('\ud800')").unwrap_err();
+        assert!(error.is(ExceptionKind::ImportError));
+    });
+}
+
+#[cfg(feature = "sys")]
+#[test]
+fn arguments_and_directory() {
+    let mut host = TestHost::with_files(&[
+        (
+            "scripts/main.py",
+            "import sys, helper\nprint(sys.argv, sys.path[0])\nsys.exit(3)",
+        ),
+        ("scripts/helper.py", ""),
+    ]);
+    with(&mut host, |python| {
+        let error = python
+            .run_file("scripts/main.py", &["one", "two"])
+            .unwrap_err();
+        assert_eq!(error.exit_code(), Some(3));
+    });
+    assert_eq!(host.text(), "['scripts/main.py', 'one', 'two'] scripts\n");
+}
