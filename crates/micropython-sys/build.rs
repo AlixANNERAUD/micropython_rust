@@ -49,6 +49,57 @@ fn files(directory: &Path, extension: &str) -> Vec<PathBuf> {
     paths
 }
 
+/// The letters of the base instruction set of a RISC-V target, such as `imafc`.
+fn riscv_extensions(target: &Target) -> &str {
+    let name = target.triple.split('-').next().unwrap_or_default();
+    name.strip_prefix("riscv32")
+        .or_else(|| name.strip_prefix("riscv64"))
+        .unwrap_or_default()
+}
+
+/// MicroPython does not save some registers that a non-local jump must restore. GCC can keep the
+/// C code away from them. Clang has no such option: in a Clang build, a floating-point value of
+/// the C code can be wrong after a jump. The values of Rust are safe, because the C interface
+/// saves these registers at each entry.
+fn reserved_registers(target: &Target) -> Vec<String> {
+    let range = |prefix: &str, first: u8, last: u8| {
+        (first..=last)
+            .map(|number| format!("-ffixed-{prefix}{number}"))
+            .collect::<Vec<_>>()
+    };
+    match target.architecture.as_str() {
+        // MicroPython saves `d8`-`d10`, which are `s16`-`s21`.
+        "arm" if target.triple.ends_with("eabihf") => range("s", 22, 31),
+        // Not `d15`. UPSTREAM(gcc-fixed-d15): at `-O2`, GCC 14.1 to 16.2 ignore `-ffixed-d15`.
+        // They use the register and then do not save it. Add `d15` when no such GCC is in use.
+        "aarch64" => range("d", 8, 14),
+        "riscv32" | "riscv64" if riscv_extensions(target).contains(['f', 'g']) => {
+            range("fs", 0, 11)
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// UPSTREAM(cc-xtensa): `cc` selects `xtensa-esp-elf-gcc`, which compiles for a generic core:
+/// big-endian, with no floating-point unit. The compiler of the core of the target gives the code
+/// that fits the Rust code. A compiler that the program selects stays. Remove this function when
+/// `cc` selects the compiler of the core.
+fn select_xtensa_compiler(build: &mut cc::Build, target: &Target) {
+    let chosen = [
+        "CC".to_owned(),
+        "TARGET_CC".to_owned(),
+        format!("CC_{}", target.triple),
+        format!("CC_{}", target.triple.replace('-', "_")),
+    ];
+    // This also makes `cc` tell Cargo to watch these variables.
+    let generic =
+        build.get_compiler().path().file_stem() == Some(std::ffi::OsStr::new("xtensa-esp-elf-gcc"));
+    if generic && chosen.iter().all(|name| env::var_os(name).is_none()) {
+        let core = target.triple.split('-').nth(1).unwrap_or_default();
+        build.compiler(format!("xtensa-{core}-elf-gcc"));
+    }
+}
+
 /// The options that all C files share. `cc` puts each function and object in its own section.
 fn configure(manifest: &Path, output: &Path, target: &Target) -> cc::Build {
     let mut build = cc::Build::new();
@@ -70,7 +121,27 @@ fn configure(manifest: &Path, output: &Path, target: &Target) -> cc::Build {
     if matches!(variable("OPT_LEVEL").as_str(), "s" | "z") {
         build.opt_level_str("s");
     }
+    // UPSTREAM(cc-riscv32imafc): `cc` selects `ilp32` for a target with `f` and without `d`. Rust
+    // uses `ilp32f`, and the linker refuses the mix. The later flag wins. Remove this block when
+    // `cc` selects `ilp32f`.
+    if target.architecture == "riscv32" && riscv_extensions(target).contains('f') {
+        build.flag("-mabi=ilp32f");
+    }
+    if target.architecture == "xtensa" {
+        select_xtensa_compiler(&mut build, target);
+    }
     let compiler = build.get_compiler();
+    if compiler.is_like_clang() {
+        // Only Clang reports the comparison in `MP_PARSE_NODE_IS_TOKEN_KIND`, which is correct.
+        build.flag("-Wno-sign-compare");
+    } else {
+        for flag in reserved_registers(target) {
+            build.flag(flag);
+        }
+        if target.architecture == "xtensa" {
+            build.flag("-mlongcalls");
+        }
+    }
     if target.bare_metal {
         build
             .flag("-ffreestanding")
@@ -213,6 +284,15 @@ fn main() {
         architecture: variable("CARGO_CFG_TARGET_ARCH"),
         bare_metal: variable("CARGO_CFG_TARGET_OS") == "none",
     };
+    // `py/nlrx64.c` does not save `xmm6` to `xmm15`, which Windows x64 keeps across a call. UEFI on
+    // x86_64 has the same calling convention.
+    let system = variable("CARGO_CFG_TARGET_OS");
+    if system == "windows" || (system == "uefi" && target.architecture == "x86_64") {
+        println!(
+            "cargo::error=Windows is not supported: a MicroPython exception does not restore all registers"
+        );
+        return;
+    }
     let micropython = manifest.join("micropython");
     if !micropython.join("py/mpconfig.h").exists() {
         println!(
@@ -231,6 +311,10 @@ fn main() {
     generate(&build, &manifest, &output, &sources);
 
     build.files(&sources);
+    let assembly = manifest.join("interface/xtensa.S");
+    if target.architecture == "xtensa" && assembly.exists() {
+        build.file(assembly);
+    }
     build.compile("micropython");
 
     // `lib/libm` is after the interpreter on the link line, because the interpreter calls it.
