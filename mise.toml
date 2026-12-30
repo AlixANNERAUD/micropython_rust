@@ -39,10 +39,14 @@ AR_riscv32imafc_unknown_none_elf = "riscv64-unknown-elf-ar"
 features = "import,float,big-integers,json,math,time,sys,input,extended-language"
 
 [tasks.fmt]
-description = "Check the format of the workspace and of emulation/"
+description = "Check the format of the workspace, of emulation/ and of the Python files, and check the Python code"
+# A fixed version: another release can change the format.
+tools = { ruff = "0.17.8" }
 run = [
   "cargo fmt --all --check",
   "cargo fmt --manifest-path emulation/Cargo.toml --all --check",
+  "ruff format --check",
+  "ruff check",
 ]
 
 [tasks.clippy]

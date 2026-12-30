@@ -1,7 +1,7 @@
 """A module of a usual size: constants, functions and two classes."""
 
 LIMIT = 30
-UNITS = ('celsius', 'fahrenheit')
+UNITS = ("celsius", "fahrenheit")
 
 
 def clamp(value, low, high):
@@ -14,7 +14,7 @@ def clamp(value, low, high):
 
 def mean(values):
     if not values:
-        raise ValueError('no values')
+        raise ValueError("no values")
     total = 0
     for value in values:
         total += value
@@ -59,8 +59,8 @@ def report(readings):
     for reading in readings:
         alarm.add(reading)
     return {
-        'mean': alarm.mean(),
-        'highest': alarm.highest(),
-        'fahrenheit': fahrenheit(alarm.highest()),
-        'alarms': alarm.count,
+        "mean": alarm.mean(),
+        "highest": alarm.highest(),
+        "fahrenheit": fahrenheit(alarm.highest()),
+        "alarms": alarm.count,
     }

@@ -1,0 +1,2 @@
+# The files of MicroPython stay unchanged.
+extend-exclude = ["crates/micropython-sys/micropython"]
