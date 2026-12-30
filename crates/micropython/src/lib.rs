@@ -1,4 +1,96 @@
 //! Safe Rust API to embed the MicroPython interpreter in a `no_std` program.
+//!
+//! The program gives the interpreter a heap ([`Interpreter::new`]), its functions as Python modules
+//! ([`Interpreter::register`]) and a connection to its environment ([`Host`]). It uses Python in
+//! the closure of [`Interpreter::run`], through a [`Python`] token:
+//!
+//! ```
+//! use core::mem::MaybeUninit;
+//! use micropython::{
+//!     Arguments, Error, Function, Host, Interpreter, Limits, Module, Object, Python, Value,
+//! };
+//!
+//! /// Only `write` is required.
+//! struct Console;
+//!
+//! impl Host for Console {
+//!     fn write(&mut self, text: &[u8]) {
+//!         print!("{}", String::from_utf8_lossy(text));
+//!     }
+//! }
+//!
+//! /// A Rust function that a script can call.
+//! fn celsius<'python>(
+//!     python: Python<'python>,
+//!     arguments: Arguments<'_, 'python>,
+//! ) -> Result<Object<'python>, Error<'python>> {
+//!     let fahrenheit: i32 = arguments.get(0)?.extract()?;
+//!     python.object((fahrenheit - 32) * 5 / 9)
+//! }
+//!
+//! const SENSOR: Module = Module {
+//!     name: "sensor",
+//!     entries: &[
+//!         ("LIMIT", Value::Integer(30)),
+//!         ("celsius", Value::Function(Function(&celsius))),
+//!     ],
+//! };
+//!
+//! fn is_hot<'python>(python: Python<'python>, measured: i32) -> Result<bool, Error<'python>> {
+//!     python.execute("import sensor\nprint('The limit is', sensor.LIMIT)")?;
+//!     python.set_global("measured", measured)?;
+//!     python.evaluate("sensor.celsius(measured) > sensor.LIMIT")?.extract()
+//! }
+//!
+//! let mut heap = [MaybeUninit::uninit(); 32 * 1024];
+//! let mut interpreter = Interpreter::new(&mut heap, Limits::default())?;
+//! interpreter.register(&SENSOR)?;
+//! let hot = interpreter.run(&mut Console, |mut python| {
+//!     // An error is a Python object, so it stays in this closure.
+//!     is_hot(python, 95).unwrap_or_else(|error| {
+//!         // Write the error where the script prints, with its traceback.
+//!         let _ = error.write_traceback(&mut python);
+//!         false
+//!     })
+//! });
+//! assert!(hot);
+//! # Ok::<(), micropython::SetupError>(())
+//! ```
+//!
+//! # Safety
+//!
+//! A program needs no `unsafe` code. The compiler refuses a program that uses an [`Object`] outside
+//! its scope or on another thread. The one unsafe function is [`Interpreter::recover`].
+//!
+//! The crate protects the program from its own mistakes. It does not make a hostile script safe: a
+//! fault in the C code of MicroPython can corrupt memory.
+//!
+//! One assumption on the program stays: the stack must be as large as [`Limits::stack`] says. The
+//! crate cannot check it. If the stack is smaller and has no guard, a deep recursion of a script
+//! overwrites other memory.
+//!
+//! # Cargo features
+//!
+//! All features are off by default.
+//!
+//! | Feature | Python |
+//! | --- | --- |
+//! | `import` | `import` of files, and `Python::run_file` |
+//! | `float` | `float` |
+//! | `big-integers` | Integers of any size |
+//! | `json` | Module `json` |
+//! | `math` | Module `math`. It enables `float` |
+//! | `time` | Module `time`. `time.time()` also needs `big-integers` |
+//! | `sys` | Module `sys` |
+//! | `input` | Function `input()` |
+//!
+//! # Limitations
+//!
+//! - Only one interpreter can exist at a time.
+//! - A stop from [`Host::poll`] ends all nested calls, and a script cannot catch it. One long
+//!   operation in C does not call `poll`.
+//! - After [`Error::Memory`], some memory can stay in use for some time.
+//! - `-flto` in `CFLAGS` is not supported: the code after a Python exception can then be wrong.
 
 #![no_std]
 
