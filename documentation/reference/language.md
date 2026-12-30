@@ -50,6 +50,8 @@ With the feature `extended-methods`: `super().__init__()` in a class with no bas
   object. Before this call, an operation on the object raises `AttributeError` or `TypeError`.
 - `json.dump` and `json.load` do not call the `write` or `read` method of a subclass of `io.StringIO` or `io.BytesIO`.
   They use the data of the stream directly.
+- `from_bytes` in a subclass of `int` gives an `int`, not an object of the subclass. This also applies to
+  `super().from_bytes()` in a class method.
 - A property cannot be added to a class after it has a subclass: `AttributeError`.
 - Without `extended-methods`, `return` outside a function gives no `SyntaxError`. The value is ignored.
 - `str.upper` and `str.lower` change ASCII letters only.
@@ -65,6 +67,8 @@ With `extended-methods`, these results also differ from CPython:
 - `str(data, encoding='utf-8')` and `bytes(text, encoding='utf-8')` raise `NotImplementedError`. Give the encoding as
   the second argument.
 - The `__dict__` of an instance is a read-only copy.
+- A built-in type, such as `list`, has no `__dict__`: `AttributeError`. A class of the script, an instance and a module
+  have it.
 - If `a` has no `__add__`, `a + b` calls the `__radd__` of `b` also when both objects have the same type. CPython raises
   `TypeError`.
 - For a property in a class with `__setattr__`, an assignment runs the setter and does not call `__setattr__`.
@@ -108,7 +112,8 @@ Missing without a feature:
 | `delattr`, `NotImplemented` | `extended-methods` |
 
 `extended-methods` also adds `object.__init__`, `object.__new__`, `object.__setattr__`, `object.__delattr__`,
-`__class__`, `__dict__`, `__bases__`, `__name__` of a class, `dict | dict` and the keyword argument of `enumerate`.
+`__class__`, `__dict__` (not for a built-in type), `__bases__`, `__name__` of a class, `dict | dict` and the keyword
+argument of `enumerate`.
 
 `pow` takes two arguments only.
 
