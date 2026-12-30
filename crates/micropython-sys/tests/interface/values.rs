@@ -7,7 +7,8 @@ use crate::common::*;
 #[test]
 fn integers() {
     with(&mut Host::default(), || {
-        for value in [0, -1, 1 << 29, -(1 << 29), i64::from(i32::MAX)] {
+        // The last two are the limits of an integer without an allocation on a 32-bit target.
+        for value in [0, -1, (1 << 30) - 1, -(1 << 30)] {
             assert_eq!(Handle::integer(value).unwrap().as_integer().unwrap(), value);
         }
         for value in [i64::MIN, i64::MAX] {
