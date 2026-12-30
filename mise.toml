@@ -222,6 +222,12 @@ url = "https://archive.mozilla.org/pub/firefox/releases/162.0.2/linux-aarch64/en
 checksum = "sha256:de62283e2f965c2e25a55d51e65842b96da354445abaa22417a1eceee81d5dac"
 strip_components = 1
 
+[tasks.test-access]
+description = "Check in Node that no WebAssembly code reads or writes a free block of the MicroPython heap"
+tools = { node = "24.21.0", "github:WebAssembly/binaryen" = "133" }
+dir = "{{config_root}}/webassembly"
+run = "./access.sh"
+
 [tasks.install-esp]
 description = "Install the Xtensa Rust toolchain (`esp`) and the Espressif GCC with espup, for `cross-esp32s3` and `cross-esp32`"
 tools = { "github:esp-rs/espup" = "0.19.0" }
