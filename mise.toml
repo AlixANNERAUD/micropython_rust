@@ -230,7 +230,7 @@ run = "cargo deny check"
 [tasks.msrv]
 description = "Check the libraries with the minimum Rust version and the latest dependency releases"
 # Keep in sync with `rust-version` in the root Cargo.toml.
-tools = { rust = { version = "1.100", targets = "thumbv7em-none-eabihf" } }
+tools = { rust = { version = "1.85", targets = "thumbv7em-none-eabihf" } }
 env.RUSTFLAGS = "-D warnings"
 # A separate target directory: another compiler version invalidates the
 # regular build.

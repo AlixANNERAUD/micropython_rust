@@ -33,7 +33,7 @@ version metadata of `micropython-sys`. Then run `mise run check-micropython`.
 
 ## Rules
 
-- Rust 2024, `rust-version = "1.100"`, `no_std`, no allocator needed. `cargo
+- Rust 2024, `rust-version = "1.85"`, `no_std`, no allocator needed. `cargo
   build` needs only Cargo and a C compiler: no Python, `make`, `bindgen` or
   network.
 - Rust must not know the layout of a MicroPython structure. A non-local jump must

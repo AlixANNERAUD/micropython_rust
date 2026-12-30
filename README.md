@@ -6,7 +6,7 @@
 [![codecov](https://codecov.io/gh/AlixANNERAUD/micropython_rust/graph/badge.svg)](https://codecov.io/gh/AlixANNERAUD/micropython_rust)
 [![vulnerabilities](https://vulnerabilites.anneraud.fr/badges/b14211e32cdccfe5c2eeb118fd498a9c.svg)](https://vulnerabilites.anneraud.fr/public/82aa15285f5dc431f7339b4c8e013741)
 [![no_std](https://img.shields.io/badge/no__std-no%20alloc-success)](DESIGN.md)
-[![MSRV 1.100](https://img.shields.io/badge/MSRV-1.100-informational)](#installation)
+[![MSRV 1.85](https://img.shields.io/badge/MSRV-1.85-informational)](#installation)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
 > [!NOTE]
@@ -119,7 +119,7 @@ Select the [features](#cargo-features) that your scripts need:
 cargo add micropython --features import,float
 ```
 
-You need Rust 1.100 or later and a C compiler for your target, such as `arm-none-eabi-gcc` for Cortex-M. The ESP32 and
+You need Rust 1.85 or later and a C compiler for your target, such as `arm-none-eabi-gcc` for Cortex-M. The ESP32 and
 the ESP32-S3 also need the [Rust toolchain of Espressif](https://github.com/esp-rs/espup).
 
 | Crate | What it is |
