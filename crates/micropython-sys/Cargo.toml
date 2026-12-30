@@ -59,6 +59,7 @@ math = ["float"]
 time = []
 sys = []
 input = []
+extended-language = []
 # For the tests only: a garbage collection at each allocation.
 collect-always = []
 

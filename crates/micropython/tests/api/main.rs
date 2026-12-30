@@ -9,6 +9,8 @@ mod errors;
 mod files;
 mod handles;
 mod host;
+#[cfg(feature = "extended-language")]
+mod language;
 mod lifecycle;
 mod memory;
 mod modules;

@@ -2,6 +2,7 @@
 #include "state.h"
 #include "py/cstack.h"
 #include "py/emit.h"
+#include "py/objtype.h"
 #include "py/runtime.h"
 
 mp_obj_t micropython_checked_binary_op(mp_binary_op_t operation, mp_obj_t left, mp_obj_t right);
@@ -13,6 +14,7 @@ mp_obj_t micropython_checked_call_method_n_kw(
 mp_obj_t micropython_checked_call_method_self_n_kw(mp_obj_t method, mp_obj_t self,
     size_t positional, size_t keywords, const mp_obj_t *arguments);
 bool micropython_checked_obj_equal(mp_obj_t left, mp_obj_t right);
+mp_obj_t micropython_checked_obj_len_maybe(mp_obj_t object);
 mp_obj_t micropython_checked_unary_op(mp_unary_op_t operation, mp_obj_t operand);
 void micropython_checked_emit_bc_set_source_line(emit_t *emit, mp_uint_t line);
 
@@ -59,6 +61,18 @@ mp_obj_t micropython_checked_call_method_self_n_kw(mp_obj_t method, mp_obj_t sel
 bool micropython_checked_obj_equal(mp_obj_t left, mp_obj_t right) {
     mp_cstack_check();
     return mp_obj_equal(left, right);
+}
+
+// UPSTREAM(#16): `bytearray` allocates the length that `__len__` gives. It then writes
+// all items of the iterator, also after the end of that memory. With no length, it adds the items
+// one by one. `dict.fromkeys` in `objdict.c` calls this function too: it then starts with an empty
+// dictionary, which grows, and the result is the same. Remove this function, and `objarray.c` from
+// `CHECKED_SOURCES` in `build.rs`, when `bytearray` compares the number of items with the length.
+mp_obj_t micropython_checked_obj_len_maybe(mp_obj_t object) {
+    if (mp_obj_is_instance_type(mp_obj_get_type(object))) {
+        return MP_OBJ_NULL;
+    }
+    return mp_obj_len_maybe(object);
 }
 
 mp_obj_t micropython_checked_unary_op(mp_unary_op_t operation, mp_obj_t operand) {

@@ -18,6 +18,7 @@ math = ["float", "micropython-sys/math"]
 time = ["micropython-sys/time"]
 sys = ["micropython-sys/sys"]
 input = ["micropython-sys/input"]
+extended-language = ["micropython-sys/extended-language"]
 
 [dependencies]
 micropython-sys = { path = "../micropython-sys", version = "0.1.0" }

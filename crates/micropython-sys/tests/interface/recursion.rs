@@ -102,6 +102,21 @@ fn compilation() {
     ]);
 }
 
+#[cfg(feature = "extended-language")]
+#[test]
+fn compilation_of_extended_language() {
+    let names = "a, ".repeat(LEVELS);
+    let (open, close) = ("(b := ".repeat(LEVELS), ")".repeat(LEVELS));
+    let slices = "a[1:".repeat(LEVELS) + "1" + &"]".repeat(LEVELS);
+    // The parser needs a large heap for the slices.
+    let sources = [
+        format!("async def f():\n  async with {names}a: pass"),
+        format!("a = {open}1{close}"),
+        format!("a = {slices}"),
+    ];
+    raises_with_heap(4 * 1024 * 1024, sources);
+}
+
 /// With a full heap, MicroPython puts the arguments or the state of a function on the stack.
 #[test]
 fn large_frames() {

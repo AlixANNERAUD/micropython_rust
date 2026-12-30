@@ -12,6 +12,7 @@ fun:mp_print_strn
 fun:mp_vprintf
 fun:mp_call_function_1_from_nlr_jump_callback
 fun:mp_stream_rw
+fun:uni_print
 
 # The interpreter adds a negative number as an unsigned number to a pointer. The result is the
 # correct address.

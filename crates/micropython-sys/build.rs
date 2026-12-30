@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 /// Each Cargo feature. `mpconfigport.h` reads `MICROPYTHON_FEATURE_<NAME>`.
-const FEATURES: [&str; 9] = [
+const FEATURES: [&str; 10] = [
     "IMPORT",
     "FLOAT",
     "BIG_INTEGERS",
@@ -19,12 +19,14 @@ const FEATURES: [&str; 9] = [
     "TIME",
     "SYS",
     "INPUT",
+    "EXTENDED_LANGUAGE",
     "COLLECT_ALWAYS",
 ];
 
 /// The files of `py/` that need `interface/recursion.h`, which adds checks to their calls.
-const CHECKED_SOURCES: [&str; 6] = [
+const CHECKED_SOURCES: [&str; 7] = [
     "compile.c",
+    "objarray.c",
     "objdict.c",
     "objmap.c",
     "objtuple.c",

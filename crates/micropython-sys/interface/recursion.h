@@ -1,6 +1,7 @@
 // The build script includes this header before each file of MicroPython that has a recursion with
 // no stack check: `sequence.c`, `objdict.c`, `objtuple.c`, `objtype.c` and `compile.c`. For
-// `objmap.c`, see `micropython_checked_call_function_n_kw`.
+// `objmap.c`, see `micropython_checked_call_function_n_kw`. For `objarray.c`, see
+// `micropython_checked_obj_len_maybe`.
 //
 // UPSTREAM(#3): MicroPython checks the stack when it calls a function of the
 // script, but not when it compares nested lists, hashes nested tuples, calls an instance through
@@ -17,6 +18,7 @@
 #define mp_call_method_n_kw micropython_checked_call_method_n_kw
 #define mp_call_method_self_n_kw micropython_checked_call_method_self_n_kw
 #define mp_obj_equal micropython_checked_obj_equal
+#define mp_obj_len_maybe micropython_checked_obj_len_maybe
 #define mp_unary_op micropython_checked_unary_op
 // `compile_node` calls it for each node that has children.
 #define mp_emit_bc_set_source_line micropython_checked_emit_bc_set_source_line
@@ -30,6 +32,8 @@
     c_if_cond(MICROPYTHON_CHECKED_##compiler, node, jump_if, label)
 #define compile_with_stmt_helper(compiler, count, nodes, body) \
     compile_with_stmt_helper(MICROPYTHON_CHECKED_##compiler, count, nodes, body)
+#define compile_async_with_stmt_helper(compiler, count, nodes, body) \
+    compile_async_with_stmt_helper(MICROPYTHON_CHECKED_##compiler, count, nodes, body)
 #define MICROPYTHON_CHECKED_compiler_t compiler_t
 #define MICROPYTHON_CHECKED_comp (mp_cstack_check(), comp)
 

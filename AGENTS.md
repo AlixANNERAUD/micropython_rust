@@ -46,9 +46,9 @@ To move to another release, run `tools/update-micropython.sh <tag>`. Then run
 - Put no name, path or limit of a specific product in the code. Each limit is an
   argument, a constant with a documented default, or a Cargo feature.
 - Features are off by default: `import`, `float`, `big-integers`, `json`, `math`
-  (enables `float`), `time`, `sys`, `input`. `micropython-sys` also has
-  `collect-always`, for tests only. Do not test with `--all-features`: it turns
-  on `collect-always`.
+  (enables `float`), `time`, `sys`, `input`, `extended-language`.
+  `micropython-sys` also has `collect-always`, for tests only. Do not test with
+  `--all-features`: it turns on `collect-always`.
 - Code from MicroPython (MIT) keeps its notice (`NOTICE`). Copy no code from
   other projects that embed MicroPython.
 - Report a memory fault of MicroPython or a crash of the fuzzer in private first:

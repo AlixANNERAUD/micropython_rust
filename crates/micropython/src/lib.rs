@@ -83,6 +83,7 @@
 //! | `time` | Module `time`. `time.time()` also needs `big-integers` |
 //! | `sys` | Module `sys` |
 //! | `input` | Function `input()` |
+//! | `extended-language` | Slices, f-strings, `%` with strings, `bytearray`, `async`, `await` and `:=` |
 //!
 //! # Limitations
 //!
