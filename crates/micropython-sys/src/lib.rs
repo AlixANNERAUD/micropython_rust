@@ -124,12 +124,10 @@ pub struct Functions {
     /// Close a file. A negative result is a negative error number.
     pub close: extern "C" fn(host: *mut c_void, file: u32) -> i32,
     /// Write to an open file. The result is the number of bytes or a negative error number.
-    #[cfg(feature = "files")]
     pub write_file:
         extern "C" fn(host: *mut c_void, file: u32, data: *const u8, length: usize) -> i32,
     /// Move the position in an open file, and write the new position. The origin is 0 for the start
     /// of the file, 1 for the present position and 2 for the end.
-    #[cfg(feature = "files")]
     pub seek: extern "C" fn(
         host: *mut c_void,
         file: u32,
@@ -138,7 +136,6 @@ pub struct Functions {
         position: *mut u64,
     ) -> i32,
     /// Send the written data to its destination.
-    #[cfg(feature = "files")]
     pub flush: extern "C" fn(host: *mut c_void, file: u32) -> i32,
     /// Give the microseconds of a clock that never goes back.
     pub monotonic: extern "C" fn(host: *mut c_void) -> u64,

@@ -139,15 +139,12 @@ extern "C" fn close(pointer: *mut c_void, file: u32) -> i32 {
     0
 }
 // The tests of the crate `micropython` cover the files of a script.
-#[cfg(feature = "files")]
 extern "C" fn write_file(_: *mut c_void, _: u32, _: *const u8, _: usize) -> i32 {
     unreachable!("no test writes a file")
 }
-#[cfg(feature = "files")]
 extern "C" fn seek(_: *mut c_void, _: u32, _: i64, _: i32, _: *mut u64) -> i32 {
     unreachable!("no test moves in a file")
 }
-#[cfg(feature = "files")]
 extern "C" fn flush(_: *mut c_void, _: u32) -> i32 {
     unreachable!("no test flushes a file")
 }
@@ -250,11 +247,8 @@ pub static FUNCTIONS: Functions = Functions {
     open,
     read,
     close,
-    #[cfg(feature = "files")]
     write_file,
-    #[cfg(feature = "files")]
     seek,
-    #[cfg(feature = "files")]
     flush,
     monotonic,
     wall_clock,

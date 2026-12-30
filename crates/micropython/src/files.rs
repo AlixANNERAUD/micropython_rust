@@ -257,7 +257,20 @@ pub(crate) extern "C" fn close(pointer: *mut c_void, file: u32) -> i32 {
     number(files.and_then(|files| files.close(FileNumber(file)).map(|()| 0)))
 }
 
-#[cfg(feature = "files")]
+/// As `files`. Without the feature `files`, only a program that turns it on for `micropython-sys` alone
+/// can call the functions below. They are then empty, to save flash.
+///
+/// # Safety
+///
+/// As for `files`.
+unsafe fn script_files<'call>(
+    pointer: *mut c_void,
+) -> Result<&'call mut (dyn Files + 'call), ErrorNumber> {
+    let pointer = cfg!(feature = "files").then_some(pointer);
+    // SAFETY: The caller fulfils the condition.
+    unsafe { files(pointer.ok_or(ErrorNumber::NOT_SUPPORTED)?) }
+}
+
 pub(crate) extern "C" fn write_file(
     pointer: *mut c_void,
     file: u32,
@@ -265,7 +278,7 @@ pub(crate) extern "C" fn write_file(
     length: usize,
 ) -> i32 {
     // SAFETY: The C code gives the pointer of `run`, and data that is valid during the call.
-    let (files, data) = unsafe { (files(pointer), slice(data, length)) };
+    let (files, data) = unsafe { (script_files(pointer), slice(data, length)) };
     number(files.and_then(|files| {
         // The C code refuses a number that is larger than the length.
         let count = files.write(FileNumber(file), data)?;
@@ -273,7 +286,6 @@ pub(crate) extern "C" fn write_file(
     }))
 }
 
-#[cfg(feature = "files")]
 pub(crate) extern "C" fn seek(
     pointer: *mut c_void,
     file: u32,
@@ -282,7 +294,7 @@ pub(crate) extern "C" fn seek(
     position: *mut u64,
 ) -> i32 {
     // SAFETY: The C code gives the pointer of `run`.
-    let files = unsafe { files(pointer) };
+    let files = unsafe { script_files(pointer) };
     number(files.and_then(|files| {
         let target = match origin {
             // The C code refuses a negative number here.
@@ -297,9 +309,8 @@ pub(crate) extern "C" fn seek(
     }))
 }
 
-#[cfg(feature = "files")]
 pub(crate) extern "C" fn flush(pointer: *mut c_void, file: u32) -> i32 {
     // SAFETY: The C code gives the pointer of `run`.
-    let files = unsafe { files(pointer) };
+    let files = unsafe { script_files(pointer) };
     number(files.and_then(|files| files.flush(FileNumber(file)).map(|()| 0)))
 }

@@ -72,14 +72,14 @@ typedef struct {
     // `read` returns the number of bytes, and 0 at the end of the file.
     int32_t (*read)(void *host, uint32_t file, uint8_t *buffer, size_t length);
     int32_t (*close)(void *host, uint32_t file);
-    #if MICROPYTHON_FEATURE_FILES
+    // Only the feature `files` calls the next three functions. They are always here, because a program can
+    // turn on the feature for this crate only.
     // `write_file` returns the number of bytes.
     int32_t (*write_file)(void *host, uint32_t file, const uint8_t *data, size_t length);
     // `origin` is 0 for the start of the file, 1 for the present position, 2 for the end. On success,
     // `seek` writes the new position.
     int32_t (*seek)(void *host, uint32_t file, int64_t offset, int32_t origin, uint64_t *position);
     int32_t (*flush)(void *host, uint32_t file);
-    #endif
     // Microseconds of a clock that never goes back.
     uint64_t (*monotonic)(void *host);
     // Seconds since 1970, or a negative number if there is no wall clock.

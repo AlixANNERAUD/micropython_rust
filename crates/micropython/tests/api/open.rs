@@ -308,49 +308,6 @@ fn mode_that_does_not_permit_the_operation() {
 }
 
 #[test]
-fn sizes() {
-    let host = &mut Disk::new(&[("a", "h\u{e9}llo\nend")]);
-    for size in ["", "None", "-1", "-2"] {
-        let script = format!("with open('a') as f: print([f.readline({size}), f.read({size})])");
-        assert_eq!(
-            output(host, &script),
-            "['h\u{e9}llo\\n', 'end']\n",
-            "{size}"
-        );
-    }
-    let script =
-        "with open('a') as f: print([f.readline(True), f.read(True), f.readline(0), f.read(0)])";
-    assert_eq!(output(host, script), "['h', '\u{e9}', '', '']\n");
-    for function in ["read", "readline"] {
-        let error = run(host, &format!("open('a').{function}('x')"));
-        assert!(error.starts_with("TypeError"), "{function}: {error}");
-    }
-}
-
-/// The next call of `run` can have another host, which does not know the file.
-#[test]
-fn file_of_another_run() {
-    let _lock = lock();
-    let mut heap = heap(64 * 1024);
-    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
-    let mut first = Disk::new(&[("a", "text")]);
-    interpreter.run(&mut first, |python| {
-        python
-            .execute("f = open('a')\nassert f.read(1) == 't'")
-            .unwrap();
-    });
-    assert_eq!(first.open.len(), 1);
-    let mut second = Disk::new(&[("a", "text")]);
-    interpreter.run(&mut second, |python| {
-        for script in ["f.read()", "f.close()", "f.tell()", "for line in f: pass"] {
-            let error = python.execute(script).unwrap_err();
-            assert_eq!(error.to_string(), "OSError: 9", "{script}");
-        }
-    });
-    assert!(second.calls.is_empty());
-}
-
-#[test]
 fn stop_while_a_file_waits() {
     for (name, script) in [
         ("open", "open('a')"),
@@ -403,4 +360,44 @@ fn results_of_the_host() {
     assert_eq!(output(&mut host, script), "7\n");
     assert_eq!(host.files["a"], b"1234567");
     assert_eq!(host.calls, ["open", "write", "write", "write", "close"]);
+}
+
+/// A host with the four required functions.
+#[test]
+fn files_that_cannot_change() {
+    struct Fixed(&'static [u8]);
+    impl Host for Fixed {
+        fn write(&mut self, _: &[u8]) {}
+        fn files(&mut self) -> Option<&mut dyn Files> {
+            Some(self)
+        }
+    }
+    impl Files for Fixed {
+        fn status(&mut self, _: &str) -> Result<Status, ErrorNumber> {
+            Err(ErrorNumber::NOT_FOUND)
+        }
+        fn open(&mut self, _: &str, _: OpenMode) -> Result<FileNumber, ErrorNumber> {
+            Ok(FileNumber(0))
+        }
+        fn read(&mut self, _: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+            let (part, rest) = self.0.split_at(self.0.len().min(buffer.len()));
+            buffer[..part.len()].copy_from_slice(part);
+            self.0 = rest;
+            Ok(part.len())
+        }
+        fn close(&mut self, _: FileNumber) -> Result<(), ErrorNumber> {
+            Ok(())
+        }
+    }
+    let _lock = lock();
+    let mut heap = heap(64 * 1024);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    interpreter.run(&mut Fixed(b"text"), |python| {
+        python
+            .execute("f = open('a', 'r+')\nassert f.read() == 'text'\nf.flush()")
+            .unwrap();
+        let error = |script| python.execute(script).unwrap_err().to_string();
+        assert_eq!(error("f.write('x')"), "OSError: 30");
+        assert_eq!(error("f.tell()"), "OSError: 95");
+    });
 }

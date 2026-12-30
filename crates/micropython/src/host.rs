@@ -6,7 +6,6 @@ use core::ops::ControlFlow;
 use micropython_sys as sys;
 
 use crate::files::{Files, close, open, path_kind, read};
-#[cfg(feature = "files")]
 use crate::files::{flush, seek, write_file};
 use crate::module::{call, lookup};
 use crate::object::slice;
@@ -128,11 +127,8 @@ pub(crate) static FUNCTIONS: sys::Functions = sys::Functions {
     open,
     read,
     close,
-    #[cfg(feature = "files")]
     write_file,
-    #[cfg(feature = "files")]
     seek,
-    #[cfg(feature = "files")]
     flush,
     monotonic,
     wall_clock,
