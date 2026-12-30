@@ -2,6 +2,7 @@
 name = "micropython-sys"
 version = "0.1.0+micropython.1.29.0"
 description = "MicroPython sources, build script and a narrow C interface"
+links = "micropython"
 publish = false
 authors.workspace = true
 edition.workspace = true
@@ -20,6 +21,9 @@ sys = []
 input = []
 # For the tests only: a garbage collection at each allocation.
 collect-always = []
+
+[build-dependencies]
+cc = { version = "1.2", features = ["parallel"] }
 
 [lints]
 workspace = true

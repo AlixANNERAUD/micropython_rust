@@ -1,0 +1,265 @@
+//! Compiles MicroPython and generates the headers that depend on the configuration.
+
+#[path = "build/tables.rs"]
+mod tables;
+
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+
+/// Each Cargo feature. `mpconfigport.h` reads `MICROPYTHON_FEATURE_<NAME>`.
+const FEATURES: [&str; 9] = [
+    "IMPORT",
+    "FLOAT",
+    "BIG_INTEGERS",
+    "JSON",
+    "MATH",
+    "TIME",
+    "SYS",
+    "INPUT",
+    "COLLECT_ALWAYS",
+];
+
+struct Target {
+    triple: String,
+    architecture: String,
+    /// No operating system: the crate supplies the C headers and the math library.
+    bare_metal: bool,
+}
+
+fn variable(name: &str) -> String {
+    env::var(name).unwrap_or_else(|error| panic!("{name}: {error}"))
+}
+
+fn feature(name: &str) -> bool {
+    env::var_os(format!("CARGO_FEATURE_{name}")).is_some()
+}
+
+/// The files of `directory` with the extension `extension`, in a fixed order.
+fn files(directory: &Path, extension: &str) -> Vec<PathBuf> {
+    let entries =
+        fs::read_dir(directory).unwrap_or_else(|error| panic!("{}: {error}", directory.display()));
+    let mut paths: Vec<PathBuf> = entries
+        .map(|entry| entry.expect("directory entry").path())
+        .filter(|path| path.extension().is_some_and(|found| found == extension))
+        .collect();
+    paths.sort();
+    paths
+}
+
+/// The options that all C files share. `cc` puts each function and object in its own section.
+fn configure(manifest: &Path, output: &Path, target: &Target) -> cc::Build {
+    let mut build = cc::Build::new();
+    build
+        .include(manifest.join("interface"))
+        .include(manifest.join("micropython"))
+        .include(output)
+        .std("gnu11");
+    for name in FEATURES {
+        build.define(
+            &format!("MICROPYTHON_FEATURE_{name}"),
+            if feature(name) { "1" } else { "0" },
+        );
+    }
+    if target.bare_metal || variable("PROFILE") == "release" {
+        build.define("NDEBUG", None);
+    }
+    // `cc` selects `-Oz` for Clang and the level `z`.
+    if matches!(variable("OPT_LEVEL").as_str(), "s" | "z") {
+        build.opt_level_str("s");
+    }
+    let compiler = build.get_compiler();
+    if target.bare_metal {
+        build
+            .flag("-ffreestanding")
+            // The headers declare all that the C code can use.
+            .flag("-Werror=implicit-function-declaration")
+            .include(manifest.join("interface/freestanding"));
+        // Only the headers of the compiler stay. Another header of a C library is an error.
+        if compiler.is_like_clang() {
+            build.flag("-nostdlibinc");
+        } else {
+            let path = compiler
+                .to_command()
+                .arg("-print-file-name=include")
+                .output()
+                .expect("the C compiler does not run");
+            let path = String::from_utf8(path.stdout).expect("path of the compiler headers");
+            build.flag("-nostdinc").flag("-isystem").flag(path.trim());
+        }
+    }
+    build
+}
+
+/// Runs the preprocessor of the C compiler on each file, on `NUM_JOBS` threads.
+fn preprocess(build: &cc::Build, sources: &[PathBuf]) -> Vec<String> {
+    let compiler = build.get_compiler();
+    let next = AtomicUsize::new(0);
+    let jobs = variable("NUM_JOBS").parse().unwrap_or(1).max(1);
+    let mut outputs: Vec<(usize, String)> = thread::scope(|scope| {
+        let workers: Vec<_> = (0..jobs)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut outputs = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(source) = sources.get(index) else {
+                            return outputs;
+                        };
+                        let result = compiler
+                            .to_command()
+                            .arg("-DNO_QSTR")
+                            .arg("-E")
+                            .arg(source)
+                            .output()
+                            .expect("the C compiler does not run");
+                        assert!(
+                            result.status.success(),
+                            "preprocessor failed on {}:\n{}",
+                            source.display(),
+                            String::from_utf8_lossy(&result.stderr)
+                        );
+                        outputs.push((index, String::from_utf8_lossy(&result.stdout).into_owned()));
+                    }
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().expect("preprocessor thread"))
+            .collect()
+    });
+    outputs.sort_by_key(|(index, _)| *index);
+    outputs.into_iter().map(|(_, text)| text).collect()
+}
+
+fn write(path: &Path, text: &str) {
+    fs::write(path, text).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+}
+
+fn read(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+/// The release of MicroPython, from the build metadata of the version of this crate.
+fn release() -> String {
+    let version = variable("CARGO_PKG_VERSION");
+    let (_, release) = version
+        .split_once("+micropython.")
+        .unwrap_or_else(|| panic!("no `+micropython.` in the version {version}"));
+    release.to_owned()
+}
+
+/// Writes the four headers. It keeps the preprocessor output that it used, so that
+/// `tools/compare-tables.sh` can give the same input to the scripts of MicroPython.
+fn generate(build: &cc::Build, manifest: &Path, output: &Path, sources: &[PathBuf]) {
+    let micropython = manifest.join("micropython");
+    let headers = output.join("genhdr");
+    fs::create_dir_all(&headers).expect("directory for the generated headers");
+    // The sources include this header, so it must exist before the preprocessor runs.
+    write(
+        &headers.join("mpversion.h"),
+        &tables::version_header(&release()),
+    );
+
+    let quoted = output.join("qstrdefs.c");
+    write(
+        &quoted,
+        &tables::quote_qstr_definitions(&read(&micropython.join("py/qstrdefs.h"))),
+    );
+    let definitions = tables::unquote_qstr_definitions(&preprocess(build, &[quoted])[0]);
+
+    let mut collected = tables::Collected::default();
+    let mut relevant = String::new();
+    for text in preprocess(build, sources) {
+        collected.scan(&text);
+        tables::keep_relevant_lines(&text, &mut relevant);
+    }
+    write(&headers.join("qstrdefs.preprocessed.h"), &definitions);
+    write(&headers.join("sources.preprocessed.c"), &relevant);
+    write(
+        &headers.join("qstrdefs.generated.h"),
+        &tables::qstr_header(&definitions, &collected),
+    );
+    write(
+        &headers.join("moduledefs.h"),
+        &tables::module_header(&collected),
+    );
+    write(
+        &headers.join("root_pointers.h"),
+        &tables::root_pointer_header(&collected),
+    );
+}
+
+fn main() {
+    // Not the whole of `micropython`, which has many files that the build does not read.
+    for path in [
+        "build.rs",
+        "build",
+        "interface",
+        "micropython/py",
+        "micropython/extmod",
+        "micropython/lib/libm",
+        "micropython/shared/readline",
+    ] {
+        println!("cargo::rerun-if-changed={path}");
+    }
+    let manifest = PathBuf::from(variable("CARGO_MANIFEST_DIR"));
+    let output = PathBuf::from(variable("OUT_DIR"));
+    let target = Target {
+        triple: variable("TARGET"),
+        architecture: variable("CARGO_CFG_TARGET_ARCH"),
+        bare_metal: variable("CARGO_CFG_TARGET_OS") == "none",
+    };
+    let micropython = manifest.join("micropython");
+    if !micropython.join("py/mpconfig.h").exists() {
+        println!(
+            "cargo::error=The MicroPython submodule is not there. Run: git submodule update --init"
+        );
+        return;
+    }
+
+    let mut sources = files(&micropython.join("py"), "c");
+    sources.push(micropython.join("extmod/modjson.c"));
+    sources.push(micropython.join("extmod/modtime.c"));
+    sources.extend(files(&manifest.join("interface"), "c"));
+
+    let mut build = configure(&manifest, &output, &target);
+    build.flag("-Wno-unused-parameter").flag("-Wpointer-arith");
+    generate(&build, &manifest, &output, &sources);
+
+    build.files(&sources);
+    build.compile("micropython");
+
+    // `lib/libm` is after the interpreter on the link line, because the interpreter calls it.
+    if feature("FLOAT") {
+        if target.bare_metal {
+            compile_math(&manifest, &output, &target);
+        } else if env::var("CARGO_CFG_TARGET_FAMILY").is_ok_and(|family| family.contains("unix")) {
+            println!("cargo::rustc-link-lib=m");
+        }
+    }
+}
+
+/// Compiles the math library of MicroPython, for a target that has no C library.
+fn compile_math(manifest: &Path, output: &Path, target: &Target) {
+    // There are two files for the square root. The second one needs a floating-point unit.
+    let unit = target.architecture == "arm" && target.triple.ends_with("eabihf");
+    let unused = if unit {
+        "ef_sqrt.c"
+    } else {
+        "thumb_vfp_sqrtf.c"
+    };
+    let mut sources = files(&manifest.join("micropython/lib/libm"), "c");
+    sources.retain(|path| !path.ends_with(unused));
+    let mut build = configure(manifest, output, target);
+    build.files(sources);
+    // The code is not ours. MicroPython also disables warnings for it.
+    build
+        .flag("-Wno-unused-parameter")
+        .flag("-Wno-sign-compare");
+    build.flag_if_supported("-Wno-maybe-uninitialized");
+    build.compile("micropython_math");
+}
