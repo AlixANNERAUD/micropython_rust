@@ -27,5 +27,9 @@ micropython-sys = { path = "../micropython-sys", version = "0.1.0" }
 corosensei = "0.3"
 trybuild = "1.0"
 
+[[example]]
+name = "desktop"
+required-features = ["import", "sys"]
+
 [lints]
 workspace = true
