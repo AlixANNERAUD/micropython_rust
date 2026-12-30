@@ -52,12 +52,16 @@ fn exit() {
 fn memory() {
     with(&mut Host::default(), || {
         assert_eq!(
-            status("def f():\n  a = []\n  while True: a.append(bytes(100))\nf()"),
+            status(
+                "def f():\n  a = []\n  try:\n    while True: a.append(bytes(100))\n  \
+                 finally: a.clear()\nf()"
+            ),
             MEMORY
         );
         assert_eq!(status("raise MemoryError"), MEMORY);
-        // The collector frees the list.
-        execute("b = bytes(100000)").unwrap();
+        // The collector frees the items. Old words on the stack can keep some objects alive that
+        // nothing uses, so the script removes the items: each word then keeps at most one item.
+        execute("b = bytes(50000)").unwrap();
     });
 }
 
