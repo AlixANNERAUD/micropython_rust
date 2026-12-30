@@ -1,10 +1,12 @@
 #!/bin/sh
-# Fill the corpus of the target `script` with small test scripts of MicroPython. They stay in the
-# submodule: the corpus is not in the repository.
+# Fill the corpus of the target `script` with the scripts of `seeds/` and with small test scripts of
+# MicroPython. These stay in the submodule: the corpus is not in the repository.
 set -eu
 cd "$(dirname "$0")"
 tests=../crates/micropython-sys/micropython/tests
 mkdir -p corpus/script
+# The scripts that use the module in Rust and the host.
+cp seeds/*.py corpus/script/
 # Language and built-in functions, then the modules that the crates have.
 find "$tests/basics" "$tests/float" "$tests"/extmod/json*.py "$tests"/extmod/time*.py \
     "$tests"/import/import1b.py -name '*.py' -size -2k |

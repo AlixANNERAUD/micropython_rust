@@ -1,8 +1,9 @@
 //! Runs random source text in a small interpreter. Then the interpreter, or a new one, must still
 //! run a simple script.
 //!
-//! The last byte of the input selects the size of the heap. The other bytes are the script. They are
-//! also the file `module.py` and the input of `input()`.
+//! The last byte of the input selects the size of the heap. The other bytes are the script, which
+//! can use the module `host` without an `import`. They are also the file `module.py` and the input of
+//! `input()`. For an odd last byte, the script runs as this file.
 
 #![no_main]
 
@@ -189,7 +190,14 @@ fuzz_target!(|data: &[u8]| {
         clock: 0,
     };
     interpreter.run(&mut host, |python| {
-        if let Err(error) = python.execute(&text) {
+        // Without this line, the random scripts almost never reach the functions of the module.
+        let _ = python.execute("import host");
+        let outcome = if selector % 2 == 0 {
+            python.execute(&text)
+        } else {
+            python.run_file("module.py", &["argument"])
+        };
+        if let Err(error) = outcome {
             let _ = write!(Discard, "{error}{}", error.exit_code().unwrap_or_default());
             let _ = error.write_traceback(&mut Discard);
         }
