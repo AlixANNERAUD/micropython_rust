@@ -190,6 +190,33 @@ fn method_of_a_class_with_another_object() {
     });
 }
 
+/// The methods in `__dict__` of a built-in type have no check, so this type has no `__dict__`.
+#[cfg(feature = "extended-methods")]
+#[test]
+fn dictionary_of_a_built_in_type() {
+    with(&mut TestHost::default(), |python| {
+        for call in [
+            "list.__dict__['append'](5, 1)",
+            "str.__dict__['upper'](5)",
+            "getattr(L.__bases__[0], '__dict__')",
+            "type(L.append).__dict__",
+            "type.__dict__",
+        ] {
+            let source = format!("class L(list): pass\n{call}");
+            let Err(Error::Exception(exception)) = python.execute(&source) else {
+                panic!("{call}");
+            };
+            assert_eq!(exception.type_name(), "AttributeError", "{call}");
+        }
+        // A class of the script, an instance and a module have it. The class shows its own names.
+        let source = "import json\n\
+             class L(list):\n  x = 1\n  def __init__(self): self.y = 2\n\
+             assert L.__dict__['x'] == 1 and 'append' not in L.__dict__\n\
+             assert L().__dict__ == {'y': 2} and 'dumps' in json.__dict__";
+        python.execute(source).unwrap();
+    });
+}
+
 /// `json` uses the text in an object of a subclass of `io.StringIO`.
 #[cfg(feature = "json")]
 #[test]

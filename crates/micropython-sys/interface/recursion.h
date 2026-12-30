@@ -114,6 +114,21 @@ const mp_obj_type_t *micropython_checked_obj_get_type(mp_const_obj_t object);
     (__builtin_strcmp(#object, "self->subobj[0]") == 0 ? micropython_checked_obj_get_type(object) \
                                                        : mp_obj_get_type(object))
 
+// UPSTREAM(#25): `__dict__` of a built-in type is the table of its methods. A
+// method from this table does not check its first argument. The macro changes the definition as for
+// `super_attr`: a built-in type has no `__dict__`. Remove it when these methods have the check.
+#if MICROPY_CPYTHON_COMPAT
+#define type_attr(...) \
+    unchecked_type_attr(__VA_ARGS__); \
+    static void (type_attr)(__VA_ARGS__) { \
+        const mp_obj_type_t *self = MP_OBJ_TO_PTR(self_in); \
+        if (attr != MP_QSTR___dict__ || mp_obj_is_instance_type(self)) { \
+            unchecked_type_attr(self_in, attr, dest); \
+        } \
+    } \
+    static void unchecked_type_attr(__VA_ARGS__)
+#endif
+
 // UPSTREAM(#23): see `micropython_native_stream`. `json.dump` writes with the first
 // function. `json.load` uses its parameter again after the call, so the macro changes it.
 #include "py/stream.h"
