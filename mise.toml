@@ -58,6 +58,15 @@ description = "Run the host tests with all features"
 env.RUSTFLAGS = "-D warnings"
 run = "cargo test --workspace --features {{vars.features}}"
 
+[tasks.test-compile-fail]
+description = "Check that the compiler refuses the programs of tests/compile_fail, with the recorded reasons"
+# The recorded texts are those of this release. Another release can change a text.
+tools = { rust = { version = "1.101.0" } }
+env.RUSTFLAGS = "-D warnings"
+# A separate target directory: another compiler version invalidates the regular build.
+env.CARGO_TARGET_DIR = "target/compile-fail"
+run = "cargo test -p micropython --test compile_fail -- --ignored"
+
 [tasks.test-stress]
 description = "Run the host tests with a collection at each allocation, in a debug and in a release build"
 env.RUSTFLAGS = "-D warnings"
@@ -85,8 +94,7 @@ env.RUSTDOCFLAGS = "-Zsanitizer=address"
 env.ASAN_OPTIONS = "detect_stack_use_after_return=0"
 env.CARGO_TARGET_DIR = "target/sanitizers"
 # An explicit --target keeps the build scripts without instrumentation.
-# The texts of `compile_fail` are those of stable Rust, not of nightly Rust.
-run = "cargo test --workspace --features {{vars.features}} --target \"$(rustc -vV | sed -n 's/^host: //p')\" -- --skip compile_fail"
+run = "cargo test --workspace --features {{vars.features}} --target \"$(rustc -vV | sed -n 's/^host: //p')\""
 
 [tasks.cross-thumbv6m]
 description = "Build the crates for Cortex-M0+ (thumbv6m-none-eabi, no atomic exchange), with no feature and with all features"
@@ -301,6 +309,7 @@ run = [
   { task = "clippy" },
   { task = "test" },
   { task = "test-all-features" },
+  { task = "test-compile-fail" },
   { task = "test-stress" },
   { task = "cross-thumbv7em" },
   { task = "cross-riscv32imac" },

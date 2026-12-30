@@ -4,7 +4,7 @@ error: lifetime may not live long enough
 16 |         .run(&mut Silent, |python| python.execute("missing"))
    |                            ------- ^^^^^^^^^^^^^^^^^^^^^^^^^ returning this value requires that `'1` must outlive `'2`
    |                            |     |
-   |                            |     return type of closure is Result<(), micropython::Error<'2>>
+   |                            |     return type of closure is `Result<(), micropython::Error<'2>>`
    |                            has type `Python<'1>`
    |
    = note: requirement occurs because of the type `micropython::Error<'_>`, which makes the generic argument `'_` invariant

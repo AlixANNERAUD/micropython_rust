@@ -108,6 +108,20 @@ jobs:
           cache-key-suffix: stress
       - run: mise run test-stress
 
+  compile-fail:
+    name: Test (programs that the compiler must refuse)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: jdx/mise-action@v5
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: compile-fail
+      - run: mise run test-compile-fail
+
   sanitizers:
     name: Test (AddressSanitizer and UndefinedBehaviorSanitizer)
     runs-on: ubuntu-latest
@@ -253,7 +267,7 @@ jobs:
   required:
     name: Required checks
     if: always()
-    needs: [fmt, clippy, test, stress, sanitizers, cross, xtensa, tables, micropython, msrv, docs, package, deny]
+    needs: [fmt, clippy, test, stress, compile-fail, sanitizers, cross, xtensa, tables, micropython, msrv, docs, package, deny]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
