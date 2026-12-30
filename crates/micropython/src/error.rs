@@ -95,8 +95,8 @@ pub enum Error<'python> {
     Exit(Object<'python>),
     /// The MicroPython heap is full. The interpreter stays usable.
     ///
-    /// The memory of the script does not always become free immediately: an old word on the stack
-    /// can look like the address of an object, and keeps this object alive for some time. If the
+    /// The memory of the script does not always become free immediately. An old word on the stack
+    /// can look like the address of an object. It then keeps this object alive for some time. If the
     /// program needs all the memory, start a new interpreter.
     Memory,
     /// The program cannot enter Python here. It reached the stack limit, or it uses the interpreter:

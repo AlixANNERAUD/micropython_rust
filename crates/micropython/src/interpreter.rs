@@ -13,14 +13,14 @@ use crate::{Error, Module, Python};
 /// True while an [`Interpreter`] exists. The state of MicroPython is one global variable.
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
-/// Set the mark. The result is false if it is set already.
+/// Set the mark. The result is false if the mark was there before.
 #[cfg(target_has_atomic = "8")]
 fn acquire() -> bool {
     !ACTIVE.swap(true, Ordering::Acquire)
 }
 
-/// Set the mark, on a target that can only load and store. The result is false if it is set
-/// already, and for all callers but one if several run at the same time.
+/// Set the mark, on a target that can only load and store. The result is false if the mark
+/// was there before. If several callers run at the same time, at most one gets true.
 ///
 /// Each caller that runs now has its own address. A caller gets the mark only if no other caller
 /// wrote its address between the first line and the last line. A caller that comes later finds the
@@ -51,18 +51,24 @@ pub struct Limits {
     /// The maximum number of bytes of the stack that the interpreter uses, from the call of
     /// [`Interpreter::run`]. A deeper recursion raises `RuntimeError` in Python.
     ///
-    /// The stack must have this space free when the program calls `run`, plus the space that the
-    /// functions of [`Host`] and the functions of the modules use. The crate cannot check this: a
-    /// limit that is too large permits a stack overflow, as a recursion in Rust does. On a stack
-    /// without a guard, this overwrites other memory. The interpreter can use a smaller limit on
-    /// some targets.
+    /// The stack must have this space free when the program calls `run`. It must also have the space
+    /// that the functions of [`Host`] and the functions of the modules use. The crate cannot check
+    /// this. A limit that is too large permits a stack overflow, as a recursion in Rust does. On a
+    /// stack without a guard, this overwrites other memory. The interpreter can use a smaller limit
+    /// on some targets.
     ///
     /// The default is 8 KB on a 32-bit target. It is 128 KB on a 64-bit target, where stacks are
     /// larger.
     pub stack: usize,
-    /// The interpreter calls [`Host::poll`] once in this number of events. An event is a jump in
-    /// the script, the start of a function, an exception that a function catches, an output, a byte
-    /// of input or a block of a file. 0 is the same as 1.
+    /// The interpreter calls [`Host::poll`] once in this number of events. These are the
+    /// events:
+    ///
+    /// - a jump in the script;
+    /// - the start of a function;
+    /// - an exception that a function catches;
+    /// - an output, a byte of input or a block of a file.
+    ///
+    /// 0 is the same as 1.
     ///
     /// The default is 256.
     pub poll_interval: u32,
@@ -127,8 +133,8 @@ impl<'environment> Interpreter<'environment> {
     /// [`SetupError::StackTooSmall`].
     ///
     /// On a target without atomic exchange (for example `thumbv6m-none-eabi`), call this function
-    /// from one thread. A call at the same time as another call or as the drop of an interpreter is
-    /// safe, but each later call can then fail with `AlreadyActive`.
+    /// from one thread. A call can overlap another call or the drop of an interpreter. This is safe,
+    /// but each later call can then fail with `AlreadyActive`.
     pub fn new(
         heap: &'environment mut [MaybeUninit<u8>],
         limits: Limits,
@@ -257,7 +263,7 @@ impl<'environment> Interpreter<'environment> {
         program(unsafe { Python::new() })
     }
 
-    /// Clear the mark of an interpreter that was lost: its [`Drop`] did not run and cannot run.
+    /// Clear the mark of a lost interpreter: its [`Drop`] did not run and cannot run.
     ///
     /// This occurs if the program frees the stack of a coroutine while [`Interpreter::run`] is
     /// suspended on it, or if it forgets the interpreter with [`core::mem::forget`]. After this
@@ -270,8 +276,8 @@ impl<'environment> Interpreter<'environment> {
     ///
     /// - No [`Interpreter`] is in use: each one that exists is lost.
     /// - The program does not use or drop the lost [`Interpreter`] again.
-    /// - No code that was in a call of its `run` continues: not the closure, not a function of
-    ///   [`Host`], and not a function of a module. Do not resume the coroutine again.
+    /// - No code that was in a call of its `run` continues. This applies to the closure, to the
+    ///   functions of [`Host`] and to the functions of the modules. Do not resume the coroutine again.
     /// - No other thread calls a function of this type at the same time.
     pub unsafe fn recover() {
         // SAFETY: By the conditions above, no code uses the state of an interpreter now or later.

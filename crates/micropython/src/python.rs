@@ -15,7 +15,7 @@ use crate::{Error, ExceptionKind, Object, ToObject};
 /// refuses a program that lets a token or an object leave its scope, or that gives it to another
 /// thread.
 ///
-/// Use the interpreter only on the stack on which `run` was called. On another stack, for example
+/// Use the interpreter only on the stack that called `run`. On another stack, for example
 /// in a coroutine that `program` starts, each operation gives [`Error::Stack`].
 #[derive(Clone, Copy, Debug)]
 pub struct Python<'python> {
@@ -197,7 +197,7 @@ impl<'python> Python<'python> {
 
     /// Make an exception, to return it from a function of a module.
     ///
-    /// The result is another error if the exception cannot be made, for example
+    /// If the crate cannot make the exception, the result is another error, for example
     /// [`Error::Memory`].
     pub fn error(self, kind: ExceptionKind, message: &str) -> Error<'python> {
         // SAFETY: The message is valid during the call, and `kind` is one of the constants.

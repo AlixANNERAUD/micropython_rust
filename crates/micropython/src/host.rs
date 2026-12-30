@@ -152,8 +152,8 @@ pub(crate) static FUNCTIONS: sys::Functions = sys::Functions {
 
 /// # Safety
 ///
-/// `pointer` is the pointer that `run` gave to `micropython_enter`. The result must not be used
-/// after the call that received the pointer.
+/// `pointer` is the pointer that `run` gave to `micropython_enter`. Do not use the result after
+/// the call that received the pointer.
 unsafe fn host<'call>(pointer: *mut c_void) -> &'call mut (dyn Host + 'call) {
     // SAFETY: The pointer refers to the variable `host` of `run`, which stays until
     // `micropython_leave`. During a host function, the C code refuses each call that could run a
