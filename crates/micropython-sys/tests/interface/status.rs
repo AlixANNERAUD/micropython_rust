@@ -73,6 +73,7 @@ fn stack() {
         assert!(failure.exception.unwrap().is_kind(RUNTIME_ERROR));
 
         // Another stack is outside the limit.
+        #[cfg(not(target_family = "wasm"))]
         std::thread::scope(|scope| {
             let other = scope.spawn(|| status("1"));
             assert_eq!(other.join().unwrap(), STACK);

@@ -1,4 +1,5 @@
 // The tests, for Node and for a web browser.
+import { runSuite } from "./suite.js";
 
 // Each test has a new instance, because a trap leaves an instance in an unknown state.
 export async function instantiate(module, lines = [], imports = {}) {
@@ -14,8 +15,11 @@ export async function instantiate(module, lines = [], imports = {}) {
   return instance.exports;
 }
 
-// The result is one line for each test.
+// The result is one line for each test. `module` can also be a test program of the crates.
 export async function runTests(module) {
+  if (WebAssembly.Module.exports(module).some(({ name }) => name === "_start")) {
+    return runSuite(module);
+  }
   const results = [];
   const run = async (name, test) => {
     const start = performance.now();

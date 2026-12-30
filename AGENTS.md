@@ -94,7 +94,7 @@ apply` for the C compilers and the emulators. `mise tasks` lists all tasks.
 | `mise run test-all-features`, `test-stress`, `test-sanitizers` | Host tests with all features, with a collection at each allocation, with sanitizers. |
 | `mise run cross-<target>`, `cross-clang` | Cross builds: `thumbv6m`, `thumbv7em`, `thumbv8m`, `riscv32imac`, `riscv32imafc`. |
 | `mise run install-esp`, then `cross-esp32s3`, `cross-esp32` | Xtensa builds. |
-| `mise run test-webassembly`, `test-chrome`, `test-firefox` | Run the WebAssembly tests in Node and in each browser. |
+| `mise run test-webassembly`, `test-chrome`, `test-firefox` | Run the WebAssembly tests and the tests of the crates in Node and in each browser. |
 | `mise run test-access` | Check each access of the WebAssembly code to the MicroPython heap. |
 | `mise run test-emulated` | Run the test program in QEMU: Cortex-M4F and RISC-V. |
 | `mise run install-esp`, then `test-emulated-xtensa` | Run the test program in the Espressif QEMU: ESP32-S3 and ESP32. |

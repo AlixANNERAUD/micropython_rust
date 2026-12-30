@@ -1,5 +1,5 @@
 // Run the tests in a web browser without a window.
-//   node browser.mjs <module> <chrome|firefox> <page|worker>
+//   node browser.mjs <chrome|firefox> <page|worker> <module>
 // CHROME and FIREFOX can give the path of the program.
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -9,11 +9,12 @@ import { extname, join } from "node:path";
 
 const TIME_LIMIT = 240; // Seconds.
 
-const [module, browser, place] = process.argv.slice(2);
+const [browser, place, module] = process.argv.slice(2);
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" };
 const files = {
   "/index.html": "page/index.html",
   "/page.js": "page/page.js",
+  "/suite.js": "page/suite.js",
   "/tests.js": "page/tests.js",
 };
 const profile = mkdtempSync(join(tmpdir(), "browser-"));

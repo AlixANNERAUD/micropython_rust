@@ -7,7 +7,7 @@ min_version = "2026.9.2"
 # `targets` are the cross targets of the `cross-*` tasks. `mr_boxington` routes
 # Cargo through mbx, a shared build cache: C objects and build script outputs
 # are restored instead of recompiled.
-rust = { version = "stable", components = "rustfmt,clippy,llvm-tools", targets = "thumbv6m-none-eabi,thumbv7em-none-eabihf,thumbv8m.main-none-eabihf,riscv32imac-unknown-none-elf,riscv32imafc-unknown-none-elf,wasm32-unknown-unknown", mr_boxington = true }
+rust = { version = "stable", components = "rustfmt,clippy,llvm-tools", targets = "thumbv6m-none-eabi,thumbv7em-none-eabihf,thumbv8m.main-none-eabihf,riscv32imac-unknown-none-elf,riscv32imafc-unknown-none-elf,wasm32-unknown-unknown,wasm32-wasip1", mr_boxington = true }
 mr-boxington = "latest"
 
 # C compilers and emulators (`mise bootstrap packages apply`), for Debian 13 or
@@ -33,12 +33,15 @@ AR_riscv32imac_unknown_none_elf = "riscv64-unknown-elf-ar"
 CC_riscv32imafc_unknown_none_elf = "riscv64-unknown-elf-gcc"
 AR_riscv32imafc_unknown_none_elf = "riscv64-unknown-elf-ar"
 CC_wasm32_unknown_unknown = "clang"
+CC_wasm32_wasip1 = "clang"
 
 [vars]
 # Each feature of the crates, without `collect-always`, which is for tests only
 # and makes each allocation collect. Do not use `--all-features` for tests.
 features = "import,float,big-integers,json,math,time,sys,input,extended-language,extended-methods"
 webassembly = "target/wasm32-unknown-unknown/release/micropython_webassembly.wasm"
+# The tests of the crates, as programs for `wasm32-wasip1`. `webassembly/page/suite.js` runs them.
+webassembly_suite = "--release --target wasm32-wasip1 --manifest-path ../Cargo.toml -p micropython -p micropython-sys --test api --test interface"
 
 [tasks.fmt]
 description = "Check the format of the workspace, of emulation/, of webassembly/ and of the Python files, and check the Python code"
@@ -170,19 +173,27 @@ run = [
 ]
 
 [tasks.test-webassembly]
-description = "Run the WebAssembly tests in Node"
+description = "Run the WebAssembly tests and the tests of the crates in Node"
 depends = ["build-webassembly"]
 tools = { node = "24.21.0" }
 dir = "{{config_root}}/webassembly"
-run = "node node.mjs {{vars.webassembly}}"
+env.RUSTFLAGS = "-D warnings"
+env.CARGO_TARGET_WASM32_WASIP1_RUNNER = "node {{config_root}}/webassembly/node.mjs"
+run = [
+  "node node.mjs {{vars.webassembly}}",
+  "cargo test {{vars.webassembly_suite}} --features {{vars.features}}",
+]
 
 [tasks.test-chrome]
-description = "Run the WebAssembly tests in Chrome without a window, in a page and in a worker"
+description = "Run the WebAssembly tests and the tests of the crates in Chrome without a window"
 depends = ["build-webassembly"]
 dir = "{{config_root}}/webassembly"
+env.RUSTFLAGS = "-D warnings"
+env.CARGO_TARGET_WASM32_WASIP1_RUNNER = "node {{config_root}}/webassembly/browser.mjs chrome worker"
 run = [
-  "node browser.mjs {{vars.webassembly}} chrome page",
-  "node browser.mjs {{vars.webassembly}} chrome worker",
+  "node browser.mjs chrome page {{vars.webassembly}}",
+  "node browser.mjs chrome worker {{vars.webassembly}}",
+  "cargo test {{vars.webassembly_suite}} --features {{vars.features}}",
 ]
 
 [tasks.test-chrome.tools]
@@ -200,12 +211,15 @@ checksum = "sha256:e843c235a8544e90d5db31d8113d49b3cffc40e57e3701280791a455c2994
 strip_components = 1
 
 [tasks.test-firefox]
-description = "Run the WebAssembly tests in Firefox without a window, in a page and in a worker"
+description = "Run the WebAssembly tests and the tests of the crates in Firefox without a window"
 depends = ["build-webassembly"]
 dir = "{{config_root}}/webassembly"
+env.RUSTFLAGS = "-D warnings"
+env.CARGO_TARGET_WASM32_WASIP1_RUNNER = "node {{config_root}}/webassembly/browser.mjs firefox worker"
 run = [
-  "node browser.mjs {{vars.webassembly}} firefox page",
-  "node browser.mjs {{vars.webassembly}} firefox worker",
+  "node browser.mjs firefox page {{vars.webassembly}}",
+  "node browser.mjs firefox worker {{vars.webassembly}}",
+  "cargo test {{vars.webassembly_suite}} --features {{vars.features}}",
 ]
 
 [tasks.test-firefox.tools]

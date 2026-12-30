@@ -1,8 +1,8 @@
 //! Start, stop and start again.
 
 use std::ops::ControlFlow;
+#[cfg(panic = "unwind")]
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::thread;
 
 use micropython::*;
 
@@ -18,13 +18,16 @@ fn one_interpreter_at_a_time() {
         SetupError::AlreadyActive
     );
     // Also on another thread.
-    let error = thread::scope(|scope| {
-        scope
-            .spawn(|| Interpreter::new(&mut second, LIMITS).unwrap_err())
-            .join()
-            .unwrap()
-    });
-    assert_eq!(error, SetupError::AlreadyActive);
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let error = std::thread::scope(|scope| {
+            scope
+                .spawn(|| Interpreter::new(&mut second, LIMITS).unwrap_err())
+                .join()
+                .unwrap()
+        });
+        assert_eq!(error, SetupError::AlreadyActive);
+    }
     drop(interpreter);
     Interpreter::new(&mut second, LIMITS).unwrap();
 }
@@ -134,6 +137,7 @@ fn default_limits() {
 }
 
 /// A panic in the program of `run` unwinds, and the interpreter stays usable.
+#[cfg(panic = "unwind")]
 #[test]
 fn panic_in_run() {
     let _lock = lock();
