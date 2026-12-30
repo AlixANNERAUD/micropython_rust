@@ -89,6 +89,9 @@ void micropython_stop(void);
 // If `micropython_leave` did not run after the last call of this function, the program lost a call,
 // for example with the coroutine on which it was suspended. The state of the interpreter is then not
 // valid: each function with a `result` returns STACK until `micropython_start`.
+// On WebAssembly, an error of the engine such as `RangeError` also interrupts a call, and JavaScript
+// can catch it. The interrupted call does not give its stack back, so a new instance is better than
+// a new start.
 void micropython_enter(const micropython_functions_t *functions, void *host, void *stack_top, size_t stack_limit, uint32_t poll_interval);
 // Remove all cells. They are not valid after this call.
 void micropython_leave(void);

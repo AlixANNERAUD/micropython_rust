@@ -237,6 +237,8 @@ void micropython_enter(const micropython_functions_t *functions, void *host, voi
     micropython_state.poll_count = 0;
     // The lost call stopped at any place, for example while a dictionary grows. Its jump points and
     // its open file also stay. Only `micropython_start` ends this state.
+    // On WebAssembly, JavaScript can also catch an error of the engine, for example `RangeError` for
+    // a full stack, and call again. The error can stop the C code at each call of a function.
     micropython_state.interrupted = micropython_state.entered;
     micropython_state.entered = true;
     micropython_state.aborting &= !micropython_state.interrupted;
@@ -253,6 +255,10 @@ void micropython_enter(const micropython_functions_t *functions, void *host, voi
 
 void micropython_leave(void) {
     micropython_state.entered = micropython_state.interrupted;
+    #if defined(__wasm__)
+    // Rust can leave during an unwind that an error of the engine causes. The C code did not end then.
+    micropython_state.entered |= micropython_state.running || micropython_state.activation != &micropython_state.program;
+    #endif
     MP_STATE_VM(micropython_cells) = NULL;
     // A later call without `micropython_enter` returns STACK.
     set_stack(NULL, 0);
