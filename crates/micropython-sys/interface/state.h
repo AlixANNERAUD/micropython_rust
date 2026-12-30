@@ -24,6 +24,9 @@ typedef struct {
     void *host;
     uint32_t poll_interval;
     uint32_t poll_count;
+    #if MICROPY_PY_TIME
+    uint32_t sleep_interval;
+    #endif
     // An abort started, and the outermost entry from Rust has not returned yet.
     bool aborting;
     // The parser reads the file with the number `file`.

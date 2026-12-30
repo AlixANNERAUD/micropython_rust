@@ -75,6 +75,18 @@ pub struct Limits {
     ///
     /// The default is 256.
     pub poll_interval: u32,
+    /// The longest time that one call of [`Host::sleep`] asks for, in microseconds. The interpreter
+    /// divides a longer sleep into more calls, and calls [`Host::poll`] after each call.
+    ///
+    /// A host that selects a long interval must wake for a stop and return early from
+    /// [`Host::sleep`]. It then needs a clock that moves: [`Host::monotonic`]. Until this clock
+    /// moves, the interpreter counts the time that it asked for. Without a clock, an early return
+    /// thus makes the sleep shorter.
+    ///
+    /// 0 is the same as 1.
+    ///
+    /// The default is 10,000.
+    pub sleep_interval: u32,
 }
 
 impl Default for Limits {
@@ -82,6 +94,7 @@ impl Default for Limits {
         Self {
             stack: if usize::BITS < 64 { 8 } else { 128 } * 1024,
             poll_interval: 256,
+            sleep_interval: 10_000,
         }
     }
 }
@@ -258,6 +271,7 @@ impl<'environment> Interpreter<'environment> {
                 host.cast(),
                 self.limits.stack,
                 self.limits.poll_interval,
+                self.limits.sleep_interval,
             );
         }
         let _leave = Leave;

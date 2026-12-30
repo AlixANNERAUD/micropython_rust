@@ -93,10 +93,15 @@ pub trait Host {
         None
     }
 
-    /// Wait. The interpreter divides a long sleep into calls of at most 10 milliseconds, and calls
-    /// [`poll`](Host::poll) after each of them. It measures the time with
+    /// Wait. The interpreter divides a long sleep into calls of at most
+    /// [`Limits::sleep_interval`](crate::Limits::sleep_interval) microseconds (10 milliseconds by
+    /// default), and calls [`poll`](Host::poll) after each of them. It measures the time with
     /// [`monotonic`](Host::monotonic), so a call can return late or early. Until this clock moves,
     /// the interpreter counts the requested time.
+    ///
+    /// A host that selects a long interval must wake for a stop and return early. It then needs a
+    /// clock that moves. Without a clock, an early return makes the sleep shorter, because the
+    /// requested time counts.
     ///
     /// The default returns immediately.
     fn sleep(&mut self, microseconds: u32) {

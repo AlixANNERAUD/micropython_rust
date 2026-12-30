@@ -85,6 +85,7 @@ impl Host for Console {
 const LIMITS: Limits = Limits {
     stack: 32 * 1024,
     poll_interval: 16,
+    sleep_interval: 10_000,
 };
 
 type Heap = [MaybeUninit<u8>];
