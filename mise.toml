@@ -72,7 +72,9 @@ run = [
 description = "Run the host tests with AddressSanitizer and UndefinedBehaviorSanitizer on the C and Rust code (nightly Rust and clang)"
 tools = { rust = { version = "nightly" } }
 env.CC = "clang"
-env.CFLAGS = "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fsanitize-ignorelist={{config_root}}/tools/sanitizer-exceptions.txt"
+# Cargo does not see a change in the file of the exceptions. The macro has the hash of this file, so
+# that a change compiles the C code again.
+env.CFLAGS = "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fsanitize-ignorelist={{config_root}}/tools/sanitizer-exceptions.txt -DSANITIZER_EXCEPTIONS={{ (config_root ~ '/tools/sanitizer-exceptions.txt') | hash_file(len=16) }}"
 # The AddressSanitizer runtime of rustc also has the handlers of
 # UndefinedBehaviorSanitizer: link no other sanitizer runtime.
 env.RUSTFLAGS = "-Zsanitizer=address"
