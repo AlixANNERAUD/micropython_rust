@@ -7,8 +7,8 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 use micropython_sys as sys;
 
-use crate::Python;
 use crate::host::{FUNCTIONS, Host};
+use crate::{Error, Module, Python};
 
 /// True while an [`Interpreter`] exists. The state of MicroPython is one global variable.
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -84,6 +84,8 @@ pub enum SetupError {
     OutOfMemory,
     /// [`Limits::stack`] is too small.
     StackTooSmall,
+    /// A module with this name exists, or the name has more than 255 bytes.
+    ModuleName,
 }
 
 impl fmt::Display for SetupError {
@@ -92,6 +94,7 @@ impl fmt::Display for SetupError {
             Self::AlreadyActive => "an interpreter is already active",
             Self::OutOfMemory => "the MicroPython heap is too small",
             Self::StackTooSmall => "the stack limit is too small",
+            Self::ModuleName => "the name of the module exists or is too long",
         })
     }
 }
@@ -103,11 +106,12 @@ impl core::error::Error for SetupError {}
 /// Its state is global, so only one can exist at a time in a program. Drop it to stop it. Then a
 /// new one can start. It stays on its thread.
 ///
-/// `'environment` is the lifetime of the heap.
+/// `'environment` is the lifetime of the heap and of the modules.
 #[derive(Debug)]
 pub struct Interpreter<'environment> {
     limits: Limits,
-    // The pointer makes the type neither `Send` nor `Sync`.
+    // The pointer makes the type neither `Send` nor `Sync`: a module can have functions that must
+    // stay on their thread.
     environment: PhantomData<(&'environment mut [MaybeUninit<u8>], *mut ())>,
 }
 
@@ -160,13 +164,54 @@ impl<'environment> Interpreter<'environment> {
         }
     }
 
+    /// Make a module available to `import`.
+    ///
+    /// The table stays in its place, for example in flash. The heap gets only the module object
+    /// and its name. Declare a module that is not a constant before the interpreter, because the
+    /// interpreter must end first.
+    ///
+    /// # Errors
+    ///
+    /// [`SetupError::ModuleName`], [`SetupError::OutOfMemory`] or [`SetupError::StackTooSmall`].
+    pub fn register(
+        &mut self,
+        module: &'environment Module<'environment>,
+    ) -> Result<(), SetupError> {
+        struct Silent;
+        impl Host for Silent {
+            fn write(&mut self, _: &[u8]) {}
+        }
+
+        self.run(&mut Silent, |python| {
+            let table: *const Module<'_> = module;
+            // SAFETY: The name is valid during the call. The module is borrowed for as long as the
+            // interpreter can be used. `lookup` reads the pointer as a `Module`.
+            let outcome = unsafe {
+                python.outcome(|result| {
+                    sys::micropython_new_module(
+                        module.name.as_ptr(),
+                        module.name.len(),
+                        table.cast(),
+                        result,
+                    )
+                })
+            };
+            match outcome {
+                Ok(_) => Ok(()),
+                Err(Error::Exception(_) | Error::Exit(_)) => Err(SetupError::ModuleName),
+                Err(Error::Stack) => Err(SetupError::StackTooSmall),
+                Err(Error::Memory | Error::Abort) => Err(SetupError::OutOfMemory),
+            }
+        })
+    }
+
     /// Give the interpreter to `program`, which can run scripts and use Python objects.
     ///
     /// The objects exist only in `program`: the lifetime `'python` is new for each call. Global
-    /// names and the objects that they refer to stay until the interpreter stops.
+    /// names, modules and the objects that they refer to stay until the interpreter stops.
     ///
     /// A panic of `program` unwinds normally, and the interpreter stays usable. A panic of `host`
-    /// stops the process, because it must not unwind into C.
+    /// or of a function of a module stops the process, because it must not unwind into C.
     pub fn run<R>(
         &mut self,
         mut host: &mut dyn Host,
@@ -214,8 +259,8 @@ impl<'environment> Interpreter<'environment> {
     ///
     /// - No [`Interpreter`] is in use: each one that exists is lost.
     /// - The program does not use or drop the lost [`Interpreter`] again.
-    /// - No code that was in a call of its `run` continues: not the closure, and not a function of
-    ///   [`Host`]. Do not resume the coroutine again.
+    /// - No code that was in a call of its `run` continues: not the closure, not a function of
+    ///   [`Host`], and not a function of a module. Do not resume the coroutine again.
     /// - No other thread calls a function of this type at the same time.
     pub unsafe fn recover() {
         // SAFETY: By the conditions above, no code uses the state of an interpreter now or later.

@@ -51,6 +51,67 @@ fn run_time() {
     });
 }
 
+/// Rust can raise each kind of exception, and recognize it.
+#[test]
+fn kinds() {
+    with(&mut TestHost::default(), |python| {
+        for (kind, name) in [
+            (ExceptionKind::BaseException, "BaseException"),
+            (ExceptionKind::AttributeError, "AttributeError"),
+            (ExceptionKind::ImportError, "ImportError"),
+            (ExceptionKind::IndexError, "IndexError"),
+            (ExceptionKind::KeyError, "KeyError"),
+            (ExceptionKind::NameError, "NameError"),
+            (ExceptionKind::NotImplementedError, "NotImplementedError"),
+            (ExceptionKind::OsError, "OSError"),
+            (ExceptionKind::OverflowError, "OverflowError"),
+            (ExceptionKind::RuntimeError, "RuntimeError"),
+            (ExceptionKind::SyntaxError, "SyntaxError"),
+            (ExceptionKind::TypeError, "TypeError"),
+            (ExceptionKind::ValueError, "ValueError"),
+        ] {
+            let error = python.error(kind, "text");
+            assert_eq!(error.to_string(), format!("{name}: text"));
+            assert!(error.is(kind) && error.is(ExceptionKind::BaseException));
+        }
+    });
+}
+
+#[test]
+fn in_a_rust_function() {
+    const MODULE: Module = Module {
+        name: "host",
+        entries: &[
+            (
+                "fail",
+                Value::Function(Function(&|python, _| {
+                    Err(python.error(ExceptionKind::ValueError, "text from Rust"))
+                })),
+            ),
+            (
+                "call",
+                Value::Function(Function(&|_, arguments| arguments.get(0)?.call(&[]))),
+            ),
+        ],
+    };
+    let mut host = TestHost::default();
+    with_module(&mut host, &MODULE, |python| {
+        let error = python.execute("import host\nhost.fail()").unwrap_err();
+        assert_eq!(error.to_string(), "ValueError: text from Rust");
+        assert!(traceback(&error).contains("line 2, in <module>"));
+        // The error passes through Rust, and Python catches it.
+        python
+            .execute("try: host.call(lambda: 1 // 0)\nexcept ZeroDivisionError as e: print(e)")
+            .unwrap();
+        // The script calls Rust with too few arguments, or with an object that is not a function.
+        let error = python.execute("host.call()").unwrap_err();
+        assert_eq!(error.to_string(), "TypeError: missing argument");
+        let error = python.execute("host.call(1)").unwrap_err();
+        assert_eq!(error.to_string(), "TypeError: 'int' object isn't callable");
+    });
+    assert_eq!(host.text(), "divide by zero\n");
+}
+
 #[test]
 fn inside_print() {
     let mut host = TestHost::default();
@@ -71,6 +132,8 @@ fn exit() {
             ("raise SystemExit(None)", 0),
             ("raise SystemExit(3)", 3),
             ("raise SystemExit(-1)", -1),
+            ("raise SystemExit(False)", 0),
+            ("raise SystemExit(True)", 1),
             ("raise SystemExit('text')", 1),
             ("class Exit(SystemExit): pass\nraise Exit(4)", 4),
         ] {
@@ -80,6 +143,56 @@ fn exit() {
         }
         let error = python.execute("raise SystemExit(3)").unwrap_err();
         assert_eq!(error.to_string(), "SystemExit: 3");
+    });
+}
+
+/// The program can put any object in an error.
+#[test]
+fn errors_of_the_program() {
+    const MODULE: Module = Module {
+        name: "host",
+        entries: &[(
+            "fail",
+            Value::Function(Function(&|python, arguments| {
+                Err(match arguments.get(0)?.extract::<i32>()? {
+                    0 => Error::Exception(python.object("not an exception")?),
+                    1 => Error::Exit(python.none()?),
+                    2 => Error::Memory,
+                    3 => Error::Stack,
+                    _ => Error::Abort,
+                })
+            })),
+        )],
+    };
+    with_module(&mut TestHost::default(), &MODULE, |python| {
+        python.execute("import host").unwrap();
+        for (source, text) in [
+            (
+                "host.fail(0)",
+                "TypeError: exceptions must derive from BaseException",
+            ),
+            (
+                "host.fail(1)",
+                "TypeError: exceptions must derive from BaseException",
+            ),
+            ("host.fail(2)", "MemoryError"),
+            (
+                "host.fail(3)",
+                "RuntimeError: maximum recursion depth exceeded",
+            ),
+            ("host.fail(4)", "the program stopped the script"),
+        ] {
+            assert_eq!(
+                python.execute(source).unwrap_err().to_string(),
+                text,
+                "{source}"
+            );
+        }
+        let wrong = Error::Exit(python.object("text").unwrap());
+        assert_eq!(wrong.exit_code(), Some(1));
+        assert!(!wrong.is(ExceptionKind::BaseException));
+        assert_eq!(traceback(&wrong), "'text'\n");
+        assert_eq!(traceback(&Error::Memory), "MemoryError\n");
     });
 }
 

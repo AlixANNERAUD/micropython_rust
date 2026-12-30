@@ -111,11 +111,24 @@ pub fn heap(size: usize) -> Vec<MaybeUninit<u8>> {
     vec![MaybeUninit::uninit(); size]
 }
 
-/// Run a program with a new interpreter.
-pub fn with<R>(host: &mut TestHost, program: impl for<'python> FnOnce(Python<'python>) -> R) -> R {
+/// Run a program with a new interpreter and one module.
+pub fn with_module<R>(
+    host: &mut TestHost,
+    module: &Module<'_>,
+    program: impl for<'python> FnOnce(Python<'python>) -> R,
+) -> R {
     let _lock = lock();
     let mut heap = heap(256 * 1024);
-    Interpreter::new(&mut heap, LIMITS)
-        .unwrap()
-        .run(host, program)
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    interpreter.register(module).unwrap();
+    interpreter.run(host, program)
+}
+
+/// Run a program with a new interpreter.
+pub fn with<R>(host: &mut TestHost, program: impl for<'python> FnOnce(Python<'python>) -> R) -> R {
+    const EMPTY: Module = Module {
+        name: "empty",
+        entries: &[],
+    };
+    with_module(host, &EMPTY, program)
 }

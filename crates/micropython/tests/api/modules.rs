@@ -1,0 +1,144 @@
+//! Python modules in Rust.
+
+use std::cell::{Cell, RefCell};
+
+use micropython::*;
+
+use crate::common::*;
+
+fn add<'python>(
+    python: Python<'python>,
+    arguments: Arguments<'_, 'python>,
+) -> Result<Object<'python>, Error<'python>> {
+    let mut sum = 0;
+    for index in 0..arguments.count() {
+        sum += arguments.get(index)?.extract::<i32>()?;
+    }
+    python.object(sum)
+}
+
+const BOARD: Module = Module {
+    name: "board",
+    entries: &[
+        ("LIMIT", Value::Integer(-30)),
+        ("NAME", Value::Text("the board")),
+        ("add", Value::Function(Function(&add))),
+        ("LIMIT", Value::Integer(1)),
+    ],
+};
+
+#[test]
+fn table() {
+    let mut host = TestHost::default();
+    with_module(&mut host, &BOARD, |python| {
+        python
+            .execute(
+                "import board\nfrom board import add, NAME\n\
+                 print(board.LIMIT, NAME, add(), add(1, 2, 3))\n\
+                 print(hasattr(board, 'missing'))",
+            )
+            .unwrap();
+        let error = python.execute("board.missing").unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "AttributeError: module has no attribute 'missing'"
+        );
+        let error = python.execute("add(a=1)").unwrap_err();
+        assert!(error.is(ExceptionKind::TypeError));
+        // `*` does not show the names of the table.
+        python.execute("from board import *").unwrap();
+        assert!(python.global("LIMIT").unwrap().is_none());
+    });
+    assert_eq!(host.text(), "-30 the board 0 6\nFalse\n");
+}
+
+#[cfg(feature = "float")]
+#[test]
+fn float_constant() {
+    const MODULE: Module = Module {
+        name: "constants",
+        entries: &[("HALF", Value::Float(0.5))],
+    };
+    with_module(&mut TestHost::default(), &MODULE, |python| {
+        let half = python.evaluate("__import__('constants').HALF").unwrap();
+        assert_eq!(half.extract::<f32>().unwrap(), 0.5);
+    });
+}
+
+/// A closure can borrow state of the program. Python can call it while it runs.
+#[test]
+fn closures() {
+    let calls = Cell::new(0);
+    let texts = RefCell::new(Vec::new());
+    let again: &Callable = &|python, arguments| {
+        calls.set(calls.get() + 1);
+        let depth: i32 = arguments.get(1)?.extract()?;
+        if depth > 0 {
+            arguments.get(0)?.call(&[&arguments.get(0)?, &(depth - 1)])
+        } else {
+            python.none()
+        }
+    };
+    let keep: &Callable = &|python, arguments| {
+        texts.borrow_mut().push(arguments.get(0)?.to_string());
+        python.none()
+    };
+    let entries = [
+        ("again", Value::Function(Function(again))),
+        ("keep", Value::Function(Function(keep))),
+    ];
+    let module = Module {
+        name: "host",
+        entries: &entries,
+    };
+    with_module(&mut TestHost::default(), &module, |python| {
+        python
+            .execute("import host\nhost.again(host.again, 3)\nhost.keep('one')\nhost.keep([2])")
+            .unwrap();
+    });
+    assert_eq!(calls.get(), 4);
+    assert_eq!(texts.into_inner(), ["one", "[2]"]);
+}
+
+#[test]
+fn names_of_modules() {
+    let _lock = lock();
+    let mut heap = heap(65536);
+    let long = "n".repeat(256);
+    let module = |name| Module { name, entries: &[] };
+    let modules = [
+        module("board"),
+        module("board"),
+        module("builtins"),
+        module(&long),
+        module(&long[1..]),
+        module(""),
+    ];
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    let results: Vec<_> = modules
+        .iter()
+        .map(|module| interpreter.register(module))
+        .collect();
+    let refused = Err(SetupError::ModuleName);
+    assert_eq!(results, [Ok(()), refused, refused, refused, Ok(()), Ok(())]);
+}
+
+/// The arguments show their values, for a log.
+#[test]
+fn debug_of_arguments() {
+    let module = Module {
+        name: "host",
+        entries: &[(
+            "show",
+            Value::Function(Function(&|python, arguments| {
+                python.object(format!("{arguments:?}").as_str())
+            })),
+        )],
+    };
+    with_module(&mut TestHost::default(), &module, |python| {
+        let text = python
+            .evaluate("__import__('host').show(1, 'two')")
+            .unwrap();
+        assert_eq!(text.as_str(), Some("[Ok(1), Ok('two')]"));
+    });
+}

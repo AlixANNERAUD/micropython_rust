@@ -41,6 +41,9 @@ pub enum ExceptionKind {
 
 /// The reason why an operation in Python did not succeed.
 ///
+/// A function of a module can return each of these. Python then sees an exception, except for
+/// [`Error::Abort`].
+///
 /// [`Display`](fmt::Display) gives the type and the message, for example `ValueError: too large`.
 ///
 /// An error can refer to a Python object, so it cannot leave
@@ -104,7 +107,10 @@ pub enum Error<'python> {
     Stack,
     /// [`Host::poll`](crate::Host::poll) stopped the script.
     ///
-    /// A script cannot catch it.
+    /// This ends all nested calls between Rust and Python, and a script cannot catch it. In a
+    /// function of a module, each operation gives this error until the function returns, and then
+    /// the stop continues, whatever the function returns. A function that returns this error stops
+    /// the script too.
     ///
     /// A stop while Rust formats an [`Object`] does not give this error. See there.
     Abort,
@@ -124,6 +130,17 @@ impl<'python> Error<'python> {
             (sys::ABORT, _) => Self::Abort,
             _ => Self::Memory,
         })
+    }
+
+    /// The status for the C code, and the exception.
+    pub(crate) fn into_status(self) -> (i32, Option<Object<'python>>) {
+        match self {
+            Self::Exception(exception) => (sys::EXCEPTION, Some(exception)),
+            Self::Exit(exception) => (sys::EXIT, Some(exception)),
+            Self::Memory => (sys::MEMORY, None),
+            Self::Stack => (sys::STACK, None),
+            Self::Abort => (sys::ABORT, None),
+        }
     }
 
     /// Test if this is an exception of the type `kind` or of a subclass.

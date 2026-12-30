@@ -46,6 +46,11 @@ impl<'python> Object<'python> {
         self.cell.as_ptr()
     }
 
+    /// Give the cell to the caller, who must release it.
+    pub(crate) fn into_cell(self) -> *mut sys::Cell {
+        core::mem::ManuallyDrop::new(self).cell.as_ptr()
+    }
+
     pub(crate) fn python(&self) -> Python<'python> {
         self.python
     }

@@ -5,6 +5,7 @@ use core::ops::ControlFlow;
 
 use micropython_sys as sys;
 
+use crate::module::{call, lookup};
 use crate::object::slice;
 
 /// What a path refers to.
@@ -169,15 +170,6 @@ unsafe fn host<'call>(pointer: *mut c_void) -> &'call mut (dyn Host + 'call) {
 unsafe fn path_text<'call>(data: *const u8, length: usize) -> Option<&'call str> {
     // SAFETY: By the condition above.
     core::str::from_utf8(unsafe { slice(data, length) }).ok()
-}
-
-/// No module exists yet, so no script calls these functions.
-extern "C" fn call(_: *const c_void, _: *const c_void, _: usize, _: *mut *mut sys::Cell) -> i32 {
-    sys::OK
-}
-
-extern "C" fn lookup(_: *const c_void, _: *const u8, _: usize, _: *mut *mut sys::Cell) -> i32 {
-    sys::OK
 }
 
 extern "C" fn write(pointer: *mut c_void, text: *const u8, length: usize) {

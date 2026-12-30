@@ -1,5 +1,6 @@
 //! Start, stop and start again.
 
+use std::ops::ControlFlow;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::thread;
 
@@ -26,6 +27,48 @@ fn one_interpreter_at_a_time() {
     assert_eq!(error, SetupError::AlreadyActive);
     drop(interpreter);
     Interpreter::new(&mut second, LIMITS).unwrap();
+}
+
+fn assert_active() {
+    let error = Interpreter::new(&mut heap(65536), LIMITS).unwrap_err();
+    assert_eq!(error, SetupError::AlreadyActive);
+}
+
+/// A function that C calls cannot start a second interpreter.
+#[test]
+fn no_second_interpreter_during_a_script() {
+    struct Starts(usize);
+    impl Host for Starts {
+        fn write(&mut self, _: &[u8]) {
+            assert_active();
+            self.0 += 1;
+        }
+        fn poll(&mut self) -> ControlFlow<()> {
+            assert_active();
+            ControlFlow::Continue(())
+        }
+    }
+    const MODULE: Module = Module {
+        name: "host",
+        entries: &[(
+            "start",
+            Value::Function(Function(&|python, _| {
+                assert_active();
+                python.object(5)
+            })),
+        )],
+    };
+    let _lock = lock();
+    let mut heap = heap(65536);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    interpreter.register(&MODULE).unwrap();
+    let mut host = Starts(0);
+    interpreter.run(&mut host, |python| {
+        python
+            .execute("import host\nassert host.start() == 5\nprint('text')")
+            .unwrap();
+    });
+    assert!(host.0 > 0);
 }
 
 /// A new interpreter knows nothing of the previous one, and it can use the same heap.

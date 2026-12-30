@@ -7,10 +7,12 @@ use micropython_sys as sys;
 
 use crate::{Error, ExceptionKind, Object, ToObject};
 
-/// Access to the interpreter, inside [`Interpreter::run`](crate::Interpreter::run).
+/// Access to the interpreter, inside [`Interpreter::run`](crate::Interpreter::run) or inside a
+/// function of a module.
 ///
-/// `'python` is a different lifetime for each `run`. The compiler refuses a program that lets a
-/// token or an object leave its scope, or that gives it to another thread.
+/// `'python` is a different lifetime for each `run` and for each call of a function. The compiler
+/// refuses a program that lets a token or an object leave its scope, or that gives it to another
+/// thread.
 ///
 /// Use the interpreter only on the stack on which `run` was called. On another stack, for example
 /// in a coroutine that `program` starts, each operation gives [`Error::Stack`].
@@ -192,7 +194,7 @@ impl<'python> Python<'python> {
             .map(drop)
     }
 
-    /// Make an exception.
+    /// Make an exception, to return it from a function of a module.
     ///
     /// The result is another error if the exception cannot be made, for example
     /// [`Error::Memory`].

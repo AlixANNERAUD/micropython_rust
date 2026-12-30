@@ -7,4 +7,5 @@ mod errors;
 mod files;
 mod host;
 mod lifecycle;
+mod modules;
 mod printing;
