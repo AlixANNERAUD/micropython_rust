@@ -113,13 +113,30 @@ target directory at the same time.
 
 ## Release
 
-The owner approves each release.
+The owner approves each release: the merge of the release pull request publishes
+both crates.
 
-1. Set the version of both crates and the exact dependency on `micropython-sys`.
-   `micropython-sys` has the MicroPython release after the `+`.
-2. In `CHANGELOG.md`, give the version and the date to the section `Unreleased`.
-3. Push to `main` and wait for the end of `ci.yml`.
-4. Push the tag `v<version>`. `release.yml` publishes both crates on crates.io
-   and creates the GitHub release. A published version cannot change. If the
-   workflow fails, run its failed jobs again: it skips a crate that crates.io has.
-   If a file must change, never move the tag: release a new version.
+1. `release.yml` opens or updates the pull request `chore: release v<version>`
+   after each push to `main` that changes a crate. release-plz selects the version
+   from the titles of the commits and from a check of the API. It writes
+   `CHANGELOG.md` from these titles. A title with `!`, such as `feat!:`, is a
+   breaking change.
+2. Wait for the end of `release.yml` for the last push to `main`. Until then, the
+   changelog can be incomplete. Then correct `CHANGELOG.md` on the branch of the
+   pull request if necessary. The next push to `main` closes this pull request and
+   opens a new one without your correction.
+3. Approve the workflow runs of the pull request: GitHub does not start them,
+   because a bot opened it. Wait for the checks.
+4. Merge it with squash. Keep the title: `release.yml` publishes only for a commit
+   that starts with `chore: release v`. It waits for the end of `ci.yml`, publishes
+   both crates on crates.io, and creates the tag and the GitHub release.
+
+If the publication fails, first run the failed jobs of `ci.yml` again, then those of
+`release.yml`: it skips a crate that crates.io has. If a file must change, release-plz
+opens no pull request, because `main` already has the new version. Then:
+
+- If crates.io has neither crate, merge the correction in a pull request with the
+  title `chore: release v<same version>`. Add the correction to `CHANGELOG.md`.
+- If crates.io has one crate, also increase the version by hand: in `Cargo.toml`, in
+  the dependency on `micropython-sys`, in the four `Cargo.lock` files and in
+  `CHANGELOG.md`. A published version cannot change. Never move a tag.

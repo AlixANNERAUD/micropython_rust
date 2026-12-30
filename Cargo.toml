@@ -3,7 +3,8 @@ members = ["crates/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.1"
+# Both crates have this version. The part after the `+` names the release of MicroPython.
+version = "0.1.1+micropython.1.29.0"
 authors = ["Alix ANNERAUD <alix@anneraud.fr>"]
 edition = "2024"
 rust-version = "1.85"

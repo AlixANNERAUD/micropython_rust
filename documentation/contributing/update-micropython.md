@@ -3,7 +3,7 @@
 This task is for a contributor to this repository. It moves the submodule to another release of MicroPython. It needs
 the network, [mise](https://mise.jdx.dev) and Python 3.
 
-1. Move the submodule, and record the release in the version of `micropython-sys`:
+1. Move the submodule, and record the release in the version of the crates:
 
    ```sh
    tools/update-micropython.sh v1.29.0

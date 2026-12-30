@@ -381,7 +381,7 @@ description = "Compare the generated headers with the output of the Python scrip
 run = "tools/compare-tables.sh crates/micropython-sys/micropython"
 
 [tasks.check-micropython]
-description = "Check that the MicroPython submodule is at the commit of the release that the version of micropython-sys names"
+description = "Check that the MicroPython submodule is at the commit of the release that the version of the crates names"
 run = "tools/update-micropython.sh --check"
 
 [tasks.deny]
