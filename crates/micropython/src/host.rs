@@ -57,6 +57,11 @@ impl ErrorNumber {
 /// suspended. Let the script come to its end: give [`ControlFlow::Break`] in [`poll`](Host::poll).
 pub trait Host {
     /// Write the output of the script. The text can end in the middle of a UTF-8 character.
+    ///
+    /// One `print` makes many calls with small texts: one for each part of a list, for example. If a
+    /// call is slow, collect the text. Send it at each newline, when the buffer is full, before
+    /// [`read_input`](Host::read_input) and [`sleep`](Host::sleep) wait, and after
+    /// [`Interpreter::run`](crate::Interpreter::run).
     fn write(&mut self, text: &[u8]);
 
     /// Give the next byte of the input, for the function `input()`. `None` is the end of the input.
