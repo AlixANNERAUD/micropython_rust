@@ -5,7 +5,10 @@ mod conversions;
 mod errors;
 #[cfg(feature = "import")]
 mod files;
+mod handles;
 mod host;
 mod lifecycle;
+mod memory;
 mod modules;
 mod printing;
+mod recursion;
