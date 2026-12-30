@@ -61,6 +61,8 @@ pub trait Host {
 
     /// Give the next byte of the input, for the function `input()`. `None` is the end of the input.
     ///
+    /// A line ends with `\n`, `\r` or `\r\n`. The line that the script gets does not contain them.
+    ///
     /// The default gives `None`.
     fn read_input(&mut self) -> Option<u8> {
         None

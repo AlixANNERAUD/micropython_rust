@@ -176,7 +176,14 @@ int micropython_read_line(vstr_t *line, const char *prompt) {
         if (byte < 0) {
             return CHAR_CTRL_D;
         }
-        if (byte == '\n') {
+        // The end of a line is `\n`, `\r` or `\r\n`. After a `\r`, do not wait for a `\n`: a terminal
+        // can send no other byte. The next call ignores the `\n`.
+        bool ignore = byte == '\n' && micropython_state.after_return;
+        micropython_state.after_return = byte == '\r';
+        if (ignore) {
+            continue;
+        }
+        if (byte == '\n' || byte == '\r') {
             return 0;
         }
         vstr_add_byte(line, byte);
