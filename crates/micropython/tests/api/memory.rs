@@ -218,8 +218,7 @@ fn large_arguments() {
     });
 }
 
-/// The memory is also free before the call ends that catches the error. A function and not a script:
-/// during a script, MicroPython keeps the old address of the syntax tree on the stack.
+/// The memory is also free before the call ends that catches the error.
 #[cfg(target_family = "wasm")]
 #[test]
 fn usable_in_the_same_call() {

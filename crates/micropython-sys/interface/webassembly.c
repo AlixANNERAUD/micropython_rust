@@ -261,7 +261,8 @@ void gc_collect(void) {
     STATE.collection_necessary = true;
 }
 
-mp_vm_return_kind_t mp_execute_bytecode(mp_code_state_t *code_state, volatile mp_obj_t inject) {
+// The caller has `code_state` in its frame. In the same frame, the collector would not read it.
+MP_NOINLINE mp_vm_return_kind_t mp_execute_bytecode(mp_code_state_t *code_state, volatile mp_obj_t inject) {
     micropython_activation_t activation;
     micropython_activate(&activation);
     mp_vm_return_kind_t kind = micropython_execute(code_state, inject);
