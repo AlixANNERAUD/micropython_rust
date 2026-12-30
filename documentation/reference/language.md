@@ -13,6 +13,9 @@ single inheritance, `super`, `property`, `staticmethod`, `classmethod`, generato
 With the feature `extended-language`: slices such as `text[1:3]`, f-strings, `%` with strings, `async`, `await` and
 `:=`.
 
+With the feature `extended-methods`: `super().__init__()` in a class with no base. Without the feature, it raises
+`AttributeError`.
+
 ## Syntax that is missing
 
 | Missing | Result |
@@ -40,28 +43,56 @@ With the feature `extended-language`: slices such as `text[1:3]`, f-strings, `%`
   `iter(function, value)`.
 - With `extended-language`, a slice with a step, such as `[::2]`, works on a `list` only. On `str`, `bytes`,
   `bytearray` and `tuple`, it raises `NotImplementedError`.
-- A class or a function has no `__name__` and no `__doc__`. An exception has no `__traceback__` and no `__cause__`.
-  To write a traceback in a script, use `sys.print_exception` (feature `sys`).
+- A function has no `__name__`. A class has a `__name__` only with `extended-methods`. A class and a function have no
+  `__doc__`. An exception has no `__traceback__` and no `__cause__`. To write a traceback in a script, use
+  `sys.print_exception` (feature `sys`).
+- In the `__init__` of a subclass of a built-in type, such as `list`, call `super().__init__()` before you use the
+  object. Before this call, an operation on the object raises `AttributeError` or `TypeError`.
+- `json.dump` and `json.load` do not call the `write` or `read` method of a subclass of `io.StringIO` or `io.BytesIO`.
+  They use the data of the stream directly.
+- A property cannot be added to a class after it has a subclass: `AttributeError`.
+- Without `extended-methods`, `return` outside a function gives no `SyntaxError`. The value is ignored.
 - `str.upper` and `str.lower` change ASCII letters only.
 - Private names such as `self.__x` are not renamed.
 - With `float`, a number has single precision: `16777217.0` is `16777216.0`.
+
+With `extended-methods`, these results also differ from CPython:
+
+- `str.splitlines` ends a line only at `\n`, `\r` and `\r\n`.
+- `count` of an empty string inside a range that is not valid gives 1. `bytes.count` does not accept an integer, and it
+  counts characters, not bytes, for an empty argument.
+- `str.encode` and `bytes.decode` know only UTF-8 and ASCII. They take no keyword argument, and `errors` has no effect.
+- `str(data, encoding='utf-8')` and `bytes(text, encoding='utf-8')` raise `NotImplementedError`. Give the encoding as
+  the second argument.
+- The `__dict__` of an instance is a read-only copy.
+- If `a` has no `__add__`, `a + b` calls the `__radd__` of `b` also when both objects have the same type. CPython raises
+  `TypeError`.
+- For a property in a class with `__setattr__`, an assignment runs the setter and does not call `__setattr__`.
+  `super().__setattr__` for a property stores the value in the instance and hides the property.
+- `__setattr__` or `__delattr__` cannot be added to a class after it has a subclass: `AttributeError`.
+- `dict | other` also accepts a list of pairs, and it does not call the `__ror__` of `other`.
+- A closed `io.StringIO` accepts `seek`.
 
 ## Special methods
 
 MicroPython calls these methods of a class: `__str__`, `__repr__`, `__len__`, `__bool__`, `__hash__`, `__eq__`,
 `__ne__`, `__lt__`, `__le__`, `__gt__`, `__ge__`, `__add__`, `__sub__`, `__iadd__`, `__isub__`, `__int__`,
 `__float__`, `__contains__`, `__getitem__`, `__setitem__`, `__delitem__`, `__iter__`, `__next__`, `__reversed__`,
-`__call__`, `__enter__`, `__exit__`, `__getattr__` and `__new__`. There is no `object.__new__`.
+`__call__`, `__enter__`, `__exit__`, `__getattr__` and `__new__`.
 
-It does **not** call, among others: the other arithmetic operators (`__mul__`, `__truediv__`, `__and__`, ...), the
-reflected methods (`__radd__`), the unary methods (`__neg__`, `__abs__`), `__index__`, `__format__`, `__setattr__`,
-`__delattr__`, `__del__`, `__init_subclass__`, `__missing__`, `__getattribute__`, `__bytes__`, `__round__`,
-`__set_name__`, `__class_getitem__` or the descriptor methods (`__get__`).
+With `extended-methods`, it also calls: the other arithmetic and bit operators (`__mul__`, `__truediv__`, `__and__`,
+...), their reflected and in-place forms (`__radd__`, `__imul__`), `__neg__`, `__pos__`, `__invert__`, `__abs__`,
+`__divmod__`, `__setattr__` and `__delattr__`. Without the feature, it does not call them, and there is no
+`object.__new__`.
+
+It does **not** call, in each configuration: `__index__`, `__format__`, `__del__`, `__init_subclass__`, `__rdivmod__`,
+`__missing__`, `__getattribute__`, `__bytes__`, `__round__`, `__set_name__`, `__class_getitem__` or the descriptor
+methods (`__get__`, `__set__`).
 
 ## Built-in names
 
-Missing in each configuration: `aiter`, `anext`, `ascii`, `breakpoint`, `compile`, `complex`, `delattr`, `dir`,
-`exit`, `format`, `frozenset`, `help`, `memoryview`, `quit`, `vars`, `NotImplemented`, `RecursionError`,
+Missing in each configuration: `aiter`, `anext`, `ascii`, `breakpoint`, `compile`, `complex`, `dir`, `exit`,
+`format`, `frozenset`, `help`, `memoryview`, `quit`, `vars`, `RecursionError`,
 `UnboundLocalError`, `ModuleNotFoundError`, `SystemError`, `ReferenceError`, `BufferError`, `FloatingPointError`,
 `TabError`, `IOError`, `ExceptionGroup`, the subclasses of `UnicodeError`, the subclasses of `OSError` such as
 `FileNotFoundError`, and the warnings.
@@ -74,6 +105,10 @@ Missing without a feature:
 | `input` | `input` |
 | `bytearray`, `slice`, `StopAsyncIteration` | `extended-language` |
 | `open` | `json`. It always raises `OSError`: a script cannot open files |
+| `delattr`, `NotImplemented` | `extended-methods` |
+
+`extended-methods` also adds `object.__init__`, `object.__new__`, `object.__setattr__`, `object.__delattr__`,
+`__class__`, `__dict__`, `__bases__`, `__name__` of a class, `dict | dict` and the keyword argument of `enumerate`.
 
 `pow` takes two arguments only.
 
@@ -81,8 +116,8 @@ Missing without a feature:
 
 | Type | Methods that are missing |
 | --- | --- |
-| `str` | `capitalize`, `casefold`, `center`, `count`, `encode`, `expandtabs`, `format_map`, `ljust`, `maketrans`, `partition`, `removeprefix`, `removesuffix`, `rjust`, `rpartition`, `splitlines`, `swapcase`, `title`, `translate`, `zfill`, and the tests other than `isalpha`, `isdigit`, `islower`, `isspace`, `isupper` |
-| `bytes` | `decode`, `hex`, `fromhex`, and the methods of the `str` list. Use `str(data, 'utf-8')` and `bytes(text, 'utf-8')` |
+| `str` | `capitalize`, `casefold`, `center`, `expandtabs`, `format_map`, `ljust`, `maketrans`, `removeprefix`, `removesuffix`, `rjust`, `swapcase`, `title`, `translate`, `zfill`, and the tests other than `isalpha`, `isdigit`, `islower`, `isspace`, `isupper`. Without `extended-methods` also `count`, `encode`, `partition`, `rpartition` and `splitlines` |
+| `bytes` | `hex`, `fromhex`, and the methods of the `str` list. Without `extended-methods` also `decode`: use `str(data, 'utf-8')` and `bytes(text, 'utf-8')` |
 | `bytearray` | The same as `bytes`. Of the methods that change the data, only `append` and `extend` exist |
 | `int` | All except `from_bytes` and `to_bytes` |
 | `float` | All |

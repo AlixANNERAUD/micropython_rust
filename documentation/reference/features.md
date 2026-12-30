@@ -10,6 +10,7 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | `float` | `float` in single precision, and the `/` operator | TO MEASURE |
 | `big-integers` | Integers of any size | TO MEASURE |
 | `extended-language` | Slices, f-strings, `%` with strings, `bytearray`, `async`, `await` and `:=` | TO MEASURE |
+| `extended-methods` | More methods of `str` and `bytes`, the operator methods of a class, `__setattr__`, `__delattr__` and `NotImplemented`: see [the language page](language.md) | TO MEASURE |
 | `json` | The module `json`, and with it the module `io` | TO MEASURE |
 | `math` | The module `math`. It enables `float` | TO MEASURE |
 | `time` | The module `time`. `time.time()` also needs `big-integers` | TO MEASURE |
