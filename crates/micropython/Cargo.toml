@@ -1,0 +1,26 @@
+[package]
+name = "micropython"
+description = "Safe Rust API to embed MicroPython"
+publish = false
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+import = ["micropython-sys/import"]
+float = ["micropython-sys/float"]
+big-integers = ["micropython-sys/big-integers"]
+json = ["micropython-sys/json"]
+math = ["float", "micropython-sys/math"]
+time = ["micropython-sys/time"]
+sys = ["micropython-sys/sys"]
+input = ["micropython-sys/input"]
+
+[dependencies]
+micropython-sys = { path = "../micropython-sys", version = "0.1.0" }
+
+[lints]
+workspace = true

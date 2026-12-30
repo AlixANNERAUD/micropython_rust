@@ -1,0 +1,25 @@
+[package]
+name = "micropython-sys"
+version = "0.1.0+micropython.1.29.0"
+description = "MicroPython sources, build script and a narrow C interface"
+publish = false
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+import = []
+float = []
+big-integers = []
+json = []
+math = ["float"]
+time = []
+sys = []
+input = []
+# For the tests only: a garbage collection at each allocation.
+collect-always = []
+
+[lints]
+workspace = true

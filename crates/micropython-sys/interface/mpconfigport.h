@@ -1,0 +1,90 @@
+// The configuration of MicroPython. The build script defines each MICROPYTHON_FEATURE_*
+// macro as 0 or 1, from the Cargo features.
+
+#include <stdint.h>
+
+#define MICROPY_CONFIG_ROM_LEVEL (MICROPY_CONFIG_ROM_LEVEL_MINIMUM)
+
+// The source is compiled on the device. Precompiled files are not loaded, because
+// MicroPython does not verify bytecode.
+#define MICROPY_ENABLE_COMPILER (1)
+#define MICROPY_PERSISTENT_CODE_LOAD (0)
+#define MICROPY_ENABLE_GC (1)
+#define MICROPY_ENABLE_FINALISER (0)
+
+// Error reports: the type, the message and the line of each frame.
+#define MICROPY_ENABLE_SOURCE_LINE (1)
+#define MICROPY_ERROR_REPORTING (MICROPY_ERROR_REPORTING_NORMAL)
+
+// Safety.
+#define MICROPY_STACK_CHECK (1)
+#define MICROPY_FULL_CHECKS (1)
+#define MICROPY_BUILTIN_METHOD_CHECK_SELF_ARG (1)
+#define MICROPY_ENABLE_VM_ABORT (1)
+
+// Rust strings are UTF-8, so Python strings must be UTF-8 too.
+#define MICROPY_PY_BUILTINS_STR_UNICODE (1)
+
+// Built-ins that the minimum level does not have.
+#define MICROPY_PY_BUILTINS_SET (1)
+#define MICROPY_PY_BUILTINS_PROPERTY (1)
+#define MICROPY_PY_BUILTINS_ENUMERATE (1)
+#define MICROPY_PY_BUILTINS_FILTER (1)
+#define MICROPY_PY_BUILTINS_REVERSED (1)
+#define MICROPY_PY_BUILTINS_MIN_MAX (1)
+
+// The module tables of Rust programs use `__getattr__`.
+#define MICROPY_MODULE_GETATTR (1)
+
+// Small buffers. The path buffer is on the C stack.
+#define MICROPY_ALLOC_PARSE_CHUNK_INIT (16)
+#define MICROPY_ALLOC_PATH_MAX (128)
+
+#define MICROPY_USE_INTERNAL_ERRNO (1)
+
+// Cargo features.
+#define MICROPY_ENABLE_EXTERNAL_IMPORT (MICROPYTHON_FEATURE_IMPORT)
+#define MICROPY_LONGINT_IMPL (MICROPYTHON_FEATURE_BIG_INTEGERS ? MICROPY_LONGINT_IMPL_MPZ : MICROPY_LONGINT_IMPL_NONE)
+#define MICROPY_FLOAT_IMPL (MICROPYTHON_FEATURE_FLOAT ? MICROPY_FLOAT_IMPL_FLOAT : MICROPY_FLOAT_IMPL_NONE)
+#define MICROPY_PY_BUILTINS_COMPLEX (0)
+#define MICROPY_PY_MATH (MICROPYTHON_FEATURE_MATH)
+#define MICROPY_PY_JSON (MICROPYTHON_FEATURE_JSON)
+#define MICROPY_PY_IO (MICROPYTHON_FEATURE_JSON)
+#define MICROPY_PY_BUILTINS_INPUT (MICROPYTHON_FEATURE_INPUT)
+#define MICROPY_PY_SYS (MICROPYTHON_FEATURE_SYS)
+#define MICROPY_PY_TIME (MICROPYTHON_FEATURE_TIME)
+// `time.time()` does not fit in a small integer of a 32-bit target.
+#define MICROPY_PY_TIME_TIME_TIME_NS (MICROPYTHON_FEATURE_TIME && MICROPYTHON_FEATURE_BIG_INTEGERS)
+#define MICROPY_PY_TIME_CUSTOM_SLEEP (1)
+#define MICROPY_EPOCH_IS_1970 (1)
+// Not necessary for a small program.
+#define MICROPY_PY_SYS_MODULES (0)
+
+// For the tests: a collection before each allocation.
+#define MICROPY_GC_ALLOC_THRESHOLD (MICROPYTHON_FEATURE_COLLECT_ALWAYS)
+
+// `poll` runs at each jump of the bytecode and at each return of a function.
+void micropython_poll(void);
+#define MICROPY_VM_HOOK_LOOP micropython_poll();
+#define MICROPY_VM_HOOK_RETURN micropython_poll();
+
+// The jump code of MicroPython for Xtensa does not support register windows. AddressSanitizer
+// intercepts `longjmp` only.
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define MICROPY_NLR_SETJMP (1)
+#endif
+#endif
+#if defined(__XTENSA_WINDOWED_ABI__) || defined(__SANITIZE_ADDRESS__)
+#define MICROPY_NLR_SETJMP (1)
+#endif
+
+typedef long mp_off_t;
+#define alloca __builtin_alloca
+
+#define MICROPY_HW_BOARD_NAME "embedded"
+#define MICROPY_HW_MCU_NAME "unknown"
+#define MICROPY_MPHALPORT_H "mphalport.h"
+#define mp_hal_pin_obj_t
+
+#define MP_STATE_PORT MP_STATE_VM
