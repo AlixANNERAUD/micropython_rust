@@ -180,6 +180,12 @@ fuzz_target!(|data: &[u8]| {
     let size = LARGEST_HEAP - usize::from(selector ^ b'\n') * 248;
     let mut heap = vec![MaybeUninit::uninit(); size];
     let Some(mut interpreter) = start(&mut heap) else {
+        // Without this check, each input passes without a run if `ASAN_OPTIONS` does not have
+        // `detect_stack_use_after_return=0`: the interpreter needs the real stack.
+        assert!(
+            size < ENOUGH_HEAP,
+            "the interpreter does not start: see `mise run fuzz`"
+        );
         return;
     };
     let mut host = Script {
