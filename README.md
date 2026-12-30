@@ -10,8 +10,8 @@
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
 > [!NOTE]
-> **In development: you cannot use these crates yet.** The safe API is not written, and the crates are not on crates.io.
-> This page describes the design, which can change.
+> **In development.** The crates are not on crates.io, so the commands of the [installation](#installation) do not work
+> yet. The API can change.
 
 **Run Python scripts inside your Rust program. No `unsafe` in your code, no operating system, no allocator needed.**
 `micropython` embeds the [MicroPython](https://micropython.org) interpreter in Rust firmware and applications. It is a
@@ -19,8 +19,7 @@ safe `no_std` API for scripting on a microcontroller (ESP32, STM32 and other Cor
 program gives the interpreter a buffer, a place to print and the Rust functions that scripts can call. You can then
 change a script without a new firmware build. This is an independent project, not a part of the MicroPython project.
 
-```rust,ignore
-// Preview: this API can change.
+```rust
 use core::mem::MaybeUninit;
 use micropython::{
     Arguments, Error, Function, Host, Interpreter, Limits, Module, Object, Python, SetupError, Value,
@@ -31,7 +30,8 @@ struct Console;
 
 impl Host for Console {
     fn write(&mut self, text: &[u8]) {
-        // Send `text` to a serial port, a display or a log.
+        // On a microcontroller, send `text` to a serial port, a display or a log.
+        print!("{}", String::from_utf8_lossy(text));
     }
 }
 
@@ -59,14 +59,15 @@ if board.temperature() < board.LIMIT:
     print('The temperature is', board.temperature())
 ";
 
-fn run_script(heap: &mut [MaybeUninit<u8>]) -> Result<(), SetupError> {
-    let mut interpreter = Interpreter::new(heap, Limits::default())?;
-    interpreter.register(&BOARD);
+fn main() -> Result<(), SetupError> {
+    let mut heap = [MaybeUninit::uninit(); 16 * 1024];
+    let mut interpreter = Interpreter::new(&mut heap, Limits::default())?;
+    interpreter.register(&BOARD)?;
 
-    interpreter.run(&mut Console, |python| {
+    interpreter.run(&mut Console, |mut python| {
         if let Err(error) = python.execute(SCRIPT) {
-            // The type, the message and the traceback of the Python exception.
-            let _ = error;
+            // Write the error where the script prints, with its traceback.
+            let _ = error.write_traceback(&mut python);
         }
     });
     Ok(())
@@ -159,6 +160,7 @@ hardware a script can reach, and you give it Rust functions for that.
 
 | Target | Example hardware | Planned check |
 | --- | --- | --- |
+| `thumbv6m-none-eabi` | Cortex-M0+: RP2040 | Build |
 | `thumbv7em-none-eabihf` | Cortex-M4F and M7: STM32F4, STM32H7, nRF52840 | Build, and run in QEMU |
 | `thumbv8m.main-none-eabihf` | Cortex-M33: STM32U5, nRF5340, RP2350 | Build |
 | `riscv32imac-unknown-none-elf` | ESP32-C6, ESP32-H2 | Build, and run in QEMU |
@@ -212,7 +214,7 @@ buffer and call `run`, as in the example at the top of this page. You do not ins
 heap of the interpreter is a buffer that you supply.
 
 **Can a script block my firmware?** Yes, with one long operation in C, because it does not call `poll`. Your `poll`
-can stop a loop in Python: the interpreter counts loop iterations and function returns, and calls `poll` at the interval
+can stop a loop in Python: the interpreter counts loop iterations and function calls, and calls `poll` at the interval
 that you set. Interrupts run as usual. Other tasks run during a script only if your program can switch tasks. For that,
 use a real-time operating system, or a coroutine that yields in `poll`.
 

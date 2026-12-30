@@ -110,3 +110,8 @@ pub use interpreter::{Interpreter, Limits, SetupError};
 pub use module::{Arguments, Callable, Function, Module, Value};
 pub use object::{Items, Object};
 pub use python::Python;
+
+/// The examples of the first page of the repository.
+#[cfg(doctest)]
+#[doc = include_str!("../../../README.md")]
+struct Readme;
