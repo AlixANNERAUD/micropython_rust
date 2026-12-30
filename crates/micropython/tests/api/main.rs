@@ -10,5 +10,8 @@ mod host;
 mod lifecycle;
 mod memory;
 mod modules;
+#[cfg(unix)]
+mod panics;
 mod printing;
 mod recursion;
+mod stop;
