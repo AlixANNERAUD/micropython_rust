@@ -31,5 +31,9 @@ trybuild = "1.0"
 name = "desktop"
 required-features = ["import", "sys"]
 
+[[example]]
+name = "cooperative"
+required-features = ["time"]
+
 [lints]
 workspace = true
