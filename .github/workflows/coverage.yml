@@ -1,0 +1,44 @@
+name: Coverage
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: coverage
+      - run: mise run coverage
+      # A run without the secret (a pull request of a fork or of Dependabot) cannot upload. The
+      # tests still run under coverage. A condition cannot read a secret, so this step does.
+      - name: Look for the Codecov token
+        id: token
+        env:
+          PRESENT: ${{ secrets.CODECOV_TOKEN != '' }}
+        run: echo "present=$PRESENT" >> "$GITHUB_OUTPUT"
+      - name: Upload
+        if: steps.token.outputs.present == 'true'
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          slug: AlixANNERAUD/micropython_rust
+          disable_search: true
+          plugins: noop
+          files: coverage.lcov
+          fail_ci_if_error: true

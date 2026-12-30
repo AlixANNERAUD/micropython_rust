@@ -1,0 +1,250 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# The tasks set RUSTFLAGS, so that a local run does the same.
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: mise run fmt
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: clippy
+      - run: mise run clippy
+
+  test:
+    name: Test (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: no feature
+            key: no-feature
+            command: mise run test
+          - name: import
+            key: import
+            command: mise run test -- --features import
+          - name: float
+            key: float
+            command: mise run test -- --features float
+          - name: big-integers
+            key: big-integers
+            command: mise run test -- --features big-integers
+          - name: json
+            key: json
+            command: mise run test -- --features json
+          - name: math
+            key: math
+            command: mise run test -- --features math
+          - name: time
+            key: time
+            command: mise run test -- --features time
+          - name: sys
+            key: sys
+            command: mise run test -- --features sys
+          - name: input
+            key: input
+            command: mise run test -- --features input
+          - name: all features
+            key: all-features
+            command: mise run test-all-features
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: test-${{ matrix.key }}
+      - run: ${{ matrix.command }}
+
+  stress:
+    name: Test (collection at each allocation)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: stress
+      - run: mise run test-stress
+
+  sanitizers:
+    name: Test (AddressSanitizer and UndefinedBehaviorSanitizer)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: sanitizers
+      - run: mise run test-sanitizers
+
+  cross:
+    name: Cross (${{ matrix.task }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task:
+          - cross-thumbv7em
+          - cross-thumbv8m
+          - cross-riscv32imac
+          - cross-riscv32imafc
+          - cross-clang
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      # C compilers of `[bootstrap.packages]` in mise.toml.
+      - run: sudo apt-get update && mise bootstrap packages apply --yes
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: ${{ matrix.task }}
+      - run: mise run ${{ matrix.task }}
+
+  xtensa:
+    name: Cross (${{ matrix.task }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [cross-esp32s3, cross-esp32]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      # The Xtensa Rust toolchain and the Espressif GCC, from espup.
+      - run: mise run install-esp
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: ${{ matrix.task }}
+      - run: mise run ${{ matrix.task }}
+
+  emulated:
+    name: Emulated (Cortex-M4F, riscv32imac, riscv32imafc)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      # C compilers and emulators of `[bootstrap.packages]` in mise.toml.
+      - run: sudo apt-get update && mise bootstrap packages apply --yes
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: emulated
+      - run: mise run test-emulated
+
+  fuzz:
+    name: Fuzz (1 min)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: mise run fuzz
+
+  tables:
+    name: Generated tables
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: tables
+      - run: mise run compare-tables
+
+  vendored:
+    name: Vendored files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: mise run check-vendored
+
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      # C compilers and emulators of `[bootstrap.packages]` in mise.toml.
+      - run: sudo apt-get update && mise bootstrap packages apply --yes
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: msrv
+      - run: mise run msrv
+
+  docs:
+    name: Docs (docs.rs mode)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: docs
+      - run: mise run doc
+
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: package
+      - run: mise run package
+
+  deny:
+    name: Dependencies (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: mise run deny
+
+  # The one check branch protection requires (with `pr-title`, from its own workflow): add a
+  # job to `needs` to make it required. `fuzz` is left out on purpose: it is random.
+  required:
+    name: Required checks
+    if: always()
+    needs: [fmt, clippy, test, stress, sanitizers, cross, xtensa, emulated, tables, vendored, msrv, docs, package, deny]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every needed job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              echo "::error::A required job ended with '$result'."
+              exit 1
+            fi
+          done
