@@ -81,6 +81,9 @@ jobs:
           - name: extended-language
             key: extended-language
             command: mise run test -- --features extended-language
+          - name: extended-methods
+            key: extended-methods
+            command: mise run test -- --features extended-methods
           - name: all features
             key: all-features
             command: mise run test-all-features

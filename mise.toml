@@ -36,7 +36,7 @@ AR_riscv32imafc_unknown_none_elf = "riscv64-unknown-elf-ar"
 [vars]
 # Each feature of the crates, without `collect-always`, which is for tests only
 # and makes each allocation collect. Do not use `--all-features` for tests.
-features = "import,float,big-integers,json,math,time,sys,input,extended-language"
+features = "import,float,big-integers,json,math,time,sys,input,extended-language,extended-methods"
 
 [tasks.fmt]
 description = "Check the format of the workspace, of emulation/ and of the Python files, and check the Python code"
