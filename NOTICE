@@ -5,20 +5,25 @@ The code of this project has the license "MIT OR Apache-2.0" (LICENSE-MIT and
 LICENSE-APACHE). This project has no relation to the MicroPython project.
 
 The directory crates/micropython-sys/micropython/ contains files of other
-authors. They are unchanged copies from the MicroPython release named in
-crates/micropython-sys/micropython/VERSION. They keep their own licenses.
+authors. It is a Git submodule: the official MicroPython repository
+(https://github.com/micropython/micropython) at tag v1.29.0. This project does
+not change its files. They keep their own licenses.
+
+The package of the micropython-sys crate contains a part of these files: files of
+py/, extmod/, lib/libm/ and shared/readline/, and the file LICENSE. The notices
+below are for this part. The submodule has other files with other licenses.
 
 
-1. MicroPython (py/, extmod/, lib/libm/math.c)
+1. MicroPython (py/, extmod/, shared/readline/, lib/libm/math.c)
    https://github.com/micropython/micropython
 
    License: MIT. Full text: crates/micropython-sys/micropython/LICENSE
 
    Copyright (c) 2013-2026 Damien P. George and contributors.
-   The file headers also name: Alessandro Gatti, Angus Gratton, Damien P. George
-   on behalf of Pycom Ltd, Fabian Vogt, Ibrahim Abdelkader, Jim Mussared,
-   Josef Gajdusek, Michael Neuling (IBM Corporation), Paul Sokolovsky,
-   SatoshiLabs and Yonatan Goldschmidt.
+   The file headers also name: Alessandro Gatti, Andrew Leech, Angus Gratton,
+   Damien P. George on behalf of Pycom Ltd, Fabian Vogt, Ibrahim Abdelkader,
+   Jim Mussared, Josef Gajdusek, Koudai Aono, Michael Neuling (IBM Corporation),
+   Paul Sokolovsky, SatoshiLabs and Yonatan Goldschmidt.
 
 
 2. Math functions from Sun Microsystems (lib/libm/)

@@ -16,11 +16,20 @@ public. No publication of a crate or a release is approved: no workflow uses
 | Path | Content |
 | --- | --- |
 | `crates/micropython-sys/` | The C sources, the build script and the C interface (`interface/interface.h`). |
-| `crates/micropython-sys/micropython/` | Files of one MicroPython release (`VERSION`). Never edit them: `tools/update-micropython.sh <tag>` replaces them. |
+| `crates/micropython-sys/micropython/` | Git submodule: the official MicroPython repository at one release tag. Never edit its files. |
 | `crates/micropython/` | The safe API. |
 | `emulation/` | The test program for QEMU, its own workspace. |
 | `fuzz/` | The `cargo-fuzz` targets, their own workspace. |
 | `tools/` | Scripts that the tasks call. |
+
+## The MicroPython submodule
+
+After a clone, run `git submodule update --init`. Do not use `--recursive` or
+`git clone --recurse-submodules`: they also fetch the 34 submodules of
+MicroPython, about 1.2 GB, and the build needs none of them.
+
+To move to another release, check out its tag in the submodule and change the
+version metadata of `micropython-sys`. Then run `mise run check-micropython`.
 
 ## Rules
 

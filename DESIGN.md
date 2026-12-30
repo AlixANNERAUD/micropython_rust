@@ -4,7 +4,7 @@ Two crates embed MicroPython v1.29.0. `micropython-sys` contains the C sources, 
 
 ## Build
 
-The MicroPython files are in `crates/micropython-sys/micropython/`, unchanged, from one release tag. `tools/update-micropython.sh <tag>` replaces them.
+`crates/micropython-sys/micropython/` is a Git submodule: the official MicroPython repository at one release tag, unchanged. After a clone, `git submodule update --init` fetches it. The nested submodules of MicroPython are not necessary. The version metadata of `micropython-sys` names the release.
 
 MicroPython needs four generated headers. They depend on the configuration, and the Cargo features change the configuration. The build script generates them for each build, in Rust: it runs the preprocessor of the C compiler on each source file and collects the names (`build/tables.rs`). There are two reasons for this choice:
 
