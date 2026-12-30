@@ -20,6 +20,7 @@ public. No publication of a crate or a release is approved: no workflow uses
 | `crates/micropython/` | The safe API. |
 | `emulation/` | The test program for QEMU, its own workspace. |
 | `fuzz/` | The `cargo-fuzz` targets, their own workspace. |
+| `webassembly/` | The tests for WebAssembly, in Node and in web browsers, their own workspace. |
 | `tools/` | Scripts that the tasks call. |
 
 ## The MicroPython submodule
@@ -29,7 +30,8 @@ After a clone, run `git submodule update --init`. Do not use `--recursive` or
 MicroPython, about 1.2 GB, and the build needs none of them.
 
 To move to another release, run `tools/update-micropython.sh <tag>`. Then run
-`mise run check-micropython`.
+`mise run check-micropython`. It fails if a file changed that the garbage
+collector for WebAssembly depends on, and it says what you must read again.
 
 ## Rules
 
@@ -92,6 +94,8 @@ apply` for the C compilers and the emulators. `mise tasks` lists all tasks.
 | `mise run test-all-features`, `test-stress`, `test-sanitizers` | Host tests with all features, with a collection at each allocation, with sanitizers. |
 | `mise run cross-<target>`, `cross-clang` | Cross builds: `thumbv6m`, `thumbv7em`, `thumbv8m`, `riscv32imac`, `riscv32imafc`. |
 | `mise run install-esp`, then `cross-esp32s3`, `cross-esp32` | Xtensa builds. |
+| `mise run test-webassembly`, `test-chrome`, `test-firefox` | Run the WebAssembly tests in Node and in each browser. |
+| `mise run test-access` | Check each access of the WebAssembly code to the MicroPython heap. |
 | `mise run test-emulated` | Run the test program in QEMU: Cortex-M4F and RISC-V. |
 | `mise run install-esp`, then `test-emulated-xtensa` | Run the test program in the Espressif QEMU: ESP32-S3 and ESP32. |
 | `mise run fuzz` | Fuzz the interpreter. |
