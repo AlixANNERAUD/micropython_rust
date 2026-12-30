@@ -67,7 +67,8 @@ static int32_t exception_status(mp_obj_t exception) {
     return MICROPYTHON_EXCEPTION;
 }
 
-static int32_t protect(body_t body, const request_t *request, micropython_cell_t **result) {
+// More than 20 functions call this. A copy in each of them would use several kilobytes.
+__attribute__((noinline)) static int32_t protect(body_t body, const request_t *request, micropython_cell_t **result) {
     SAVE_FLOAT_REGISTERS();
     *result = NULL;
     if (micropython_state.aborting) {
