@@ -43,8 +43,8 @@ pub trait ToObject<'python> {
 ///
 /// An integer above `i64::MAX` raises `OverflowError`. The references borrow the [`Object`].
 ///
-/// The type must be the exact one. For example, `extract::<i32>()` raises `TypeError` for `True`,
-/// although `bool` is a subclass of `int` in Python.
+/// The type must be the exact one. For example, `extract::<i32>()` raises `TypeError` for `True`.
+/// In CPython, `bool` is a subclass of `int`. In MicroPython, it is not.
 pub trait FromObject<'object, 'python>: Sized {
     /// Read the object.
     ///
