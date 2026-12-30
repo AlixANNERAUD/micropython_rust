@@ -1,0 +1,57 @@
+# Its own workspace: these programs run only on an emulated microcontroller.
+[workspace]
+
+[package]
+name = "emulation"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+publish = false
+default-run = "emulation"
+
+[features]
+default = ["all"]
+all = [
+    "import",
+    "float",
+    "big-integers",
+    "json",
+    "math",
+    "time",
+    "sys",
+    "input",
+    "extended-language",
+]
+import = ["micropython/import"]
+float = ["micropython/float"]
+big-integers = ["micropython/big-integers"]
+json = ["micropython/json"]
+math = ["float", "micropython/math"]
+time = ["micropython/time"]
+sys = ["micropython/sys"]
+input = ["micropython/input"]
+extended-language = ["micropython/extended-language"]
+
+[dependencies]
+micropython = { path = "../crates/micropython" }
+# Only for `--features micropython-sys/collect-always`.
+micropython-sys = { path = "../crates/micropython-sys" }
+
+[[bin]]
+name = "emulation"
+path = "src/main.rs"
+required-features = ["all"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+
+[lints.rust]
+# The startup in `src/platform.rs` is the only exception.
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"

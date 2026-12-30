@@ -1,0 +1,16 @@
+# `cargo run` starts the program in QEMU. Its exit code is the exit code of the emulator.
+[target.thumbv7em-none-eabihf]
+runner = "timeout 600 qemu-system-arm -M mps2-an386 -nographic -monitor none -serial none -semihosting-config enable=on,target=native -kernel"
+
+[target.riscv32imac-unknown-none-elf]
+runner = "timeout 600 qemu-system-riscv32 -M virt -bios none -nographic -monitor none -serial none -semihosting-config enable=on,target=native -kernel"
+
+[target.riscv32imafc-unknown-none-elf]
+runner = "timeout 600 qemu-system-riscv32 -M virt -bios none -nographic -monitor none -serial none -semihosting-config enable=on,target=native -kernel"
+
+# `qemu-system-xtensa` of the Espressif fork of QEMU.
+[target.xtensa-esp32s3-none-elf]
+runner = "timeout 600 qemu-system-xtensa -M esp32s3 -nographic -monitor none -serial stdio -semihosting -kernel"
+
+[target.xtensa-esp32-none-elf]
+runner = "timeout 600 qemu-system-xtensa -M esp32 -nographic -monitor none -serial stdio -semihosting -kernel"
