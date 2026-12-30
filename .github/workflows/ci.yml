@@ -146,20 +146,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task:
-          - cross-thumbv6m
-          - cross-thumbv7em
-          - cross-thumbv8m
-          - cross-riscv32imac
-          - cross-riscv32imafc
-          - cross-clang
+        include:
+          - { task: cross-thumbv6m, compiler: gcc-arm-none-eabi }
+          - { task: cross-thumbv7em, compiler: gcc-arm-none-eabi }
+          - { task: cross-thumbv8m, compiler: gcc-arm-none-eabi }
+          - { task: cross-riscv32imac, compiler: gcc-riscv64-unknown-elf }
+          - { task: cross-riscv32imafc, compiler: gcc-riscv64-unknown-elf }
+          - { task: cross-clang, compiler: clang }
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
       - uses: jdx/mise-action@v5
-      # C compilers of `[bootstrap.packages]` in mise.toml.
-      - run: sudo apt-get update && mise bootstrap packages apply --yes
+      - run: tools/install-packages.sh ${{ matrix.compiler }}
       - uses: jdx/mr-boxington-action@v1
         with:
           cache-key-suffix: ${{ matrix.task }}
@@ -196,8 +195,7 @@ jobs:
         with:
           submodules: true
       - uses: jdx/mise-action@v5
-      # C compilers and emulators of `[bootstrap.packages]` in mise.toml.
-      - run: sudo apt-get update && mise bootstrap packages apply --yes
+      - run: tools/install-packages.sh gcc-arm-none-eabi gcc-riscv64-unknown-elf qemu-system-arm qemu-system-riscv
       - uses: jdx/mr-boxington-action@v1
         with:
           cache-key-suffix: emulated
@@ -216,7 +214,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # The libraries of the Espressif QEMU.
-      - run: sudo apt-get update && sudo apt-get install -y libgcrypt20 libpixman-1-0 libsdl2-2.0-0 libslirp0
+      - run: tools/install-packages.sh libgcrypt20 libpixman-1-0 libsdl2-2.0-0 libslirp0
       - uses: jdx/mr-boxington-action@v1
         with:
           cache-key-suffix: emulated-xtensa
@@ -258,8 +256,7 @@ jobs:
         with:
           submodules: true
       - uses: jdx/mise-action@v5
-      # C compilers and emulators of `[bootstrap.packages]` in mise.toml.
-      - run: sudo apt-get update && mise bootstrap packages apply --yes
+      - run: tools/install-packages.sh gcc-arm-none-eabi
       - uses: jdx/mr-boxington-action@v1
         with:
           cache-key-suffix: msrv
