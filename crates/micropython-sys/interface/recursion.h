@@ -4,7 +4,7 @@
 // UPSTREAM(unchecked-recursion): MicroPython checks the stack when it calls a function of the
 // script, but not when it compares nested lists, hashes nested tuples, calls an instance through
 // another instance or compiles nested expressions. A short script then writes below the stack.
-// Remove this header, `recursion.c` and `RECURSIVE_SOURCES` when MicroPython has these checks.
+// Remove this header, `recursion.c` and `CHECKED_SOURCES` when MicroPython has these checks.
 #ifndef MICROPYTHON_INTERFACE_RECURSION_H
 #define MICROPYTHON_INTERFACE_RECURSION_H
 

@@ -22,6 +22,15 @@ const FEATURES: [&str; 9] = [
     "COLLECT_ALWAYS",
 ];
 
+/// The files of `py/` that need `interface/recursion.h`, which adds checks to their calls.
+const CHECKED_SOURCES: [&str; 5] = [
+    "compile.c",
+    "objdict.c",
+    "objtuple.c",
+    "objtype.c",
+    "sequence.c",
+];
+
 struct Target {
     triple: String,
     architecture: String,
@@ -310,7 +319,18 @@ fn main() {
     build.flag("-Wno-unused-parameter").flag("-Wpointer-arith");
     generate(&build, &manifest, &output, &sources);
 
-    build.files(&sources);
+    let (checked_sources, others): (Vec<_>, Vec<_>) = sources
+        .iter()
+        .partition(|path| CHECKED_SOURCES.iter().any(|name| path.ends_with(name)));
+    let mut checked = build.clone();
+    checked
+        .flag("-include")
+        .flag(manifest.join("interface/recursion.h"))
+        .files(checked_sources);
+    for object in checked.compile_intermediates() {
+        build.object(object);
+    }
+    build.files(others);
     let assembly = manifest.join("interface/xtensa.S");
     if target.architecture == "xtensa" && assembly.exists() {
         build.file(assembly);
