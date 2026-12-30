@@ -8,8 +8,7 @@ symbolic links to this file: edit `AGENTS.md` only.
 Two crates let a `no_std` Rust program embed the MicroPython interpreter, with no
 `unsafe` code in the program. `DESIGN.md` explains the design. This project has
 no relation to the MicroPython project. The repository and its workflow logs are
-public. No publication of a crate or a release is approved: no workflow uses
-`CARGO_REGISTRY_TOKEN`.
+public. Only the owner starts a release.
 
 ## Layout
 
@@ -110,5 +109,15 @@ Cargo goes through mbx (a shared build cache). Do not run two builds in the same
 target directory at the same time.
 
 `.github/workflows/ci.yml` runs these tasks, except `fuzz` (it runs
-`fuzz-quiet`), `measure`, `check` and `coverage` (`coverage.yml` runs it). No
-workflow publishes a crate or a release.
+`fuzz-quiet`), `measure`, `check` and `coverage` (`coverage.yml` runs it).
+
+## Release
+
+The owner approves each release.
+
+1. Set the version of both crates and the dependency on `micropython-sys`.
+   `micropython-sys` has the MicroPython release after the `+`.
+2. In `CHANGELOG.md`, give the version and the date to the section `Unreleased`.
+3. Push to `main` and wait for the end of `ci.yml`.
+4. Push the tag `v<version>`. `release.yml` publishes both crates on crates.io
+   and creates the GitHub release. A published version cannot change.
