@@ -58,7 +58,9 @@
 #define MICROPY_PY_TIME_TIME_TIME_NS (MICROPYTHON_FEATURE_TIME && MICROPYTHON_FEATURE_BIG_INTEGERS)
 #define MICROPY_PY_TIME_CUSTOM_SLEEP (1)
 #define MICROPY_EPOCH_IS_1970 (1)
-// Not necessary for a small program.
+// UPSTREAM(star-import-type): without `MICROPY_CPYTHON_COMPAT`, `from name import *` reads the
+// loaded object as a module and does not check its type. With `sys.modules`, a script can put
+// another object there. Do not set this to 1 before MicroPython checks the type.
 #define MICROPY_PY_SYS_MODULES (0)
 
 // For the tests: a collection before each allocation.
