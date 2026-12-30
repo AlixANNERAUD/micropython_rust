@@ -47,7 +47,7 @@ fn host<'a>(pointer: *mut c_void) -> &'a mut Host {
 
 fn text<'a>(data: *const u8, length: usize) -> &'a str {
     // SAFETY: The interface gives valid data. The tests use only names that are UTF-8.
-    unsafe { str::from_utf8(std::slice::from_raw_parts(data, length)).unwrap() }
+    unsafe { std::str::from_utf8(std::slice::from_raw_parts(data, length)).unwrap() }
 }
 
 extern "C" fn write(pointer: *mut c_void, data: *const u8, length: usize) {

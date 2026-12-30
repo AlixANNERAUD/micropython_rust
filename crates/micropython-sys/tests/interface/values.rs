@@ -71,7 +71,7 @@ fn strings() {
         }
         // The caller must check the text: a surrogate is not valid UTF-8.
         let object = evaluate("'\\ud800'").unwrap();
-        assert!(str::from_utf8(object.data(false).unwrap()).is_err());
+        assert!(std::str::from_utf8(object.data(false).unwrap()).is_err());
         // The name of a global can contain any character, but its length has a limit.
         set_global("a\0b", &object).unwrap();
         assert!(global("a\0b").is_some());
