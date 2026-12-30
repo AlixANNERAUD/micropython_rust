@@ -1,0 +1,4 @@
+[submodule "crates/micropython-sys/micropython"]
+	path = crates/micropython-sys/micropython
+	url = https://github.com/micropython/micropython
+	shallow = true
