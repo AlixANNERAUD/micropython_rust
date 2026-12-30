@@ -1,6 +1,7 @@
 // The functions that MicroPython expects from a port. They call the Rust program.
 #include "state.h"
 #include "py/builtin.h"
+#include "py/cstack.h"
 #include "py/lexer.h"
 #include "py/mperrno.h"
 #include "py/mphal.h"
@@ -20,6 +21,16 @@ MP_NORETURN void nlr_jump_fail(void *value) {
 MP_NORETURN void micropython_abort(void) {
     micropython_state.aborting = true;
     nlr_jump_abort();
+}
+
+// Raise an exception if the stack has no space for `size` bytes.
+size_t micropython_check_stack(size_t size) {
+    mp_uint_t usage = mp_cstack_usage();
+    size_t limit = MP_STATE_THREAD(stack_limit);
+    if (usage >= limit || size >= limit - usage) {
+        mp_raise_recursion_depth();
+    }
+    return size;
 }
 
 static void check_poll(void) {

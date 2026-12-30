@@ -91,9 +91,14 @@ void micropython_poll(void);
 #endif
 
 typedef long mp_off_t;
-#ifndef alloca
-#define alloca __builtin_alloca
-#endif
+
+// UPSTREAM(unchecked-alloca): when the heap is full, MicroPython puts the arguments of a bound
+// method or the state of a function on the stack. It does not compare the size with the stack
+// limit, so a script can write below the stack. The check raises `RuntimeError`. Use
+// `__builtin_alloca` alone when MicroPython has this check.
+size_t micropython_check_stack(size_t size);
+#undef alloca
+#define alloca(size) __builtin_alloca(micropython_check_stack(size))
 
 #define MICROPY_HW_BOARD_NAME "embedded"
 #define MICROPY_HW_MCU_NAME "unknown"

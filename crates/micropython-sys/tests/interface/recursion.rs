@@ -1,6 +1,7 @@
-//! Recursion in C that MicroPython does not check. `interface/recursion.h` adds the checks.
+//! Use of the C stack that MicroPython does not check. `interface/recursion.h` and `alloca` in
+//! `interface/mpconfigport.h` add the checks.
 
-use std::mem::MaybeUninit;
+use std::mem::{MaybeUninit, size_of};
 
 use micropython_sys::*;
 
@@ -11,9 +12,13 @@ const LEVELS: usize = 5000;
 
 /// Each source must raise `RuntimeError`. The interpreter must work after it.
 fn raises(sources: impl IntoIterator<Item = String>) {
+    raises_with_heap(4 * 1024 * 1024, sources);
+}
+
+fn raises_with_heap(size: usize, sources: impl IntoIterator<Item = String>) {
     let _lock = lock();
     for source in sources {
-        let mut heap = vec![MaybeUninit::uninit(); 4 * 1024 * 1024];
+        let mut heap = vec![MaybeUninit::uninit(); size];
         assert_eq!(start(&mut heap), OK);
         run(&mut Host::default(), 128 * 1024, || {
             let start = &source[..source.len().min(80)];
@@ -91,6 +96,26 @@ fn compilation() {
         nested("with ", "a, ", "a", "", ": pass"),
         nested("[1 ", "for a in b ", "", "", "]"),
     ]);
+}
+
+/// With a full heap, MicroPython puts the arguments or the state of a function on the stack.
+#[test]
+fn large_frames() {
+    // The heap has space for the list and for one copy of the arguments, but not for two.
+    let count = 60_000;
+    raises_with_heap(
+        count * size_of::<usize>() * 5 / 2,
+        [format!("a = [0] * {count}\nmethod = ''.format\nmethod(*a)")],
+    );
+    // The name of a module.
+    raises([format!("import a{}", ".a".repeat(100_000))]);
+    let zeros = "0,".repeat(LEVELS * 4);
+    raises([format!(
+        "def large(): return max({zeros})\ndef full():\n  held = []\n  size = 1000000\n  \
+         while size > 100:\n    try: held.append(bytes(size))\n    \
+         except MemoryError: size //= 2\n  \
+         try: large()\n  finally: held.clear()\nfull()"
+    )]);
 }
 
 /// `__call__` has no `self` when it is a class or a static method.
