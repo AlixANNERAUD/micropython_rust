@@ -1,0 +1,94 @@
+//! Recursion in C that MicroPython does not check. `interface/recursion.h` adds the checks.
+
+use std::mem::MaybeUninit;
+
+use micropython_sys::*;
+
+use crate::common::*;
+
+/// More levels than the stack limit permits, with the smallest frame.
+const LEVELS: usize = 5000;
+
+/// Each source must raise `RuntimeError`. The interpreter must work after it.
+fn raises(sources: impl IntoIterator<Item = String>) {
+    let _lock = lock();
+    for source in sources {
+        let mut heap = vec![MaybeUninit::uninit(); 4 * 1024 * 1024];
+        assert_eq!(start(&mut heap), OK);
+        run(&mut Host::default(), 128 * 1024, || {
+            let start = &source[..source.len().min(80)];
+            let failure = execute(&source).expect_err(start);
+            assert_eq!(failure.status, EXCEPTION, "{start}");
+            let exception = failure.exception.unwrap();
+            assert_eq!(
+                exception.print(PRINT_EXCEPTION),
+                "RuntimeError: maximum recursion depth exceeded",
+                "{start}"
+            );
+            execute("assert [1, (2, {3: 4})] == [1, (2, {3: 4})]").unwrap();
+        });
+        stop();
+    }
+}
+
+#[test]
+fn comparisons() {
+    let nested = |inner: &str, outer: &str, operation: &str| {
+        format!(
+            "def nested():\n  a = {inner}\n  for i in range({LEVELS}): a = {outer}\n  return a\n\
+             a = nested()\nb = nested()\n{operation}"
+        )
+    };
+    raises([
+        nested("1", "[a]", "a == b"),
+        nested("1", "[a]", "a < b"),
+        nested("1", "(a,)", "a >= b"),
+        nested("1", "[a]", "a in [b]"),
+        nested("1", "{1: a}", "a == b"),
+        nested("1", "{1: a}", "a in {1: b}.values()"),
+        "a = []\na.append(a)\nb = []\nb.append(b)\na == b".into(),
+    ]);
+}
+
+#[test]
+fn hashes() {
+    let nested =
+        |operation: &str| format!("a = ()\nfor i in range({LEVELS}): a = (a,)\n{operation}");
+    raises([nested("hash(a)"), nested("{a: 1}"), nested("a in {1, 2}")]);
+}
+
+#[test]
+fn calls() {
+    let class = |statements: &str| format!("class C: pass\nc = C()\n{statements}");
+    raises([
+        class("C.__call__ = c\nc()"),
+        class("C.__call__ = c\nc(1, 2, 3, 4, 5, 6)"),
+        class("C.__init__ = C\nC()"),
+        class("C.__new__ = C\nC()"),
+        class("C.__len__ = len\nlen(c)"),
+        class("C.__hash__ = hash\nhash(c)"),
+        class("C.__call__ = c\nC.__getitem__ = c\nc[1]"),
+    ]);
+}
+
+#[test]
+fn compilation() {
+    let nested = |before: &str, open: &str, middle: &str, close: &str, after: &str| {
+        let (open, close) = (open.repeat(LEVELS), close.repeat(LEVELS));
+        format!("{before}{open}{middle}{close}{after}")
+    };
+    raises([
+        nested("a = ", "(", "1", ",)", ""),
+        nested("a = ", "[", "", "]", ""),
+        nested("a = 1\na = ", "-", "a", "", ""),
+        nested("a = ", "1 if a else ", "1", "", ""),
+        nested("if ", "(a and ", "a", ")", ": pass"),
+        // The compiler makes a loop of a recursion in the last item, which uses no stack.
+        nested("", "[", "a", ", b]", " = 1"),
+        nested("", "(", "a", ", b)", " = 1"),
+        nested("for ", "[", "a", ", b]", " in b: pass"),
+        nested("del ", "(", "a", ", b)", ""),
+        nested("with ", "a, ", "a", "", ": pass"),
+        nested("[1 ", "for a in b ", "", "", "]"),
+    ]);
+}

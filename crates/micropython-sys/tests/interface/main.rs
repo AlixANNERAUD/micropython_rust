@@ -6,5 +6,6 @@ mod common;
 mod files;
 mod lifecycle;
 mod ports;
+mod recursion;
 mod status;
 mod values;
