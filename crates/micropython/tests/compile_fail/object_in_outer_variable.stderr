@@ -1,0 +1,13 @@
+error[E0521]: borrowed data escapes outside of closure
+  --> tests/compile_fail/object_in_outer_variable.rs:16:43
+   |
+15 |     let mut keep = None;
+   |         -------- `keep` declared here, outside of the closure body
+16 |     interpreter.run(&mut Silent, |python| keep = Some(python.none().unwrap()));
+   |                                   ------  ^^^^ `python` escapes the closure body here
+   |                                   |
+   |                                   `python` is only valid in the closure body
+   |
+   = note: requirement occurs because of the type `Object<'_>`, which makes the generic argument `'_` invariant
+   = note: the struct `Object<'python>` is invariant over the parameter `'python`
+   = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance

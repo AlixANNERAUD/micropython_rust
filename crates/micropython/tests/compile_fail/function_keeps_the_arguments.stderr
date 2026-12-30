@@ -1,0 +1,27 @@
+error[E0521]: borrowed data escapes outside of closure
+  --> tests/compile_fail/function_keeps_the_arguments.rs:10:10
+   |
+ 8 |     let keep = RefCell::new(None);
+   |         ---- `keep` declared here, outside of the closure body
+ 9 |     let _function = Function(&|python, arguments| {
+   |                                ------ `python` is only valid in the closure body
+10 |         *keep.borrow_mut() = Some(arguments);
+   |          ^^^^^^^^^^^^^^^^^ `python` escapes the closure body here
+   |
+   = note: requirement occurs because of the type `RefCell<Option<micropython::Arguments<'_, '_>>>`, which makes the generic argument `Option<micropython::Arguments<'_, '_>>` invariant
+   = note: the struct `RefCell<T>` is invariant over the parameter `T`
+   = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance
+
+error[E0521]: borrowed data escapes outside of closure
+  --> tests/compile_fail/function_keeps_the_arguments.rs:10:10
+   |
+ 8 |     let keep = RefCell::new(None);
+   |         ---- `keep` declared here, outside of the closure body
+ 9 |     let _function = Function(&|python, arguments| {
+   |                                        --------- `arguments` is only valid in the closure body
+10 |         *keep.borrow_mut() = Some(arguments);
+   |          ^^^^^^^^^^^^^^^^^ `arguments` escapes the closure body here
+   |
+   = note: requirement occurs because of the type `RefCell<Option<micropython::Arguments<'_, '_>>>`, which makes the generic argument `Option<micropython::Arguments<'_, '_>>` invariant
+   = note: the struct `RefCell<T>` is invariant over the parameter `T`
+   = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance

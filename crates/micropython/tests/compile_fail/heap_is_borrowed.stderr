@@ -1,0 +1,18 @@
+error[E0506]: cannot assign to `heap[_]` because it is borrowed
+  --> tests/compile_fail/heap_is_borrowed.rs:15:5
+   |
+14 |     let mut interpreter = Interpreter::new(&mut heap, Limits::default()).unwrap();
+   |                                            --------- `heap[_]` is borrowed here
+15 |     heap[0] = MaybeUninit::new(0);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `heap[_]` is assigned to here but it was already borrowed
+16 |     interpreter.run(&mut Silent, |_| ());
+   |     ----------- borrow later used here
+
+warning: value assigned to `heap` is never read
+  --> tests/compile_fail/heap_is_borrowed.rs:15:5
+   |
+15 |     heap[0] = MaybeUninit::new(0);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: maybe it is overwritten before being read?
+   = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default

@@ -1,0 +1,11 @@
+error[E0505]: cannot move out of `interpreter` because it is borrowed
+  --> tests/compile_fail/stop_in_run.rs:15:34
+   |
+14 |     let mut interpreter = Interpreter::new(&mut heap, Limits::default()).unwrap();
+   |         --------------- binding `interpreter` declared here
+15 |     interpreter.run(&mut Silent, |_| drop(interpreter));
+   |     ----------- ---              ^^^      ----------- move occurs due to use in closure
+   |     |           |                |
+   |     |           |                move out of `interpreter` occurs here
+   |     |           borrow later used by call
+   |     borrow of `interpreter` occurs here

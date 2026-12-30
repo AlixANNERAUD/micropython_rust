@@ -83,7 +83,8 @@ env.RUSTDOCFLAGS = "-Zsanitizer=address"
 env.ASAN_OPTIONS = "detect_stack_use_after_return=0"
 env.CARGO_TARGET_DIR = "target/sanitizers"
 # An explicit --target keeps the build scripts without instrumentation.
-run = "cargo test --workspace --features {{vars.features}} --target \"$(rustc -vV | sed -n 's/^host: //p')\""
+# The texts of `compile_fail` are those of stable Rust, not of nightly Rust.
+run = "cargo test --workspace --features {{vars.features}} --target \"$(rustc -vV | sed -n 's/^host: //p')\" -- --skip compile_fail"
 
 [tasks.cross-thumbv7em]
 description = "Build the crates for Cortex-M4F and M7 (thumbv7em-none-eabihf), with no feature and with all features"

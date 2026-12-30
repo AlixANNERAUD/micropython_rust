@@ -1,0 +1,13 @@
+error[E0521]: borrowed data escapes outside of closure
+  --> tests/compile_fail/token_in_host.rs:22:10
+   |
+20 |     let shared = RefCell::new(None);
+   |         ------ `shared` declared here, outside of the closure body
+21 |     interpreter.run(&mut Hostile { python: &shared }, |python| {
+   |                                                        ------ `python` is only valid in the closure body
+22 |         *shared.borrow_mut() = Some(python);
+   |          ^^^^^^^^^^^^^^^^^^^ `python` escapes the closure body here
+   |
+   = note: requirement occurs because of the type `RefCell<Option<micropython::Python<'_>>>`, which makes the generic argument `Option<micropython::Python<'_>>` invariant
+   = note: the struct `RefCell<T>` is invariant over the parameter `T`
+   = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance

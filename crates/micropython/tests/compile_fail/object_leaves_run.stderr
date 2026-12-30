@@ -1,0 +1,12 @@
+error: lifetime may not live long enough
+  --> tests/compile_fail/object_leaves_run.rs:15:57
+   |
+15 |     let _object = interpreter.run(&mut Silent, |python| python.none().unwrap());
+   |                                                 ------- ^^^^^^^^^^^^^^^^^^^^^^ returning this value requires that `'1` must outlive `'2`
+   |                                                 |     |
+   |                                                 |     return type of closure is Object<'2>
+   |                                                 has type `Python<'1>`
+   |
+   = note: requirement occurs because of the type `Object<'_>`, which makes the generic argument `'_` invariant
+   = note: the struct `Object<'python>` is invariant over the parameter `'python`
+   = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance

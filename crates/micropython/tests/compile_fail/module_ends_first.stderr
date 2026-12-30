@@ -1,0 +1,59 @@
+error[E0716]: temporary value dropped while borrowed
+  --> tests/compile_fail/module_ends_first.rs:20:39
+   |
+20 |               Value::Function(Function(&|python, _| {
+   |  _______________________________________^
+21 | |                 count.set(count.get() + 1);
+22 | |                 python.none()
+23 | |             })),
+   | |_____________^ creates a temporary value which is freed while still in use
+...
+30 |       }
+   |       - temporary value is freed at the end of this statement
+31 |       interpreter.run(&mut Silent, |python| python.execute("import host").is_ok());
+   |       ----------- borrow later used here
+   |
+   = note: consider using a `let` binding to create a longer lived value
+
+error[E0597]: `count` does not live long enough
+  --> tests/compile_fail/module_ends_first.rs:21:17
+   |
+17 |         let count = Cell::new(0);
+   |             ----- binding `count` declared here
+...
+20 |             Value::Function(Function(&|python, _| {
+   |                                       ----------- value captured here
+21 |                 count.set(count.get() + 1);
+   |                 ^^^^^ borrowed value does not live long enough
+...
+30 |     }
+   |     - `count` dropped here while still borrowed
+31 |     interpreter.run(&mut Silent, |python| python.execute("import host").is_ok());
+   |     ----------- borrow later used here
+
+error[E0597]: `entries` does not live long enough
+  --> tests/compile_fail/module_ends_first.rs:27:22
+   |
+18 |         let entries = [(
+   |             ------- binding `entries` declared here
+...
+27 |             entries: &entries,
+   |                      ^^^^^^^^ borrowed value does not live long enough
+...
+30 |     }
+   |     - `entries` dropped here while still borrowed
+31 |     interpreter.run(&mut Silent, |python| python.execute("import host").is_ok());
+   |     ----------- borrow later used here
+
+error[E0597]: `module` does not live long enough
+  --> tests/compile_fail/module_ends_first.rs:29:30
+   |
+25 |         let module = Module {
+   |             ------ binding `module` declared here
+...
+29 |         interpreter.register(&module).unwrap();
+   |                              ^^^^^^^ borrowed value does not live long enough
+30 |     }
+   |     - `module` dropped here while still borrowed
+31 |     interpreter.run(&mut Silent, |python| python.execute("import host").is_ok());
+   |     ----------- borrow later used here

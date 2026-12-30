@@ -1,0 +1,21 @@
+error[E0716]: temporary value dropped while borrowed
+  --> tests/compile_fail/bytes_outlive_the_object.rs:16:27
+   |
+16 |           let data: &[u8] = python
+   |  ___________________________^
+17 | |             .object(b"data".as_slice())
+18 | |             .unwrap()
+   | |_____________________^ creates a temporary value which is freed while still in use
+19 |               .extract()
+20 |               .unwrap();
+   |                        - temporary value is freed at the end of this statement
+21 |           println!("{data:?}");
+   |                      ---- borrow later used here
+   |
+help: consider using a `let` binding to create a longer lived value
+   |
+16 ~         let binding = python
+17 +             .object(b"data".as_slice())
+18 +             .unwrap();
+19 ~         let data: &[u8] = binding
+   |

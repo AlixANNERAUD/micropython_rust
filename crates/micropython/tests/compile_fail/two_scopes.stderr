@@ -1,0 +1,37 @@
+error: lifetime may not live long enough
+ --> tests/compile_fail/two_scopes.rs:6:5
+  |
+5 | fn mix<'first, 'second>(first: Python<'first>, second: Object<'second>) {
+  |        ------  ------- lifetime `'second` defined here
+  |        |
+  |        lifetime `'first` defined here
+6 |     first.set_global("name", second).unwrap();
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ argument requires that `'first` must outlive `'second`
+  |
+  = help: consider adding the following bound: `'first: 'second`
+  = note: requirement occurs because of the type `micropython::Object<'_>`, which makes the generic argument `'_` invariant
+  = note: the struct `micropython::Object<'python>` is invariant over the parameter `'python`
+  = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance
+
+error: lifetime may not live long enough
+ --> tests/compile_fail/two_scopes.rs:6:5
+  |
+5 | fn mix<'first, 'second>(first: Python<'first>, second: Object<'second>) {
+  |        ------  ------- lifetime `'second` defined here
+  |        |
+  |        lifetime `'first` defined here
+6 |     first.set_global("name", second).unwrap();
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ argument requires that `'second` must outlive `'first`
+  |
+  = help: consider adding the following bound: `'second: 'first`
+  = note: requirement occurs because of the type `micropython::Python<'_>`, which makes the generic argument `'_` invariant
+  = note: the struct `micropython::Python<'python>` is invariant over the parameter `'python`
+  = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance
+
+error: one or more lifetime errors were found in this item
+ --> tests/compile_fail/two_scopes.rs:5:4
+  |
+5 | fn mix<'first, 'second>(first: Python<'first>, second: Object<'second>) {
+  |    ^^^
+  |
+  = help: `'first` and `'second` must be the same: replace one with the other

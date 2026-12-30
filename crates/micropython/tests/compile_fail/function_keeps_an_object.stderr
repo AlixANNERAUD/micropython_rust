@@ -1,0 +1,14 @@
+error[E0521]: borrowed data escapes outside of closure
+  --> tests/compile_fail/function_keeps_an_object.rs:12:14
+   |
+ 8 |     let keep = RefCell::new(None);
+   |         ---- `keep` declared here, outside of the closure body
+...
+11 |         Value::Function(Function(&|python, arguments| {
+   |                                    ------ `python` is only valid in the closure body
+12 |             *keep.borrow_mut() = Some(arguments.get(0)?);
+   |              ^^^^^^^^^^^^^^^^^ `python` escapes the closure body here
+   |
+   = note: requirement occurs because of the type `RefCell<Option<Object<'_>>>`, which makes the generic argument `Option<Object<'_>>` invariant
+   = note: the struct `RefCell<T>` is invariant over the parameter `T`
+   = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance

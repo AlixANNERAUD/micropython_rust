@@ -1,0 +1,11 @@
+error[E0505]: cannot move out of `object` because it is borrowed
+  --> tests/compile_fail/text_outlives_the_object.rs:18:14
+   |
+16 |         let object = python.object("text").unwrap();
+   |             ------ binding `object` declared here
+17 |         let text = object.as_str().unwrap();
+   |                    ------ borrow of `object` occurs here
+18 |         drop(object);
+   |              ^^^^^^ move out of `object` occurs here
+19 |         println!("{text}");
+   |                    ---- borrow later used here

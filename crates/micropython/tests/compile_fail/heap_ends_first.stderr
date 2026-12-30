@@ -1,0 +1,11 @@
+error[E0597]: `heap` does not live long enough
+  --> tests/compile_fail/heap_ends_first.rs:10:26
+   |
+ 8 |     let _interpreter = {
+   |         ------------ borrow later stored here
+ 9 |         let mut heap = [MaybeUninit::uninit(); 8192];
+   |             -------- binding `heap` declared here
+10 |         Interpreter::new(&mut heap, Limits::default()).unwrap()
+   |                          ^^^^^^^^^ borrowed value does not live long enough
+11 |     };
+   |     - `heap` dropped here while still borrowed

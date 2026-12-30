@@ -1,0 +1,23 @@
+error[E0499]: cannot borrow `interpreter` as mutable more than once at a time
+  --> tests/compile_fail/run_in_run.rs:15:5
+   |
+15 |       interpreter.run(&mut Silent, |_| {
+   |       ^           ---              --- first mutable borrow occurs here
+   |       |           |
+   |  _____|           first borrow later used by call
+   | |
+16 | |         interpreter.run(&mut Silent, |_| ());
+   | |         ----------- first borrow occurs due to use of `interpreter` in closure
+17 | |     });
+   | |______^ second mutable borrow occurs here
+
+error[E0499]: cannot borrow `interpreter` as mutable more than once at a time
+  --> tests/compile_fail/run_in_run.rs:15:34
+   |
+15 |     interpreter.run(&mut Silent, |_| {
+   |     ----------- ---              ^^^ second mutable borrow occurs here
+   |     |           |
+   |     |           first borrow later used by call
+   |     first mutable borrow occurs here
+16 |         interpreter.run(&mut Silent, |_| ());
+   |         ----------- second borrow occurs due to use of `interpreter` in closure
