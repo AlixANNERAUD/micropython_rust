@@ -1,0 +1,37 @@
+[package]
+name = "micropython-webassembly"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Its own workspace, because the target is WebAssembly only.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+collect-always = ["micropython-sys/collect-always"]
+# `common.rs` of the tests of `micropython-sys` reads this name.
+default = ["import"]
+import = []
+
+[dependencies.micropython-sys]
+path = "../crates/micropython-sys"
+features = [
+    "import",
+    "float",
+    "big-integers",
+    "json",
+    "math",
+    "time",
+    "sys",
+    "input",
+    "extended-language",
+    "extended-methods",
+]
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"

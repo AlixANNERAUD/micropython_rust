@@ -7,7 +7,7 @@ min_version = "2026.9.2"
 # `targets` are the cross targets of the `cross-*` tasks. `mr_boxington` routes
 # Cargo through mbx, a shared build cache: C objects and build script outputs
 # are restored instead of recompiled.
-rust = { version = "stable", components = "rustfmt,clippy,llvm-tools", targets = "thumbv6m-none-eabi,thumbv7em-none-eabihf,thumbv8m.main-none-eabihf,riscv32imac-unknown-none-elf,riscv32imafc-unknown-none-elf", mr_boxington = true }
+rust = { version = "stable", components = "rustfmt,clippy,llvm-tools", targets = "thumbv6m-none-eabi,thumbv7em-none-eabihf,thumbv8m.main-none-eabihf,riscv32imac-unknown-none-elf,riscv32imafc-unknown-none-elf,wasm32-unknown-unknown", mr_boxington = true }
 mr-boxington = "latest"
 
 # C compilers and emulators (`mise bootstrap packages apply`), for Debian 13 or
@@ -32,19 +32,22 @@ CC_riscv32imac_unknown_none_elf = "riscv64-unknown-elf-gcc"
 AR_riscv32imac_unknown_none_elf = "riscv64-unknown-elf-ar"
 CC_riscv32imafc_unknown_none_elf = "riscv64-unknown-elf-gcc"
 AR_riscv32imafc_unknown_none_elf = "riscv64-unknown-elf-ar"
+CC_wasm32_unknown_unknown = "clang"
 
 [vars]
 # Each feature of the crates, without `collect-always`, which is for tests only
 # and makes each allocation collect. Do not use `--all-features` for tests.
 features = "import,float,big-integers,json,math,time,sys,input,extended-language,extended-methods"
+webassembly = "target/wasm32-unknown-unknown/release/micropython_webassembly.wasm"
 
 [tasks.fmt]
-description = "Check the format of the workspace, of emulation/ and of the Python files, and check the Python code"
+description = "Check the format of the workspace, of emulation/, of webassembly/ and of the Python files, and check the Python code"
 # A fixed version: another release can change the format.
 tools = { ruff = "0.17.8" }
 run = [
   "cargo fmt --all --check",
   "cargo fmt --manifest-path emulation/Cargo.toml --all --check",
+  "cargo fmt --check --manifest-path webassembly/Cargo.toml",
   "ruff format --check",
   "ruff check",
 ]
@@ -155,6 +158,23 @@ run = [
   "cargo build -p micropython --target thumbv7em-none-eabihf",
   "cargo build -p micropython --target thumbv7em-none-eabihf --features {{vars.features}}",
 ]
+
+[tasks.build-webassembly]
+description = "Build the tests of webassembly/, with warnings as errors"
+# Its own Cargo workspace, because it has another target.
+dir = "{{config_root}}/webassembly"
+env.RUSTFLAGS = "-D warnings"
+run = [
+  "cargo clippy --release --target wasm32-unknown-unknown",
+  "cargo build --release --target wasm32-unknown-unknown",
+]
+
+[tasks.test-webassembly]
+description = "Run the WebAssembly tests in Node"
+depends = ["build-webassembly"]
+tools = { node = "24.21.0" }
+dir = "{{config_root}}/webassembly"
+run = "node node.mjs {{vars.webassembly}}"
 
 [tasks.install-esp]
 description = "Install the Xtensa Rust toolchain (`esp`) and the Espressif GCC with espup, for `cross-esp32s3` and `cross-esp32`"
