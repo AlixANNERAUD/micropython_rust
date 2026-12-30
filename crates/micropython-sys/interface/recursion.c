@@ -40,6 +40,12 @@ mp_obj_t micropython_checked_call_method_n_kw(
 mp_obj_t micropython_checked_call_method_self_n_kw(mp_obj_t method, mp_obj_t self,
     size_t positional, size_t keywords, const mp_obj_t *arguments) {
     mp_cstack_check();
+    // UPSTREAM(call-member-without-self): `mp_obj_instance_call` has no `self` when `__call__` is
+    // a class or a static method. MicroPython then gives a null pointer to it as the first
+    // argument. Remove this condition when `mp_obj_instance_call` checks for it.
+    if (self == MP_OBJ_NULL) {
+        return mp_call_function_n_kw(method, positional, keywords, arguments);
+    }
     return mp_call_method_self_n_kw(method, self, positional, keywords, arguments);
 }
 

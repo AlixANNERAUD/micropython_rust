@@ -92,3 +92,15 @@ fn compilation() {
         nested("[1 ", "for a in b ", "", "", "]"),
     ]);
 }
+
+/// `__call__` has no `self` when it is a class or a static method.
+#[test]
+fn call_without_self() {
+    with(&mut Host::default(), || {
+        execute(
+            "class C: pass\nc = C()\nC.__call__ = list\nassert c() == []\n\
+             C.__call__ = staticmethod(lambda *arguments: arguments)\nassert c(1, 2) == (1, 2)",
+        )
+        .unwrap();
+    });
+}
