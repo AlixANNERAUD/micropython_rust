@@ -3,31 +3,31 @@
 
 // The examples of `how-to/run-in-a-web-browser.md` are parts of `webassembly/example`, so they are not here.
 
-#[doc = include_str!("../../../README.md")]
+#[doc = include_str!("../README.md")]
 struct Readme;
 
-#[doc = include_str!("../../../documentation/tutorials/first-script.md")]
+#[doc = include_str!("../documentation/tutorials/first-script.md")]
 struct FirstScript;
 
-#[doc = include_str!("../../../documentation/how-to/run-on-bare-metal.md")]
+#[doc = include_str!("../documentation/how-to/run-on-bare-metal.md")]
 struct RunOnBareMetal;
 
 // The example runs a file, and imports a file of the same directory.
 #[cfg(all(feature = "import", feature = "sys"))]
-#[doc = include_str!("../../../documentation/how-to/import-files.md")]
+#[doc = include_str!("../documentation/how-to/import-files.md")]
 struct ImportFiles;
 
-#[doc = include_str!("../../../documentation/how-to/write-a-module.md")]
+#[doc = include_str!("../documentation/how-to/write-a-module.md")]
 struct WriteAModule;
 
-#[doc = include_str!("../../../documentation/how-to/handle-errors.md")]
+#[doc = include_str!("../documentation/how-to/handle-errors.md")]
 struct HandleErrors;
 
-#[doc = include_str!("../../../documentation/how-to/stop-a-script.md")]
+#[doc = include_str!("../documentation/how-to/stop-a-script.md")]
 struct StopAScript;
 
-#[doc = include_str!("../../../documentation/how-to/choose-heap-and-stack.md")]
+#[doc = include_str!("../documentation/how-to/choose-heap-and-stack.md")]
 struct ChooseHeapAndStack;
 
-#[doc = include_str!("../../../documentation/how-to/recover-a-lost-interpreter.md")]
+#[doc = include_str!("../documentation/how-to/recover-a-lost-interpreter.md")]
 struct RecoverALostInterpreter;
