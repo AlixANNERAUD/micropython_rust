@@ -115,9 +115,10 @@ target directory at the same time.
 
 The owner approves each release.
 
-1. Set the version of both crates and the dependency on `micropython-sys`.
+1. Set the version of both crates and the exact dependency on `micropython-sys`.
    `micropython-sys` has the MicroPython release after the `+`.
 2. In `CHANGELOG.md`, give the version and the date to the section `Unreleased`.
 3. Push to `main` and wait for the end of `ci.yml`.
 4. Push the tag `v<version>`. `release.yml` publishes both crates on crates.io
-   and creates the GitHub release. A published version cannot change.
+   and creates the GitHub release. A published version cannot change. If the
+   workflow fails, run its failed jobs again: it skips a crate that crates.io has.

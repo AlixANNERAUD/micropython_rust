@@ -12,6 +12,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # This job has the token of crates.io, so it uses no other action and no tool of mise.
   publish:
     name: Publish
     if: github.repository_owner == 'AlixANNERAUD'
@@ -19,31 +20,51 @@ jobs:
     timeout-minutes: 20
     permissions:
       actions: read
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
-      - uses: jdx/mise-action@v5
-      - name: Check that CI passed for this commit
+          persist-credentials: false
+      - name: Check that CI passed on main for this commit
         run: |
-          runs=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          runs=$(gh run list --workflow ci.yml --branch main --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
           test "$runs" -gt 0
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Check the versions
         run: |
           version="${GITHUB_REF_NAME#v}"
           cargo metadata --format-version 1 --no-deps | jq -e --arg version "$version" '
             [.packages[] | .version | split("+")[0]] | length == 2 and all(. == $version)'
           grep -F "## [$version]" CHANGELOG.md
-      - run: mise run package
-      # It publishes `micropython-sys` first and waits until crates.io has it.
+      # It builds each crate from its package first. A second run continues after a failure: it
+      # publishes only the versions that crates.io does not have.
       - name: Publish on crates.io
-        run: cargo publish --workspace
+        run: |
+          for crate in micropython-sys micropython; do
+            version=$(cargo metadata --format-version 1 --no-deps |
+              jq -r --arg name "$crate" '.packages[] | select(.name == $name) | .version')
+            if curl -sSf "https://index.crates.io/mi/cr/$crate" | jq -es --arg version "$version" 'any(.vers == $version)'; then
+              echo "crates.io has $crate $version."
+            else
+              cargo publish --package "$crate"
+            fi
+          done
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-      - name: Create the GitHub release
-        run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+
+  release:
+    name: Create the GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
             --notes "See [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md)."
