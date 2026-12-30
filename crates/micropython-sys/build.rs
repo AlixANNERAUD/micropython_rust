@@ -25,8 +25,9 @@ const FEATURES: [&str; 11] = [
 ];
 
 /// The files of `py/` that need `interface/recursion.h`, which adds checks to their calls.
-const CHECKED_SOURCES: [&str; 7] = [
+const CHECKED_SOURCES: [&str; 8] = [
     "compile.c",
+    "modbuiltins.c",
     "objarray.c",
     "objdict.c",
     "objmap.c",

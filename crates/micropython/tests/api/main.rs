@@ -1,5 +1,6 @@
 //! Tests of the safe API, one module for each topic.
 
+mod classes;
 mod common;
 mod conversions;
 #[cfg(unix)]

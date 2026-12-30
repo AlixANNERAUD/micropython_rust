@@ -16,6 +16,7 @@ mp_obj_t micropython_checked_call_method_self_n_kw(mp_obj_t method, mp_obj_t sel
 bool micropython_checked_obj_equal(mp_obj_t left, mp_obj_t right);
 mp_obj_t micropython_checked_obj_len_maybe(mp_obj_t object);
 mp_obj_t micropython_checked_unary_op(mp_unary_op_t operation, mp_obj_t operand);
+void micropython_checked_obj_cell_set(mp_obj_t cell, mp_obj_t object);
 void micropython_checked_emit_bc_set_source_line(emit_t *emit, mp_uint_t line);
 
 mp_obj_t micropython_checked_binary_op(mp_binary_op_t operation, mp_obj_t left, mp_obj_t right) {
@@ -78,6 +79,19 @@ mp_obj_t micropython_checked_obj_len_maybe(mp_obj_t object) {
 mp_obj_t micropython_checked_unary_op(mp_unary_op_t operation, mp_obj_t operand) {
     mp_cstack_check();
     return mp_unary_op(operation, operand);
+}
+
+// UPSTREAM(#20): `__build_class__` writes the new class in the value that the body of
+// the class returns. This is the cell of `__class__`, but a script can return any object: the
+// compiler accepts `return` in a class. As in CPython, this function ignores another object. The
+// type of cells is private in `objcell.c`. It is the only type with an empty name and no `print`.
+// Remove this function, and `modbuiltins.c` from `CHECKED_SOURCES` in `build.rs`, when
+// `__build_class__` checks the type.
+void micropython_checked_obj_cell_set(mp_obj_t cell, mp_obj_t object) {
+    const mp_obj_type_t *type = mp_obj_get_type(cell);
+    if (type->name == MP_QSTR_ && !MP_OBJ_TYPE_HAS_SLOT(type, print)) {
+        mp_obj_cell_set(cell, object);
+    }
 }
 
 void micropython_checked_emit_bc_set_source_line(emit_t *emit, mp_uint_t line) {
