@@ -26,6 +26,26 @@ impl Host for Cooperative<'_> {
     }
 }
 
+/// Stops a script after 100 polls, and suspends the coroutine at each output.
+struct Stopping<'yielder> {
+    yielder: &'yielder Yielder<(), ()>,
+    polls: u32,
+}
+
+impl Host for Stopping<'_> {
+    fn write(&mut self, _: &[u8]) {
+        self.yielder.suspend(());
+    }
+    fn poll(&mut self) -> ControlFlow<()> {
+        self.polls += 1;
+        if self.polls < 100 {
+            ControlFlow::Continue(())
+        } else {
+            ControlFlow::Break(())
+        }
+    }
+}
+
 /// The complete interpreter runs on a coroutine, and each call of the host suspends it.
 #[test]
 fn on_a_coroutine() {
@@ -164,4 +184,83 @@ fn lost_interpreter() {
         .unwrap()
         .run(&mut host, |python| python.execute("print('new')").unwrap());
     assert_eq!(host.text(), "new\n");
+}
+
+/// The program forgets a coroutine on which `run` is suspended, and it still owns the interpreter.
+/// Safe code cannot do this: a coroutine that borrows the interpreter is not `'static`.
+fn lost_run(source: &'static str, stop: bool) {
+    const MODULE: Module = Module {
+        name: "host",
+        entries: &[(
+            "write_after_stop",
+            Value::Function(Function(&|mut python, _| {
+                assert!(matches!(
+                    python.execute("while True: pass"),
+                    Err(Error::Abort)
+                ));
+                python.write_str("suspended").unwrap();
+                python.none()
+            })),
+        )],
+    };
+    let _lock = lock();
+    let mut heap = heap(65536);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    interpreter.register(&MODULE).unwrap();
+    let pointer = (&raw mut interpreter).cast::<Interpreter<'static>>();
+    let mut coroutine = Coroutine::new(move |yielder: &Yielder<(), ()>, ()| {
+        let mut cooperative = Cooperative {
+            yielder,
+            output: Vec::new(),
+        };
+        let mut stopping = Stopping { yielder, polls: 0 };
+        let host: &mut dyn Host = if stop {
+            &mut stopping
+        } else {
+            &mut cooperative
+        };
+        // SAFETY: The interpreter is alive while the coroutine runs, and nothing else uses it then.
+        unsafe { &mut *pointer }.run(host, |python| {
+            python.execute(source).unwrap();
+            yielder.suspend(());
+        });
+    });
+    assert!(matches!(coroutine.resume(()), CoroutineResult::Yield(())));
+    std::mem::forget(coroutine);
+
+    for _ in 0..2 {
+        interpreter.run(&mut TestHost::default(), |python| {
+            assert!(matches!(python.execute("1"), Err(Error::Stack)));
+            assert!(matches!(python.object(1), Err(Error::Stack)));
+            assert!(matches!(python.global("a"), Err(Error::Stack)));
+            assert!(write!({ python }, "lost").is_err());
+        });
+        assert_eq!(
+            interpreter.register(&MODULE),
+            Err(SetupError::StackTooSmall)
+        );
+    }
+    drop(interpreter);
+    let mut heap = self::heap(65536);
+    let mut host = TestHost::default();
+    Interpreter::new(&mut heap, LIMITS)
+        .unwrap()
+        .run(&mut host, |python| python.execute("print('new')").unwrap());
+    assert_eq!(host.text(), "new\n");
+}
+
+#[test]
+fn run_lost_in_a_script() {
+    lost_run("while True: pass", false);
+}
+
+#[test]
+fn run_lost_between_two_scripts() {
+    lost_run("", false);
+}
+
+/// The stop is in progress when the program loses the call.
+#[test]
+fn run_lost_during_a_stop() {
+    lost_run("import host\nhost.write_after_stop()", true);
 }

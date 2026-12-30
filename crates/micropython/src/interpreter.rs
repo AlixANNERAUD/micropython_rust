@@ -173,6 +173,7 @@ impl<'environment> Interpreter<'environment> {
     /// # Errors
     ///
     /// [`SetupError::ModuleName`], [`SetupError::OutOfMemory`] or [`SetupError::StackTooSmall`].
+    /// After a lost call of [`Interpreter::run`], the error is always `StackTooSmall`.
     pub fn register(
         &mut self,
         module: &'environment Module<'environment>,
@@ -212,6 +213,11 @@ impl<'environment> Interpreter<'environment> {
     ///
     /// A panic of `program` unwinds normally, and the interpreter stays usable. A panic of `host`
     /// or of a function of a module stops the process, because it must not unwind into C.
+    ///
+    /// If the program loses a call of `run` before its end, the interpreter is not usable. An example
+    /// is a program that forgets the coroutine on which `run` is suspended, and has the interpreter in
+    /// another place. In each later call, all operations return [`Error::Stack`]. Drop the interpreter
+    /// and start a new one. If the interpreter is lost too, see [`Interpreter::recover`].
     pub fn run<R>(
         &mut self,
         mut host: &mut dyn Host,
@@ -229,9 +235,10 @@ impl<'environment> Interpreter<'environment> {
         // The address of this variable is above the frames of all C functions that `program` calls.
         let host = &raw mut host;
         // SAFETY: The exclusive borrow of the interpreter shows that it is active, that no other
-        // `run` is in progress, and that this is its thread. The pointer refers to a variable that
-        // stays until `Leave` drops, and that nothing else uses. The size of the stack is an
-        // assumption on the program, as in `new`.
+        // `run` is in progress, and that this is its thread. If the program lost a call of `run`,
+        // that call never continues, and the C code refuses each operation. The pointer refers to a
+        // variable that stays until `Leave` drops, and that nothing else uses. The size of the stack
+        // is an assumption on the program, as in `new`.
         unsafe {
             sys::micropython_enter(
                 &FUNCTIONS,
@@ -251,7 +258,8 @@ impl<'environment> Interpreter<'environment> {
     ///
     /// This occurs if the program frees the stack of a coroutine while [`Interpreter::run`] is
     /// suspended on it, or if it forgets the interpreter with [`core::mem::forget`]. After this
-    /// call, [`Interpreter::new`] can start a new interpreter.
+    /// call, [`Interpreter::new`] can start a new interpreter. If the program still owns the
+    /// interpreter, drop it: this function is then not necessary.
     ///
     /// # Safety
     ///
@@ -272,7 +280,7 @@ impl<'environment> Interpreter<'environment> {
 impl Drop for Interpreter<'_> {
     fn drop(&mut self) {
         // SAFETY: This value owns the mark, and `run` is not in progress because it borrows this
-        // value. No object exists after `run`.
+        // value. A lost call of `run` never continues. No object is in use after `run`.
         unsafe { sys::micropython_stop() };
         ACTIVE.store(false, Ordering::Release);
     }

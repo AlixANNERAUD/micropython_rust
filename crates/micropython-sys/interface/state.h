@@ -15,6 +15,10 @@ typedef struct {
     // MicroPython code runs, so `protect` refuses a call. This is false during `call` and `lookup`,
     // and `FORMATTING` during `write` of `micropython_print`.
     uint8_t running;
+    // `micropython_enter` ran, and `micropython_leave` did not run yet.
+    bool entered;
+    // The program lost a call that did not end. The state of the interpreter is not valid.
+    bool interrupted;
 } micropython_state_t;
 
 // No function of the host runs, so `micropython_write_output` can call one.

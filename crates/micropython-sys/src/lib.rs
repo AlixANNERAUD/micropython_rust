@@ -280,6 +280,6 @@ unsafe extern "C" {
         result: *mut *mut Cell,
     ) -> i32;
     /// Give a text to `write` of the host, without the heap. It is false if a function of the host
-    /// runs, or on another stack.
+    /// runs, on another stack, or after a lost call.
     pub fn micropython_write_output(text: *const u8, length: usize) -> bool;
 }

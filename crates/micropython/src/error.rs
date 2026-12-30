@@ -103,6 +103,8 @@ pub enum Error<'python> {
     /// - in a function of [`Host`](crate::Host);
     /// - in a formatter that receives the text of an object.
     ///
+    /// After a lost call of `run`, each operation gives this error until a new start.
+    ///
     /// A recursion in the script that is too deep is a `RuntimeError`, in [`Error::Exception`].
     Stack,
     /// [`Host::poll`](crate::Host::poll) stopped the script.

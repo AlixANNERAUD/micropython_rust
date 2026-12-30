@@ -197,10 +197,17 @@ void micropython_enter(const micropython_functions_t *functions, void *host, voi
     micropython_state.host = host;
     micropython_state.poll_interval = poll_interval;
     micropython_state.poll_count = 0;
-    set_stack(stack_top, stack_limit);
+    // The lost call stopped at any place, for example while a dictionary grows. Its jump points and
+    // its open file also stay. Only `micropython_start` ends this state.
+    micropython_state.interrupted = micropython_state.entered;
+    micropython_state.entered = true;
+    micropython_state.aborting &= !micropython_state.interrupted;
+    // With a limit of 0, `protect` refuses each call.
+    set_stack(stack_top, micropython_state.interrupted ? 0 : stack_limit);
 }
 
 void micropython_leave(void) {
+    micropython_state.entered = micropython_state.interrupted;
     MP_STATE_VM(micropython_cells) = NULL;
     // A later call without `micropython_enter` returns STACK.
     set_stack(NULL, 0);

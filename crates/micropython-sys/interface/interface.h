@@ -83,6 +83,10 @@ void micropython_stop(void);
 // Set the functions and the stack for the calls until `micropython_leave`. The interpreter
 // calls `poll` once in `poll_interval` of these events: a jump of the bytecode, the start of a
 // function, an exception that a function catches, an output, a byte of input or a block of a file.
+//
+// If `micropython_leave` did not run after the last call of this function, the program lost a call,
+// for example with the coroutine on which it was suspended. The state of the interpreter is then not
+// valid: each function with a `result` returns STACK until `micropython_start`.
 void micropython_enter(const micropython_functions_t *functions, void *host, void *stack_top, size_t stack_limit, uint32_t poll_interval);
 // Remove all cells. They are not valid after this call.
 void micropython_leave(void);
@@ -150,5 +154,5 @@ int32_t micropython_next(const micropython_cell_t *iterator, micropython_cell_t 
 // `write` can contain only a part of a character.
 int32_t micropython_print(const micropython_cell_t *cell, int32_t kind, bool (*write)(void *context, const uint8_t *text, size_t length), void *context, micropython_cell_t **result);
 // Give a text to `write` of the host, without the heap. It is false, and `write` does not run,
-// during a function of the host and on another stack. `write` of `micropython_print` can call it.
+// during a function of the host, on another stack and after a lost call. `write` of `micropython_print` can call it.
 bool micropython_write_output(const uint8_t *text, size_t length);
