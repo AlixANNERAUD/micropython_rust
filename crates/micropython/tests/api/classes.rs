@@ -149,6 +149,47 @@ fn super_with_wrong_values() {
     });
 }
 
+/// A method that a script reads from a class accepts an instance of a subclass of the built-in type.
+#[test]
+fn method_of_a_class_with_an_instance() {
+    with(&mut TestHost::default(), |python| {
+        let source = "class L(list):\n  def append(self, item): list.append(self, item + 1)\n\
+             class M(L): add = L.extend\n\
+             for kind in L, M:\n  items = kind()\n  kind.append(items, 1)\n  \
+             kind.extend(items, [3])\n  assert items == [2, 3]\n\
+             items.add([4])\nassert items == [2, 3, 4]\n\
+             items = [2, 1]\nL.sort(items, key=lambda item: item)\nassert items == [1, 2]\n\
+             class S(str): pass\nassert S.upper(S('a')) == S.upper('a') == 'A'";
+        python.execute(source).unwrap();
+    });
+}
+
+/// It refuses all other objects.
+#[test]
+fn method_of_a_class_with_another_object() {
+    with(&mut TestHost::default(), |python| {
+        for (call, expected) in [
+            ("L.append(5, 1)", "TypeError"),
+            ("L.append((), 1)", "TypeError"),
+            ("L.append(Plain(), 1)", "TypeError"),
+            // The first call leaves a list where the second one has no argument.
+            ("L.append([], 1); L.append()", "TypeError"),
+            ("list.append(5, 1)", "TypeError"),
+            // The object of the built-in type does not exist here.
+            ("New()", "AttributeError"),
+        ] {
+            let source = format!(
+                "class Plain: pass\nclass L(list): pass\n\
+                 class New(list):\n  def __init__(self): L.append(self, 1)\n{call}"
+            );
+            let Err(Error::Exception(exception)) = python.execute(&source) else {
+                panic!("{call}");
+            };
+            assert_eq!(exception.type_name(), expected, "{call}");
+        }
+    });
+}
+
 /// `json` uses the text in an object of a subclass of `io.StringIO`.
 #[cfg(feature = "json")]
 #[test]

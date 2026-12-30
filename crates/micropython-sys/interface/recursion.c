@@ -21,6 +21,8 @@ const mp_obj_type_t *micropython_checked_obj_get_type(mp_const_obj_t object);
 mp_obj_t micropython_checked_tuple(mp_obj_t object);
 void micropython_check_native_base(mp_obj_t object);
 void micropython_check_super(mp_obj_t type, mp_obj_t object);
+void micropython_checked_convert_member_lookup(
+    mp_obj_t self, const mp_obj_type_t *type, mp_obj_t member, mp_obj_t *destination);
 mp_obj_t micropython_native_stream(mp_obj_t object);
 void micropython_checked_stream_write_adaptor(void *stream, const char *text, size_t length);
 void micropython_checked_obj_cell_set(mp_obj_t cell, mp_obj_t object);
@@ -137,6 +139,52 @@ void micropython_check_super(mp_obj_t type, mp_obj_t object) {
     if (type != MP_OBJ_FROM_PTR(&mp_type_object) && !mp_obj_is_subclass_fast(class, type)) {
         mp_raise_TypeError(NULL);
     }
+}
+
+// UPSTREAM(#24): `list.append` is a method with no `self`. MicroPython checks
+// that its first argument is a list. If a script reads the method from a subclass of `list`, there
+// is no check. This method object replaces the one of MicroPython. It accepts an object of the
+// built-in type, or an instance of a subclass, which contains such an object. Remove it, with its
+// type and `micropython_checked_convert_member_lookup`, when MicroPython has this check.
+typedef struct {
+    mp_obj_base_t base;
+    const mp_obj_type_t *type;
+    mp_obj_t function;
+} method_t;
+
+static mp_obj_t method_call(
+    mp_obj_t self, size_t positional, size_t keywords, const mp_obj_t *arguments) {
+    const method_t *method = MP_OBJ_TO_PTR(self);
+    if (positional == 0) {
+        mp_raise_TypeError(NULL);
+    }
+    mp_obj_t object = arguments[0];
+    if (mp_obj_is_instance_type(mp_obj_get_type(object))) {
+        object = mp_obj_cast_to_native_base(object, MP_OBJ_FROM_PTR(method->type));
+        check_initialised(object);
+    }
+    if (object == MP_OBJ_NULL || mp_obj_get_type(object) != method->type) {
+        mp_raise_TypeError(MP_ERROR_TEXT("argument has wrong type"));
+    }
+    return mp_call_method_self_n_kw(
+        method->function, object, positional - 1, keywords, arguments + 1);
+}
+
+static MP_DEFINE_CONST_OBJ_TYPE(
+    method_type, MP_QSTR_function, MP_TYPE_FLAG_BINDS_SELF, call, method_call);
+
+void micropython_checked_convert_member_lookup(
+    mp_obj_t self, const mp_obj_type_t *type, mp_obj_t member, mp_obj_t *destination) {
+    // `object` checks the arguments of its methods.
+    if (self == MP_OBJ_NULL && mp_obj_is_native_type(type) && type != &mp_type_object
+        && mp_obj_is_fun(member)) {
+        method_t *method = mp_obj_malloc(method_t, &method_type);
+        method->type = type;
+        method->function = member;
+        destination[0] = MP_OBJ_FROM_PTR(method);
+        return;
+    }
+    mp_convert_member_lookup(self, type, member, destination);
 }
 
 // UPSTREAM(#23): a subclass of `io.StringIO` has the stream functions of its base

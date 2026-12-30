@@ -76,9 +76,12 @@
 // the memory of the class. It does this in two places. The first argument of each call here is
 // their code, and the prefix puts a check of the type before it. A built-in method then has no
 // `self`, and checks its first argument. The second place looks in `None`, which has no attribute.
-// Remove these macros when `super_attr` or `mp_obj_class_lookup` checks for a class.
+// When `super_attr` or `mp_obj_class_lookup` checks for a class, remove `mp_load_method_maybe` with
+// its two prefixes, and define `MICROPYTHON_CHECKED_obj_obj` as `obj_obj`. The correction of
+// #24 also uses `mp_convert_member_lookup`.
 #define mp_convert_member_lookup(self, type, member, destination) \
-    mp_convert_member_lookup(MICROPYTHON_CHECKED_##self, type, member, destination)
+    micropython_checked_convert_member_lookup( \
+        MICROPYTHON_CHECKED_##self, MICROPYTHON_CHECKED_##type, member, destination)
 #define mp_load_method_maybe(object, attribute, destination) \
     mp_load_method_maybe(MICROPYTHON_CHECKED_##object, attribute, destination)
 #define MICROPYTHON_CHECKED_MP_OBJ_NULL MP_OBJ_NULL
@@ -87,6 +90,13 @@
     obj_obj != MP_OBJ_FROM_PTR(obj) && mp_obj_is_native_type(obj->base.type) ? MP_OBJ_NULL : obj_obj
 #define MICROPYTHON_CHECKED_lookup \
     mp_obj_is_native_type(lookup->obj->base.type) ? mp_const_none : lookup
+
+// UPSTREAM(#24): see `micropython_checked_convert_member_lookup`. For a
+// method that a class has from a built-in type, this gives the built-in type and not the class. The
+// two other names keep the second call and the declaration in `runtime.h` as they are.
+#define MICROPYTHON_CHECKED_org_type mp_obj_is_native_type(type) ? type : org_type
+#define MICROPYTHON_CHECKED_type type
+#define MICROPYTHON_CHECKED_const const
 
 // UPSTREAM(#20): see `micropython_checked_obj_cell_set`. This function is
 // `static inline` in `obj.h`, so the new name must come after it.
