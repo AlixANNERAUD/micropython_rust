@@ -79,7 +79,7 @@ fn first_failure(size: usize) -> Step {
     let mut host = TestHost::default();
     // The compilation of this file needs more memory than the steps before.
     #[cfg(feature = "import")]
-    host.files.insert("file.py", &FILE);
+    host.files.insert("file.py".to_owned(), &FILE);
     interpreter.run(&mut host, |python| {
         let result = (|| {
             python.execute("import host\nfrom host import start, call")?;

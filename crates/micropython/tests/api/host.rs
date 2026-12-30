@@ -155,7 +155,7 @@ fn cannot_use_the_interpreter() {
     let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
     let mut host = Enters::default();
     #[cfg(feature = "import")]
-    host.host.files.insert("main.py", SCRIPT);
+    host.host.files.insert("main.py".to_owned(), SCRIPT);
     interpreter.run(&mut host, |python| {
         let list = python.list([1, 2]).unwrap();
         let operations = || {
