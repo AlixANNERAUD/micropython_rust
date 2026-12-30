@@ -127,6 +127,11 @@ fn configure(manifest: &Path, output: &Path, target: &Target) -> cc::Build {
     if target.bare_metal || variable("PROFILE") == "release" {
         build.define("NDEBUG", None);
     }
+    // UPSTREAM(link-time-optimisation): `nlr_push` returns twice, and its declaration does not say
+    // so. When Clang puts a function that calls it into a function of another file, the code after
+    // an exception can be wrong. `cc` adds `-flto` when Rust uses `-Clinker-plugin-lto`. The later
+    // flag wins, but `CFLAGS` comes after this one: `-flto` in `CFLAGS` is not supported.
+    build.flag("-fno-lto");
     // `cc` selects `-Oz` for Clang and the level `z`.
     if matches!(variable("OPT_LEVEL").as_str(), "s" | "z") {
         build.opt_level_str("s");
