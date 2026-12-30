@@ -1,4 +1,6 @@
 // The functions that MicroPython expects from a port. They call the Rust program.
+#include <string.h>
+
 #include "state.h"
 #include "py/builtin.h"
 #include "py/cstack.h"
@@ -81,26 +83,27 @@ static int32_t error_number(int32_t result) {
     return result == INT32_MIN ? MP_EIO : -result;
 }
 
+// Read bytes into the free part of the block.
+static void read_block(file_reader_t *reader) {
+    int32_t space = FILE_BLOCK_SIZE - reader->length;
+    int32_t length = HOST(read, reader->data + reader->length, space);
+    if (length < 0 || length > space) {
+        mp_raise_OSError(length < 0 ? error_number(length) : MP_EIO);
+    }
+    reader->length += length;
+    reader->end = length == 0;
+    // No bytecode runs while the parser reads a file, and the file can have no end.
+    micropython_poll();
+}
+
 static mp_uint_t file_read_byte(void *data) {
     file_reader_t *reader = data;
-    if (reader->position == reader->length) {
-        if (reader->end) {
-            return MP_READER_EOF;
-        }
-        int32_t length = HOST(read, reader->data, FILE_BLOCK_SIZE);
-        if (length < 0 || length > FILE_BLOCK_SIZE) {
-            mp_raise_OSError(length < 0 ? error_number(length) : MP_EIO);
-        }
+    if (reader->position == reader->length && !reader->end) {
         reader->position = 0;
-        reader->length = length;
-        if (length == 0) {
-            reader->end = true;
-            return MP_READER_EOF;
-        }
-        // No bytecode runs while the parser reads a file, and the file can have no end.
-        micropython_poll();
+        reader->length = 0;
+        read_block(reader);
     }
-    return reader->data[reader->position++];
+    return reader->position == reader->length ? MP_READER_EOF : reader->data[reader->position++];
 }
 
 static void file_close(void *data) {
@@ -125,6 +128,13 @@ mp_lexer_t *mp_lexer_new_from_file(qstr name) {
         mp_raise_OSError_with_filename(error_number(error), (const char *)path);
     }
     micropython_state.file_open = true;
+    // Skip a UTF-8 byte order mark. One call of `read` can give less than its three bytes.
+    while (reader->length < 3 && !reader->end) {
+        read_block(reader);
+    }
+    if (memcmp(reader->data, "\xEF\xBB\xBF", 3) == 0) {
+        reader->position = 3;
+    }
     return mp_lexer_new(name, (mp_reader_t) { reader, file_read_byte, file_close });
 }
 
