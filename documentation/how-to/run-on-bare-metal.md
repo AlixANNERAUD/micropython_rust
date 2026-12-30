@@ -1,0 +1,73 @@
+# How to run scripts on bare metal
+
+This page shows how to add the interpreter to firmware with no operating system. Microcontrollers are tested in
+emulation only, not on real hardware. Cortex-M0+ and Cortex-M33 are only built. See
+[the targets and their status](../reference/targets.md).
+
+## 1. Give Cargo a C compiler for your target
+
+The build compiles MicroPython with the [`cc`](https://docs.rs/cc) crate. No C library is necessary.
+
+| Target | What to do |
+| --- | --- |
+| `thumbv7em-none-eabihf`, `thumbv8m.main-none-eabihf` | Install `arm-none-eabi-gcc`. `cc` finds it |
+| `riscv32imac-unknown-none-elf`, `riscv32imafc-unknown-none-elf` | Install `riscv64-unknown-elf-gcc`. `cc` finds it |
+| `xtensa-esp32s3-none-elf`, `xtensa-esp32-none-elf` | Install the toolchain of Espressif with [`espup`](https://github.com/esp-rs/espup), and load its `export-esp.sh`. Build with `-Zbuild-std=core` |
+
+Do not put `-flto` in `CFLAGS`: it is [not supported](../reference/limits.md#restrictions-of-the-build).
+
+## 2. Write the host and run a script
+
+The interpreter gives the output of the script to `Host::write`. In this example, the program sends it to a function,
+for example the write function of a serial port. The error report goes to a second place, `log`.
+
+```rust,no_run
+use core::fmt::Write;
+use core::mem::MaybeUninit;
+
+use micropython::{Host, Interpreter, Limits, SetupError};
+
+struct Serial<Output: FnMut(&[u8])>(Output);
+
+impl<Output: FnMut(&[u8])> Host for Serial<Output> {
+    fn write(&mut self, text: &[u8]) {
+        (self.0)(text);
+    }
+}
+
+pub fn run_script(
+    heap: &mut [MaybeUninit<u8>],
+    send: impl FnMut(&[u8]),
+    log: &mut dyn Write,
+    script: &str,
+) -> Result<(), SetupError> {
+    let mut interpreter = Interpreter::new(heap, Limits::default())?;
+    interpreter.run(&mut Serial(send), |python| {
+        if let Err(error) = python.execute(script) {
+            // A log that does not accept text must not stop the firmware.
+            let _ = error.write_traceback(log);
+        }
+    });
+    Ok(())
+}
+```
+
+## 3. Give the memory
+
+- **Heap.** `heap` can be a local array of `main` or a static buffer. For a static buffer with no `unsafe` code, use
+  a macro of your hardware crate. On Cortex-M, with the feature `critical-section-single-core` of `cortex-m`:
+  `cortex_m::singleton!(: [MaybeUninit<u8>; 16 * 1024] = [MaybeUninit::uninit(); 16 * 1024])`.
+- **Stack.** Set `Limits::stack` to fit the stack of your firmware. The default on a 32-bit target is 8 KB, which
+  permits about 28 nested calls on Cortex-M4F: see [the depth of calls](../reference/limits.md#depth-of-calls).
+
+See [how to choose the heap and the stack](choose-heap-and-stack.md).
+
+## 4. Give the clock and the input, if scripts need them
+
+A firmware has no clock that the crate can find. With the feature `time`, implement `Host::monotonic` and
+`Host::sleep`. With the feature `input`, implement `Host::read_input`.
+
+## 5. Link
+
+Your firmware supplies its panic handler, its start code and its linker script, as for each `no_std` program. No C
+library is necessary. The C code defines [global names](../reference/limits.md#names-that-the-c-archives-define).
