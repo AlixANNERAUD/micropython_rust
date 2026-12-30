@@ -42,6 +42,8 @@ fn acquire() -> bool {
 
 /// The limits of a script. The heap is the other limit.
 ///
+/// Use `..Limits::default()` for the other fields: a later version can add a limit.
+///
 /// No limit covers one long operation in C, for example a sort of a large list: it does not call
 /// [`Host::poll`].
 #[derive(Clone, Copy, Debug)]
@@ -77,6 +79,7 @@ impl Default for Limits {
 
 /// The interpreter does not start, or it does not accept a module.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SetupError {
     /// Another [`Interpreter`] exists. See also [`Interpreter::recover`].
     AlreadyActive,

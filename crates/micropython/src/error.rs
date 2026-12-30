@@ -10,6 +10,7 @@ use crate::Object;
 /// with [`Error::is`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
+#[non_exhaustive]
 pub enum ExceptionKind {
     /// `BaseException`. Each exception is a subclass of it.
     BaseException = sys::BASE_EXCEPTION,
@@ -86,6 +87,7 @@ pub enum ExceptionKind {
 /// # Ok::<(), SetupError>(())
 /// ```
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error<'python> {
     /// A Python exception. The text of the object is the message.
     Exception(Object<'python>),

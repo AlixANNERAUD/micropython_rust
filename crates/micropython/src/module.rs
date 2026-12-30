@@ -42,6 +42,7 @@ pub struct Module<'environment> {
 
 /// A value in a [`Module`].
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum Value<'environment> {
     /// An integer.
     Integer(i32),
