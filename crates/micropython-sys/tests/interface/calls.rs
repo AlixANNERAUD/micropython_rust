@@ -260,3 +260,25 @@ fn calls_from_map() {
         }
     });
 }
+
+/// `print` holds the list during `write`, and only a C frame refers to it.
+#[test]
+fn host_refuses_calls() {
+    let mut host = Host {
+        entries: Some(Vec::new()),
+        ..Host::default()
+    };
+    with(&mut host, || {
+        execute(
+            "class A:\n  def __str__(self): return [[str(i) * 9] for i in range(3)]\n\
+             print(A())\nfor i in range(3): pass",
+        )
+        .unwrap();
+    });
+    assert_eq!(
+        host.output,
+        "[['000000000'], ['111111111'], ['222222222']]\n"
+    );
+    let entries = host.entries.unwrap();
+    assert!(entries.len() > 3 && entries.iter().all(|&status| status == STACK));
+}

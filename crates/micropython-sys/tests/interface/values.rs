@@ -203,3 +203,30 @@ fn print_stops() {
         assert_eq!(object.print(PRINT_STRING), "[1, 2, 3]");
     });
 }
+
+extern "C" fn call_again(status: *mut std::ffi::c_void, _: *const u8, _: usize) -> bool {
+    let failure = evaluate("[0] * 100").unwrap_err();
+    // SAFETY: `print_refuses_calls` gives a pointer to a number.
+    unsafe { *status.cast::<i32>() = failure.status };
+    true
+}
+
+/// A script that runs during `write` could free the text.
+#[test]
+#[allow(
+    clippy::undocumented_unsafe_blocks,
+    reason = "the cell, the function and the number are valid"
+)]
+fn print_refuses_calls() {
+    with(&mut Host::default(), || {
+        let object = evaluate("[1, 2, 3]").unwrap();
+        let mut status = OK;
+        let context = (&raw mut status).cast();
+        outcome(|result| unsafe {
+            micropython_print(object.0, PRINT_STRING, call_again, context, result)
+        })
+        .unwrap();
+        assert_eq!(status, STACK);
+        assert_eq!(evaluate("1 + 1").unwrap().as_integer().unwrap(), 2);
+    });
+}

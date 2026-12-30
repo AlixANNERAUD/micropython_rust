@@ -12,6 +12,8 @@ typedef struct {
     // An abort started, and the outermost entry from Rust has not returned yet.
     bool aborting;
     bool file_open;
+    // MicroPython code runs, so `protect` refuses a call. This is false during `call` and `lookup`.
+    bool running;
 } micropython_state_t;
 
 extern micropython_state_t micropython_state;

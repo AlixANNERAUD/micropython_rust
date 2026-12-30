@@ -76,15 +76,17 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
     if (micropython_state.aborting) {
         return MICROPYTHON_ABORT;
     }
-    // This is also true above `stack_top`, because the usage is unsigned. The collector can
+    // The usage is unsigned, so the limit also refuses a stack above `stack_top`. The collector can
     // scan the stack only if this function runs on the stack of `micropython_enter`.
-    if (mp_cstack_usage() >= MP_STATE_THREAD(stack_limit)) {
+    if (micropython_state.running || mp_cstack_usage() >= MP_STATE_THREAD(stack_limit)) {
         return MICROPYTHON_STACK;
     }
+    micropython_state.running = true;
 
     // Allocate the cell first: an exception then always has a place.
     micropython_cell_t *cell = m_new_obj_maybe(micropython_cell_t);
     if (cell == NULL) {
+        micropython_state.running = false;
         return MICROPYTHON_MEMORY;
     }
     cell->object = MP_OBJ_NULL;
@@ -130,6 +132,7 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
         micropython_close_file();
         #endif
     }
+    micropython_state.running = false;
 
     if (cell->object == MP_OBJ_NULL) {
         micropython_release(cell);
@@ -328,7 +331,9 @@ static mp_obj_t function_call(mp_obj_t self, size_t count, size_t keyword_count,
     mp_arg_check_num(count, keyword_count, 0, MP_OBJ_FUN_ARGS_MAX, false);
     const rust_object_t *function = MP_OBJ_TO_PTR(self);
     micropython_cell_t *result = NULL;
+    micropython_state.running = false;
     int32_t status = micropython_state.functions->call(function->pointer, arguments, count, &result);
+    micropython_state.running = true;
     // `micropython_argument` uses an address inside the array.
     micropython_keep_alive(arguments);
     mp_obj_t object = finish_call(status, result);
@@ -345,7 +350,9 @@ static mp_obj_t table_call(mp_obj_t self, size_t count, size_t keyword_count, co
     const byte *text = qstr_data(name, &length);
     const rust_object_t *table = MP_OBJ_TO_PTR(self);
     micropython_cell_t *result = NULL;
+    micropython_state.running = false;
     int32_t status = micropython_state.functions->lookup(table->pointer, text, length, &result);
+    micropython_state.running = true;
     mp_obj_t object = finish_call(status, result);
     if (object == MP_OBJ_NULL) {
         mp_raise_msg_varg(&mp_type_AttributeError, MP_ERROR_TEXT("module has no attribute '%q'"), name);

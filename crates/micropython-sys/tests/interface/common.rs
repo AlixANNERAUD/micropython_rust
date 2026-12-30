@@ -38,11 +38,23 @@ pub struct Host {
     pub input: Vec<u8>,
     pub slept: Vec<u32>,
     pub wall_clock: Option<i64>,
+    /// `write` and `poll` run a script. This is the status of each one.
+    pub entries: Option<Vec<i32>>,
 }
 
 fn host<'a>(pointer: *mut c_void) -> &'a mut Host {
     // SAFETY: `enter` receives a pointer to a `Host`, and a host function does not call another.
     unsafe { &mut *pointer.cast() }
+}
+
+/// Try to run a script that allocates in the place of the objects that the collector frees.
+fn enter(pointer: *mut c_void) {
+    // The script also calls `poll`. It finds no list then.
+    if let Some(mut entries) = host(pointer).entries.take() {
+        let result = execute("[[i] for i in range(200)]");
+        entries.push(result.map_or_else(|failure| failure.status, |_| OK));
+        host(pointer).entries = Some(entries);
+    }
 }
 
 fn text<'a>(data: *const u8, length: usize) -> &'a str {
@@ -52,6 +64,7 @@ fn text<'a>(data: *const u8, length: usize) -> &'a str {
 
 extern "C" fn write(pointer: *mut c_void, data: *const u8, length: usize) {
     host(pointer).output.push_str(text(data, length));
+    enter(pointer);
 }
 extern "C" fn read_input(pointer: *mut c_void) -> i32 {
     let input = &mut host(pointer).input;
@@ -121,6 +134,7 @@ extern "C" fn sleep(pointer: *mut c_void, microseconds: u32) {
     host(pointer).slept.push(microseconds);
 }
 extern "C" fn poll(pointer: *mut c_void) -> bool {
+    enter(pointer);
     let host = host(pointer);
     host.polls += 1;
     host.polls_before_stop

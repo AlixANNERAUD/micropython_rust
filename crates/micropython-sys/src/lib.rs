@@ -271,7 +271,7 @@ unsafe extern "C" {
     /// Give the next object of an iterator. [`OK`] without a result: the iterator is at the end.
     pub fn micropython_next(iterator: *const Cell, result: *mut *mut Cell) -> i32;
     /// Print an object. `write` gives false to stop the output, and this raises `OSError`.
-    /// `write` must not call this interface: a script could then free the text.
+    /// During `write`, each function with a `result` gives [`STACK`]: a script could free the text.
     pub fn micropython_print(
         cell: *const Cell,
         kind: i32,
