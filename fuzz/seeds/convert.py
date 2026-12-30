@@ -19,7 +19,20 @@ class Value:
         yield b"b"
 
 
-for value in (None, True, -1, 2.5, 1 << 70, "text", b"bytes", [1, [2]], (), {1: 2}, {3}, Value()):
+for value in (
+    None,
+    True,
+    -1,
+    2.5,
+    1 << 70,
+    "text",
+    b"bytes",
+    [1, [2]],
+    (),
+    {1: 2},
+    {3},
+    Value(),
+):
     try:
         host.convert(value)
     except Exception as error:
