@@ -1,0 +1,81 @@
+micropython_rust
+Copyright (c) 2026 Alix ANNERAUD
+
+The code of this project has the license "MIT OR Apache-2.0" (LICENSE-MIT and
+LICENSE-APACHE). This project has no relation to the MicroPython project.
+
+The directory crates/micropython-sys/micropython/ contains files of other
+authors. They are unchanged copies from the MicroPython release named in
+crates/micropython-sys/micropython/VERSION. They keep their own licenses.
+
+
+1. MicroPython (py/, extmod/, lib/libm/math.c)
+   https://github.com/micropython/micropython
+
+   License: MIT. Full text: crates/micropython-sys/micropython/LICENSE
+
+   Copyright (c) 2013-2026 Damien P. George and contributors.
+   The file headers also name: Alessandro Gatti, Angus Gratton, Damien P. George
+   on behalf of Pycom Ltd, Fabian Vogt, Ibrahim Abdelkader, Jim Mussared,
+   Josef Gajdusek, Michael Neuling (IBM Corporation), Paul Sokolovsky,
+   SatoshiLabs and Yonatan Goldschmidt.
+
+
+2. Math functions from Sun Microsystems (lib/libm/)
+
+   The files asinfacosf.c, atan2f.c, atanf.c, ef_rem_pio2.c, ef_sqrt.c,
+   erf_lgamma.c, fdlibm.h, kf_cos.c, kf_rem_pio2.c, kf_sin.c, kf_tan.c,
+   libm.h, log1pf.c, math.c, sf_cos.c, sf_erf.c, sf_frexp.c, sf_ldexp.c,
+   sf_modf.c, sf_sin.c, sf_tan.c, wf_lgamma.c and wf_tgamma.c contain this
+   notice:
+
+     Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+     Developed at SunPro, a Sun Microsystems, Inc. business.
+     Permission to use, copy, modify, and distribute this
+     software is freely granted, provided that this notice
+     is preserved.
+
+   Many of them are conversions to float by Ian Lance Taylor, Cygnus Support.
+   MicroPython took files of this group from newlib-nano-2.
+
+
+3. Math functions from musl (lib/libm/)
+   https://musl.libc.org
+
+   The headers of the files below name musl as their origin. The files do not
+   repeat the license of musl. The copyright line depends on the version:
+
+   From musl 0.9.15: acoshf.c, asinfacosf.c, asinhf.c, atan2f.c, atanf.c,
+   atanhf.c, fmodf.c, libm.h, log1pf.c, math.c and roundf.c.
+
+     Copyright (c) 2005-2013 Rich Felker
+
+   From musl 1.1.16: nearbyintf.c.
+
+     Copyright (c) 2005-2014 Rich Felker, et al.
+
+   The license of both versions is:
+
+     Permission is hereby granted, free of charge, to any person obtaining
+     a copy of this software and associated documentation files (the
+     "Software"), to deal in the Software without restriction, including
+     without limitation the rights to use, copy, modify, merge, publish,
+     distribute, sublicense, and/or sell copies of the Software, and to
+     permit persons to whom the Software is furnished to do so, subject to
+     the following conditions:
+
+     The above copyright notice and this permission notice shall be
+     included in all copies or substantial portions of the Software.
+
+     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+     EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+     MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+     IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+     CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+4. thumb_vfp_sqrtf.c (lib/libm/) has no notice of its own. It is part of
+   MicroPython (item 1).
