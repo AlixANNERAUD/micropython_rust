@@ -1,0 +1,66 @@
+# Limits
+
+## Fixed limits and defaults
+
+| Item | Value |
+| --- | --- |
+| Interpreters at a time | 1 |
+| `Limits::stack`, default | 8 KB on a 32-bit target, 128 KB on a 64-bit target |
+| Margin that the interpreter keeps inside `Limits::stack` | 1 KB on a 32-bit target, 2 KB on a 64-bit target |
+| `Limits::poll_interval`, default | 256 events |
+| A Python name, such as a variable, an attribute or a module in Rust | At most 255 bytes. In a script, a longer name raises `RuntimeError` |
+| Path of an imported file | At most 127 bytes. A longer path raises `RuntimeError` |
+| Files open at a time | 1 |
+| Bytes that one call of `Host::read` asks for | 64 |
+| Longest call of `Host::sleep` | 10 milliseconds. A longer sleep is many calls |
+| Integers without `big-integers` | 31 bits on a 32-bit target, 63 bits on a 64-bit target, with the sign. A larger result raises `OverflowError` |
+| Integers from and to Rust | The range of `i64`, also with `big-integers` |
+| Floating-point numbers | Single precision |
+
+A stack limit that is not much larger than the margin gives `SetupError::StackTooSmall` or `RuntimeError`.
+
+## Depth of calls
+
+Each nested call uses stack. These depths are for the function `def f(n): return 0 if n == 0 else 1 + f(n - 1)`, with no
+feature. The C compiler was GCC 14.2, and the Rust compiler was 1.100.
+
+| Target | Build | `Limits::stack` | Nested calls |
+| --- | --- | --- | --- |
+| `thumbv7em-none-eabihf`, emulated Cortex-M4F | release, `opt-level = "s"`, link-time optimisation of Rust | 4 KB | 10 |
+| the same | the same | 8 KB, the default | 28 |
+| the same | the same | 16 KB | 65 |
+| `aarch64-unknown-linux-gnu` | release | 128 KB, the default | 285 |
+| `aarch64-unknown-linux-gnu` | debug, as `cargo run` | 128 KB, the default | 82 |
+
+A debug build uses much more stack than a release build. Another function, compiler or feature gives another depth:
+measure with your scripts. See [how to choose the stack](../how-to/choose-heap-and-stack.md).
+
+## What the limits do not cover
+
+- **Long operations in C.** `poll` runs between the steps of the Python code, not inside one operation in C. Examples
+  are `sum(range(10000000))`, a sort of a large list, a `replace` on a long string, or a calculation with very large
+  integers. MicroPython sorts with a quicksort: a list that is already sorted is its slowest case.
+- **The real stack.** The crate does not compare `Limits::stack` with the stack of the program.
+- **Memory after an error.** The garbage collector reads the stack and cannot tell an old word from an address. After
+  `Error::Memory`, or at other times, an object that nothing uses can stay in memory until the word changes. A new
+  interpreter starts with an empty heap.
+- **Time.** There is no time limit. Use [`Host::poll`](../how-to/stop-a-script.md).
+
+## Restrictions of the build
+
+- The build needs no C library. On a target with no operating system, the C code uses no header of a C library.
+- Windows is not supported: the build stops with an error. UEFI on x86_64 is refused for the same reason.
+- `-flto` in `CFLAGS` is not supported: the code after a Python exception can then be wrong
+  ([issue 9](https://github.com/AlixANNERAUD/micropython_rust/issues/9)).
+- With Clang, on a target that has floating-point registers, a floating-point value of the C code can be wrong after a
+  Python exception ([issue 8](https://github.com/AlixANNERAUD/micropython_rust/issues/8)). The values of Rust are not
+  changed.
+- On a target without atomic exchange, such as `thumbv6m-none-eabi`, call `Interpreter::new` from one task only. Calls
+  at the same time can leave the interpreter marked as active.
+
+## Names that the C archives define
+
+The functions of the interface start with `micropython_`. Those of the math library (feature `float`) also start with
+`micropython_`. MicroPython defines more global names, and many have no common prefix, for example `utf8_get_char`,
+`unichar_isalpha`, `ringbuf_put16`, `scope_new` and `str_format_obj`. A program that links other C code with the same
+names gets a link error.
