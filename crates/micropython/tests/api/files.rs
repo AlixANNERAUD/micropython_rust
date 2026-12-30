@@ -88,6 +88,28 @@ fn errors_of_the_host() {
     }
 }
 
+/// Some editors write this mark at the start of a file. A host can give one byte for each call.
+#[test]
+fn byte_order_mark() {
+    for block in [1, 2, 64] {
+        let mut host = TestHost::with_files(&[
+            ("main.py", "\u{feff}import helper\nprint(helper.VALUE)"),
+            ("helper.py", "\u{feff}VALUE = 1"),
+            ("empty.py", "\u{feff}"),
+            ("short.py", "1"),
+            // The first byte of this name is also the first byte of the mark.
+            ("name.py", "\u{ff21} = 2\nprint(\u{ff21})"),
+            ("second.py", "\u{feff}\u{feff}"),
+        ]);
+        host.block = Some(block);
+        for path in ["main.py", "empty.py", "short.py", "name.py"] {
+            run_file(&mut host, path).unwrap();
+        }
+        assert_eq!(host.text(), "1\n2\n");
+        run_file(&mut host, "second.py").unwrap_err();
+    }
+}
+
 /// A path that is not UTF-8 does not reach the host.
 #[test]
 fn name_that_is_not_text() {

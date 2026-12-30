@@ -26,6 +26,8 @@ pub struct TestHost {
     pub files: HashMap<&'static str, &'static str>,
     /// The text of the open file that is not read yet.
     pub open: Option<&'static [u8]>,
+    /// `read` gives at most this number of bytes.
+    pub block: Option<usize>,
     /// `read` gives this error.
     pub read_error: Option<ErrorNumber>,
     pub input: Vec<u8>,
@@ -81,7 +83,11 @@ impl Host for TestHost {
             return Err(error);
         }
         let text = self.open.as_mut().expect("no file is open");
-        let (part, rest) = text.split_at(text.len().min(buffer.len()));
+        let (part, rest) = text.split_at(
+            text.len()
+                .min(buffer.len())
+                .min(self.block.unwrap_or(usize::MAX)),
+        );
         buffer[..part.len()].copy_from_slice(part);
         *text = rest;
         Ok(part.len())
