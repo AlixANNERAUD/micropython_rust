@@ -22,6 +22,7 @@ const FEATURES: [&str; 12] = [
     "INPUT",
     "EXTENDED_LANGUAGE",
     "EXTENDED_METHODS",
+    "RANDOM",
     "COLLECT_ALWAYS",
 ];
 

@@ -256,7 +256,15 @@ pub static FUNCTIONS: Functions = Functions {
     poll,
     call,
     lookup,
+    #[cfg(feature = "random")]
+    random,
 };
+
+// No test of this crate reads the values: the tests of `micropython` do.
+#[cfg(feature = "random")]
+extern "C" fn random(_: *mut c_void, _: *mut u8, _: usize) -> i32 {
+    0
+}
 
 /// Call the interface, and make handles of the result.
 pub fn outcome(operation: impl FnOnce(*mut *mut Cell) -> i32) -> Outcome {

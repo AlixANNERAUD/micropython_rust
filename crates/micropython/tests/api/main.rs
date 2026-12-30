@@ -22,6 +22,8 @@ mod open;
 #[cfg(unix)]
 mod panics;
 mod printing;
+#[cfg(feature = "random")]
+mod random;
 mod recursion;
 mod stop;
 mod threads;

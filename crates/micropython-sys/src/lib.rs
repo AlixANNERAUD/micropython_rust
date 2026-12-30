@@ -101,6 +101,9 @@ pub const TYPE_ERROR: i32 = 11;
 pub const VALUE_ERROR: i32 = 12;
 
 /// The functions that the Rust program supplies. Only `call` and `lookup` can call this crate.
+///
+/// A field of a part exists only with the Cargo feature of the part. Cargo unifies features: with
+/// the crate `micropython`, enable such a feature on `micropython`, not only on this crate.
 #[repr(C)]
 pub struct Functions {
     /// Write output.
@@ -159,6 +162,10 @@ pub struct Functions {
         length: usize,
         result: *mut *mut Cell,
     ) -> i32,
+    /// Fill the buffer with random bytes. The result is 0 or a negative error number. `-11`
+    /// (`EAGAIN`) has the same effect as for the functions for files.
+    #[cfg(feature = "random")]
+    pub random: extern "C" fn(host: *mut c_void, buffer: *mut u8, length: usize) -> i32,
 }
 
 unsafe extern "C" {

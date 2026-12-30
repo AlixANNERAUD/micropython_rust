@@ -92,6 +92,12 @@ typedef struct {
     int32_t (*call)(const void *function, const void *arguments, size_t count, micropython_cell_t **result);
     // Find a name in a table. On success without a result, the name does not exist.
     int32_t (*lookup)(const void *table, const uint8_t *name, size_t length, micropython_cell_t **result);
+    #if MICROPYTHON_FEATURE_RANDOM
+    // Fill the buffer with random bytes. The buffer is zeroed before the call. The result is 0, or a
+    // negative error number as for the functions for files: after `EAGAIN`, the interpreter calls
+    // `poll`, then it calls the function again.
+    int32_t (*random)(void *host, uint8_t *buffer, size_t length);
+    #endif
 } micropython_functions_t;
 
 // Start the interpreter in `heap`. The heap must stay valid until `micropython_stop`. The

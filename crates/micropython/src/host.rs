@@ -106,6 +106,20 @@ pub trait Host {
         let _ = microseconds;
     }
 
+    /// Fill `buffer` with random bytes, for `os.urandom` and for the seed of the module `random`
+    /// (feature `random`). The module asks for 4 bytes at its first use in each interpreter, and at
+    /// each `random.seed()` without a number. The generator of the module is not for cryptography.
+    ///
+    /// [`ErrorNumber::NOT_READY`] has the same effect as for [`Files`]: the interpreter calls
+    /// [`poll`](Host::poll), then this function again. Another error raises `OSError` in the script.
+    ///
+    /// The default gives [`ErrorNumber::NOT_SUPPORTED`]. A script can still call `random.seed` with a
+    /// number.
+    fn random(&mut self, buffer: &mut [u8]) -> Result<(), ErrorNumber> {
+        let _ = buffer;
+        Err(ErrorNumber::NOT_SUPPORTED)
+    }
+
     /// The interpreter calls this function often. See
     /// [`Limits::poll_interval`](crate::Limits::poll_interval).
     ///
@@ -136,6 +150,8 @@ pub(crate) static FUNCTIONS: sys::Functions = sys::Functions {
     poll,
     call,
     lookup,
+    #[cfg(feature = "random")]
+    random,
 };
 
 /// # Safety
@@ -181,4 +197,18 @@ extern "C" fn sleep(pointer: *mut c_void, microseconds: u32) {
 extern "C" fn poll(pointer: *mut c_void) -> bool {
     // SAFETY: The C code gives the pointer of `run`.
     unsafe { host(pointer) }.poll().is_break()
+}
+
+#[cfg(feature = "random")]
+extern "C" fn random(pointer: *mut c_void, buffer: *mut u8, length: usize) -> i32 {
+    // SAFETY: The C code gives the pointer of `run`, and an initialized buffer that nothing else
+    // uses during the call.
+    let (host, buffer) = unsafe {
+        (
+            host(pointer),
+            core::slice::from_raw_parts_mut(buffer, length),
+        )
+    };
+    host.random(buffer)
+        .map_or_else(ErrorNumber::negative, |()| 0)
 }
