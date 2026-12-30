@@ -58,11 +58,41 @@
     } \
     static mp_obj_t unchecked_native_base_init_wrapper(__VA_ARGS__)
 
+// UPSTREAM(#22): see `micropython_check_super`. The macro changes the definition
+// in the same way as for `native_base_init_wrapper`. `super(...).name` and `super().name()` both
+// call this function.
+#define super_attr(...) \
+    unchecked_super_attr(__VA_ARGS__); \
+    static void (super_attr)(__VA_ARGS__) { \
+        mp_obj_super_t *self = MP_OBJ_TO_PTR(self_in); \
+        micropython_check_super(self->type, self->obj); \
+        unchecked_super_attr(self_in, attr, dest); \
+    } \
+    static void unchecked_super_attr(__VA_ARGS__)
+
+// UPSTREAM(#22): `super` in a class method keeps the class, and not an instance.
+// To look in a built-in base type, `mp_obj_class_lookup` then reads `subobj[0]` of an instance in
+// the memory of the class. It does this in two places. The first argument of each call here is
+// their code, and the prefix puts a check of the type before it. A built-in method then has no
+// `self`, and checks its first argument. The second place looks in `None`, which has no attribute.
+// Remove these macros when `super_attr` or `mp_obj_class_lookup` checks for a class.
+#define mp_convert_member_lookup(self, type, member, destination) \
+    mp_convert_member_lookup(MICROPYTHON_CHECKED_##self, type, member, destination)
+#define mp_load_method_maybe(object, attribute, destination) \
+    mp_load_method_maybe(MICROPYTHON_CHECKED_##object, attribute, destination)
+#define MICROPYTHON_CHECKED_MP_OBJ_NULL MP_OBJ_NULL
+#define MICROPYTHON_CHECKED_self_in self_in
+#define MICROPYTHON_CHECKED_obj_obj \
+    obj_obj != MP_OBJ_FROM_PTR(obj) && mp_obj_is_native_type(obj->base.type) ? MP_OBJ_NULL : obj_obj
+#define MICROPYTHON_CHECKED_lookup \
+    mp_obj_is_native_type(lookup->obj->base.type) ? mp_const_none : lookup
+
 // UPSTREAM(#20): see `micropython_checked_obj_cell_set`. This function is
 // `static inline` in `obj.h`, so the new name must come after it.
 #include "py/obj.h"
 mp_obj_t micropython_checked_tuple(mp_obj_t object);
 void micropython_check_native_base(mp_obj_t object);
+void micropython_check_super(mp_obj_t type, mp_obj_t object);
 void micropython_checked_obj_cell_set(mp_obj_t cell, mp_obj_t object);
 #define mp_obj_cell_set micropython_checked_obj_cell_set
 

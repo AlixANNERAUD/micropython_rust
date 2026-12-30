@@ -72,3 +72,79 @@ fn built_in_base_without_its_object() {
         python.execute(source).unwrap();
     });
 }
+
+/// In a class method, `super()` finds the methods of a built-in base type, but it has no instance
+/// for them.
+#[test]
+fn super_in_a_class_method() {
+    with(&mut TestHost::default(), |python| {
+        for (base, operation, expected) in [
+            ("list", "super().append(1)", "TypeError"),
+            ("str", "super().upper()", "TypeError"),
+            ("list", "super().missing", "AttributeError"),
+            ("type", "super().missing", "AttributeError"),
+            ("Exception", "super().args", "AttributeError"),
+            // The object of an exception is not an instance of a class of the script.
+            (
+                "list",
+                "super(ValueError, ValueError(1)).args",
+                "AttributeError",
+            ),
+        ] {
+            let source =
+                format!("class C({base}):\n  @classmethod\n  def make(cls): {operation}\nC.make()");
+            let Err(Error::Exception(exception)) = python.execute(&source) else {
+                panic!("{base}: {operation}");
+            };
+            assert_eq!(exception.type_name(), expected, "{base}: {operation}");
+        }
+        let source = "class L(list):\n  @classmethod\n  def make(cls, items):\n    \
+             super().append(items, 3)\n    return cls(items)\n\
+             class M(L):\n  @classmethod\n  def make(cls): return super().make([1, 2])\n  \
+             def append(self, item): super().append(item + 1)\n\
+             m = M.make()\nm.append(3)\nassert type(m) is M and m == [1, 2, 3, 4]\n\
+             class I(int):\n  @classmethod\n  def make(cls): return super().from_bytes(b'a', 'big')\n\
+             assert I.make() == 97";
+        python.execute(source).unwrap();
+    });
+}
+
+/// The first value of `super` is a type, and the second one is an instance or a subclass of it.
+#[test]
+fn super_with_wrong_values() {
+    with(&mut TestHost::default(), |python| {
+        for call in [
+            "L.append_one(5)",
+            "L.append_one(Plain())",
+            "L.append_one(Plain)",
+            "L.append_one([])",
+            "D.get_one(I(5))",
+            "D.get_one(T((1, 2)))",
+            "L.clear_text('text')",
+            // The global `__class__` is not a type.
+            "with_global(1)",
+            "super((-1, object), []).x",
+        ] {
+            let source = format!(
+                "class Plain: pass\nclass I(int): pass\nclass T(tuple): pass\n\
+                 class L(list):\n  def append_one(self): super().append(1)\n  \
+                 @staticmethod\n  def clear_text(text): super().clear()\n\
+                 class D(dict):\n  def get_one(self): return super().get(1)\n\
+                 __class__ = 5\ndef with_global(x): super().foo()\n{call}"
+            );
+            let Err(Error::Exception(exception)) = python.execute(&source) else {
+                panic!("{call}");
+            };
+            assert_eq!(exception.type_name(), "TypeError", "{call}");
+        }
+        // Correct values: an instance, a class, and `object`, which has no base class.
+        let source = "class A:\n  def name(self): return 'A'\n  \
+             @classmethod\n  def make(cls): return cls()\n\
+             class B(A):\n  def name(self): return super().name() + 'B'\n  \
+             @classmethod\n  def make(cls): return super().make()\n\
+             class C(B): pass\nassert C.make().name() == 'AB' and B.name(C()) == 'AB'\n\
+             assert super(B, C()).name() == 'A'\n\
+             try: super(object, 5).x\nexcept AttributeError: pass";
+        python.execute(source).unwrap();
+    });
+}

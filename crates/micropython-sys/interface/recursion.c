@@ -19,6 +19,7 @@ mp_obj_t micropython_checked_unary_op(mp_unary_op_t operation, mp_obj_t operand)
 const mp_obj_type_t *micropython_checked_obj_get_type(mp_const_obj_t object);
 mp_obj_t micropython_checked_tuple(mp_obj_t object);
 void micropython_check_native_base(mp_obj_t object);
+void micropython_check_super(mp_obj_t type, mp_obj_t object);
 void micropython_checked_obj_cell_set(mp_obj_t cell, mp_obj_t object);
 void micropython_checked_emit_bc_set_source_line(emit_t *emit, mp_uint_t line);
 
@@ -115,6 +116,22 @@ void micropython_check_native_base(mp_obj_t object) {
         type = MP_OBJ_TYPE_GET_SLOT_OR_NULL(type, parent);
     }
     if (type == NULL || type == first || type == &mp_type_object) {
+        mp_raise_TypeError(NULL);
+    }
+}
+
+// UPSTREAM(#22): `super().name()` makes no object, so nothing checks its two
+// values: `__class__` and the first parameter of the function. `super(type, object)` accepts a tuple
+// of types. MicroPython then reads any object as a type or as an instance. Remove this function when
+// both forms make this check.
+void micropython_check_super(mp_obj_t type, mp_obj_t object) {
+    mp_obj_t class = MP_OBJ_FROM_PTR(mp_obj_get_type(object));
+    if (class == MP_OBJ_FROM_PTR(&mp_type_type)) {
+        class = object;
+    }
+    // `mp_obj_is_subclass_fast` compares `type` with the class and its base classes, so it refuses a
+    // value that is not a type. It does not know that each class is a subclass of `object`.
+    if (type != MP_OBJ_FROM_PTR(&mp_type_object) && !mp_obj_is_subclass_fast(class, type)) {
         mp_raise_TypeError(NULL);
     }
 }
