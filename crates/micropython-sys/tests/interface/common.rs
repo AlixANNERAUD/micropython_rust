@@ -17,7 +17,7 @@ pub fn lock() -> MutexGuard<'static, ()> {
 }
 
 /// The stack of a test thread is larger than this limit.
-pub const STACK_LIMIT: usize = 256 * 1024;
+pub const STACK_LIMIT: usize = 1024 * 1024;
 
 #[derive(Default)]
 pub struct Host {
