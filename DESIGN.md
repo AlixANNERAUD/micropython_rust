@@ -31,7 +31,7 @@ MicroPython raises an exception with a non-local jump. A jump must not cross a R
 
 - **Rust calls C.** Each C function that can raise uses `protect`. This function sets an `nlr_push` point and an abort point, calls the operation, and returns a status. It restores the globals, the locals and the heap lock, because an abort skips the code that does this.
 - **C calls Rust.** Each Rust function returns a status. The C function that called it raises the exception after the return.
-- **Abort.** `poll` can stop the script. The jump goes to the abort point of the innermost `protect`, not of the outermost one. If a Rust function is between two `protect` calls, it receives `Error::Abort`. When it returns, C continues the abort, whatever the Rust function returned.
+- **Abort.** `poll` can stop the script. It runs at each jump of the bytecode, at the start of each function and after each exception that a function catches. The start of a function is necessary: a recursion in which each call ends with an exception has no jump. The jump of the abort goes to the abort point of the innermost `protect`, not of the outermost one. If a Rust function is between two `protect` calls, it receives `Error::Abort`. When it returns, C continues the abort, whatever the Rust function returned.
 - **Panic.** The Rust functions that C calls are `extern "C"`. A panic that reaches them stops the process. It does not unwind into C.
 
 `nlrxtensa.c` is for the CALL0 convention only. The ESP32 family uses register windows, and there MicroPython falls back to `setjmp`. The crate supplies these two functions in assembly, so that no C library is necessary.
@@ -40,7 +40,11 @@ MicroPython saves only `d8`-`d10` on Cortex-M with floating-point registers, and
 
 ## Reentrancy
 
-`Host` functions receive no `Python` token, and `run` borrows the interpreter mutably. A `Host` implementation cannot name the interpreter, so it cannot enter it. No run-time check is necessary. A second `Interpreter::new` returns an error.
+`Host` functions receive no `Python` token, and `run` borrows the interpreter mutably. A `Host` implementation can still find a token, for example in a scoped thread-local variable. The C code is then in the middle of an operation, and a nested call could free or change the memory that it uses. A flag in the C interface (`running`) is therefore true while MicroPython runs. It is false only during a call of a Rust function of a module. While it is true, each call that could run Python or allocate returns `Error::Stack`. This includes `Display` of an `Object`: its formatter belongs to the program and can own a handle.
+
+A program writes its own text to `Host::write` with the token (`core::fmt::Write` for `Python`), because `run` borrows the host. This call uses the same flag and the same check of the stack, so a function of the host never runs inside another one. A formatter can make this call: no function of the host runs then, and `Host::write` cannot change an object.
+
+A second `Interpreter::new` returns an error. On a target without atomic exchange (Cortex-M0), an algorithm with loads and stores only sets the mark "active". If a call of `Interpreter::new` overlaps another call or the drop of an interpreter there, the mark can stay set, and each later call then fails. Two interpreters never exist.
 
 A Rust function that Python calls receives a `Python` token and can call Python again. The table of functions gives shared references (`Fn`), so a nested call does not create two mutable references.
 
@@ -48,7 +52,7 @@ No lock and no critical section is held during a call to `Host`. Each `Host` fun
 
 ## Modules in Rust
 
-A `Module` is a constant table of names and values. It stays in flash. The interpreter allocates one module object with a `__getattr__` function that searches the table, and it creates a function object when a script reads the name. Rust does not know the layout of a MicroPython structure. There is no registration of single functions at run time, because no test showed a need for it.
+A `Module` is a constant table of names and values. It stays in flash. The interpreter allocates one module object with a `__getattr__` function that searches the table, and it creates a function object when a script reads the name. With 140 functions, a small script that calls one of them needs a heap of 1.6 KB on Cortex-M4. If it stores all 140 functions in an object first, it needs 22.6 KB. Rust does not know the layout of a MicroPython structure. There is no registration of single functions at run time, because no test showed a need for it.
 
 ## Risks
 
