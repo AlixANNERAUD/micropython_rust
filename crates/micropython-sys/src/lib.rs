@@ -1,7 +1,7 @@
 //! The MicroPython interpreter and a narrow C interface to it.
 //!
-//! This crate has no safe function. Use the crate `micropython`, unless you write another safe
-//! interface. `interface/interface.h` is the reference for each function and its conditions.
+//! This crate has no safe function. Use the crate `micropython`. The interpreter has one global state,
+//! so a program must not use this crate and `micropython` at the same time. `interface/interface.h` is the reference for each function and its conditions.
 //!
 //! Each function with a `result` parameter returns a status, and always writes `*result`:
 //!
