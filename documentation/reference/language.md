@@ -77,6 +77,29 @@ With `extended-methods`, these results also differ from CPython:
 - `dict | other` also accepts a list of pairs, and it does not call the `__ror__` of `other`.
 - A closed `io.StringIO` accepts `seek`.
 
+With `files`, these results also differ from CPython:
+
+- `write` gives the number of bytes, not of characters.
+- `open` takes only a path, `mode` and `encoding`. There is no `buffering`, `errors` or `newline`. A file in text mode
+  keeps `\r\n`.
+- `encoding` can only be `'utf-8'`, `'UTF-8'` or `None`. Another text, also `'utf8'`, raises `ValueError`. A file in
+  binary mode also accepts it.
+- In text mode, `readline(size)` counts bytes, not characters. `seek` counts bytes too. If a result starts or ends inside
+  a character, or if the file is not UTF-8, the read raises `UnicodeError`. MicroPython does not find each error: it
+  accepts surrogates and overlong forms.
+- `read(n)` and `readline(n)` first allocate `n` bytes. A large `n` raises `MemoryError`, also for a short file.
+- A file in binary mode accepts a `str` in `write`, and a file in text mode accepts `bytes`.
+- A read or a write of one byte or more raises `OSError` with the number 9 if the mode does not permit it, if the file is
+  closed, or if the file is of an earlier call of `Interpreter::run`. CPython raises `ValueError` or
+  `io.UnsupportedOperation`.
+- `print(..., file=f)` raises `TypeError`. Use `f.write`.
+- On a 32-bit target, `seek` and `tell` work for positions below 2 GB. After this position, they raise `OSError` with the
+  number 27. A larger argument of `seek` raises `OverflowError`. Without `big-integers`, the limit is 1 GB, and the
+  exception is `OverflowError`.
+- A file that the script does not close stays open until `Interpreter::run` returns. The collector does not close it.
+- A file has the methods `read`, `readinto`, `readline`, `readlines`, `write`, `seek`, `tell`, `flush` and `close`, and
+  it works with `for` and `with`. It has no attribute such as `name` or `closed`, and no `writelines` or `truncate`.
+
 ## Special methods
 
 MicroPython calls these methods of a class: `__str__`, `__repr__`, `__len__`, `__bool__`, `__hash__`, `__eq__`,
@@ -108,7 +131,7 @@ Missing without a feature:
 | `float` | `float` |
 | `input` | `input` |
 | `bytearray`, `slice`, `StopAsyncIteration` | `extended-language` |
-| `open` | `json`. It always raises `OSError`: a script cannot open files |
+| `open` | `files`. With `json` and without `files`, it exists but always raises `OSError` |
 | `delattr`, `NotImplemented` | `extended-methods` |
 
 `extended-methods` also adds `object.__init__`, `object.__new__`, `object.__setattr__`, `object.__delattr__`,
@@ -139,7 +162,7 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), your
 | Module | Feature | Content |
 | --- | --- | --- |
 | `json` | `json` | `dump`, `dumps`, `load`, `loads` |
-| `io` | `json` | `BytesIO`, `StringIO`, `open` (always raises `OSError`) |
+| `io` | `json` or `files` | `BytesIO`, `StringIO`, `open` |
 | `math` | `math` | `acos`, `asin`, `atan`, `atan2`, `ceil`, `copysign`, `cos`, `degrees`, `e`, `exp`, `fabs`, `floor`, `fmod`, `frexp`, `isfinite`, `isinf`, `isnan`, `ldexp`, `log`, `modf`, `pi`, `pow`, `radians`, `sin`, `sqrt`, `tan`, `trunc` |
 | `time` | `time` | `sleep`, `sleep_ms`, `sleep_us`, `ticks_ms`, `ticks_us`, `ticks_cpu`, `ticks_add`, `ticks_diff`. With `big-integers` also `time` and `time_ns` |
 | `sys` | `sys` | `argv`, `byteorder`, `exit`, `implementation`, `path`, `print_exception`, `version`, `version_info`. There is no `stdin`, `stdout`, `stderr`, `modules` or `platform` |

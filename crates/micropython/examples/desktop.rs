@@ -1,24 +1,32 @@
 //! Run a Python script from a file, with its arguments, and exit with its exit code.
 //!
 //! ```sh
-//! cargo run --example desktop --features import,sys,time,input,float -- script.py one two
+//! cargo run --example desktop --features import,files,sys,time,input,float -- script.py one two
 //! ```
 
-use std::fs::File;
-use std::io::{Read, Write};
+use std::collections::HashMap;
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Seek, Write};
 use std::mem::MaybeUninit;
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
 use micropython::{
-    ErrorNumber, FileNumber, Files, Host, Interpreter, Limits, OpenMode, PathKind, Status,
+    ErrorNumber, FileNumber, Files, Host, Interpreter, Limits, OpenMode, PathKind, SeekFrom, Status,
 };
 
 /// The connection to the operating system.
 struct Desktop {
     start: Instant,
-    /// `import` opens one file at a time.
-    file: Option<File>,
+    files: HashMap<u32, File>,
+    /// The number of the last file that was opened.
+    last: u32,
+}
+
+impl Desktop {
+    fn file(&mut self, file: FileNumber) -> Result<&mut File, ErrorNumber> {
+        self.files.get_mut(&file.0).ok_or(ErrorNumber::INPUT_OUTPUT)
+    }
 }
 
 fn number(error: std::io::Error) -> ErrorNumber {
@@ -77,19 +85,48 @@ impl Files for Desktop {
         })
     }
 
-    fn open(&mut self, path: &str, _: OpenMode) -> Result<FileNumber, ErrorNumber> {
-        self.file = Some(File::open(path).map_err(number)?);
-        Ok(FileNumber(0))
+    fn open(&mut self, path: &str, mode: OpenMode) -> Result<FileNumber, ErrorNumber> {
+        let mut file = OpenOptions::new()
+            .read(mode.read())
+            .write(mode.write())
+            .append(mode.append())
+            .create(mode.create())
+            .create_new(mode.create_new())
+            .truncate(mode.truncate())
+            .open(path)
+            .map_err(number)?;
+        if mode.append() {
+            file.seek(std::io::SeekFrom::End(0)).map_err(number)?;
+        }
+        self.last += 1;
+        self.files.insert(self.last, file);
+        Ok(FileNumber(self.last))
     }
 
-    fn read(&mut self, _: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
-        let file = self.file.as_mut().ok_or(ErrorNumber::INPUT_OUTPUT)?;
-        file.read(buffer).map_err(number)
+    fn read(&mut self, file: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+        self.file(file)?.read(buffer).map_err(number)
     }
 
-    fn close(&mut self, _: FileNumber) -> Result<(), ErrorNumber> {
-        self.file = None;
+    fn close(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
+        self.files.remove(&file.0);
         Ok(())
+    }
+
+    fn write(&mut self, file: FileNumber, data: &[u8]) -> Result<usize, ErrorNumber> {
+        self.file(file)?.write(data).map_err(number)
+    }
+
+    fn seek(&mut self, file: FileNumber, position: SeekFrom) -> Result<u64, ErrorNumber> {
+        let position = match position {
+            SeekFrom::Start(offset) => std::io::SeekFrom::Start(offset),
+            SeekFrom::End(offset) => std::io::SeekFrom::End(offset),
+            SeekFrom::Current(offset) => std::io::SeekFrom::Current(offset),
+        };
+        self.file(file)?.seek(position).map_err(number)
+    }
+
+    fn flush(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
+        self.file(file)?.flush().map_err(number)
     }
 }
 
@@ -108,7 +145,8 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let mut interpreter = Interpreter::new(&mut heap, limits)?;
     let mut host = Desktop {
         start: Instant::now(),
-        file: None,
+        files: HashMap::new(),
+        last: 0,
     };
     let code = interpreter.run(&mut host, |python| {
         let Err(error) = python.run_file(script, arguments) else {

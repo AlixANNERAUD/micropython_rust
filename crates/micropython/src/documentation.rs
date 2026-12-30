@@ -17,6 +17,10 @@ struct RunOnBareMetal;
 #[doc = include_str!("../documentation/how-to/import-files.md")]
 struct ImportFiles;
 
+#[cfg(feature = "files")]
+#[doc = include_str!("../documentation/how-to/give-files-to-scripts.md")]
+struct GiveFilesToScripts;
+
 #[doc = include_str!("../documentation/how-to/write-a-module.md")]
 struct WriteAModule;
 
