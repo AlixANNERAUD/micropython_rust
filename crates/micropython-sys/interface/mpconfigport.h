@@ -75,11 +75,12 @@ void micropython_write(const char *text, size_t length);
 // This function removes incomplete modules, then calls the function of MicroPython.
 #define mp_builtin___import__ micropython_import
 
-// `poll` runs at each jump of the bytecode and at each return of a function. A recursion
-// without a loop has only returns.
+// `poll` runs at each jump of the bytecode, at the start of each function and after each exception
+// that a function catches. A recursion can have no jump and no return: each call can end with an
+// exception.
 void micropython_poll(void);
 #define MICROPY_VM_HOOK_LOOP micropython_poll();
-#define MICROPY_VM_HOOK_RETURN micropython_poll();
+#define MICROPY_VM_HOOK_INIT micropython_poll();
 
 // The jump code of MicroPython for Xtensa does not support register windows. AddressSanitizer
 // supports only `longjmp`.

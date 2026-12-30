@@ -88,6 +88,8 @@ fn abort() {
         "while True: pass",
         "while True:\n  try:\n    while True: pass\n  except BaseException: pass\n  finally: print('no')",
         "def f(n):\n  if n: f(n - 1); f(n - 1)\nf(20)",
+        // No jump and no return: each call ends with an exception, at first from the stack limit.
+        "def f():\n  try: f()\n  finally: f()\nf()",
         "def g():\n  while True: yield 1\nsum(g())",
         "def g():\n  while True: yield 1\nsorted(range(9), key=lambda x: sum(g()))",
     ] {

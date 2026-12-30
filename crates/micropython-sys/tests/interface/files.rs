@@ -75,6 +75,8 @@ fn closes_the_file() {
 fn abort_in_a_module() {
     let mut host = host(&[("endless.py", "while True: pass")]);
     host.polls_before_stop = Some(50);
+    // The second script reaches the module before the next call of `poll`.
+    host.poll_interval = Some(20);
     with(&mut host, || {
         for _ in 0..2 {
             assert_eq!(execute("import endless").unwrap_err().status, ABORT);

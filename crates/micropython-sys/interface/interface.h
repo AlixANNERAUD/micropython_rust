@@ -81,8 +81,8 @@ typedef struct {
 int32_t micropython_start(void *heap, size_t length, void *stack_top, size_t stack_limit);
 void micropython_stop(void);
 // Set the functions and the stack for the calls until `micropython_leave`. The interpreter
-// calls `poll` once in `poll_interval` of these events: a jump or a return of the bytecode, an
-// output, a byte of input or a block of a file.
+// calls `poll` once in `poll_interval` of these events: a jump of the bytecode, the start of a
+// function, an exception that a function catches, an output, a byte of input or a block of a file.
 void micropython_enter(const micropython_functions_t *functions, void *host, void *stack_top, size_t stack_limit, uint32_t poll_interval);
 // Remove all cells. They are not valid after this call.
 void micropython_leave(void);
