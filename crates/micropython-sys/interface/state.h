@@ -4,6 +4,21 @@
 #include "interface.h"
 #include "py/mpconfig.h"
 
+#if defined(__wasm__)
+// A call of the virtual machine or of a Rust function that has not returned. See `webassembly.c`.
+typedef struct _micropython_activation_t {
+    struct _micropython_activation_t *outer;
+    // The blocks that existed before the activation have smaller stamps.
+    uint16_t first_stamp;
+    // The new blocks of the finished inner activations since the last safe point of this one, without
+    // the blocks of an activation that collected at its end.
+    size_t waiting;
+    // The number of new blocks and the number of collections at the start.
+    size_t allocated;
+    uint32_t collections;
+} micropython_activation_t;
+#endif
+
 typedef struct {
     const micropython_functions_t *functions;
     void *host;
@@ -19,6 +34,26 @@ typedef struct {
     bool entered;
     // The program lost a call that did not end. The state of the interpreter is not valid.
     bool interrupted;
+    #if defined(__wasm__)
+    bool collection_necessary;
+    // A block has the current stamp.
+    bool stamp_used;
+    // The stamp of each new block.
+    uint16_t stamp;
+    // One stamp for each block of the heap.
+    uint16_t *stamps;
+    // The innermost activation. The outermost one is `program`: no call is in progress.
+    micropython_activation_t *activation;
+    micropython_activation_t program;
+    // The number of new blocks that causes a collection.
+    size_t threshold;
+    uint32_t collections;
+    // The result of the last collection: the used blocks, the blocks that it kept only because they
+    // are older than its activation, and the first stamp of that activation.
+    size_t used;
+    size_t kept;
+    uint16_t kept_stamp;
+    #endif
 } micropython_state_t;
 
 // No function of the host runs, so `micropython_write_output` can call one.
@@ -39,6 +74,14 @@ void micropython_forget_incomplete_modules(void);
 static inline void micropython_keep_alive(const void *block) {
     __asm__ volatile ("" : : "r" (block) : "memory");
 }
+
+#if defined(__wasm__)
+// The start and the end of a call of the virtual machine or of a Rust function.
+void micropython_activate(micropython_activation_t *activation);
+void micropython_deactivate(void);
+// Take the space for the stamps from the heap. The result is the start of the other part.
+void *micropython_collector_start(void *heap, size_t *length);
+#endif
 
 #if defined(__XTENSA_WINDOWED_ABI__)
 // Write the registers of all callers to the stack.

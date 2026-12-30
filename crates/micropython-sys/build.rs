@@ -369,6 +369,21 @@ fn main() {
     }
     generate(&build, &manifest, &output, &sources);
 
+    if target.architecture == "wasm32" {
+        // `interface/webassembly.c` has the functions with the usual names: they call these.
+        let collector = micropython.join("py/gc.c");
+        sources.retain(|path| *path != collector);
+        for object in build
+            .clone()
+            .define("gc_alloc", "micropython_gc_alloc")
+            .define("gc_realloc", "micropython_gc_realloc")
+            .file(collector)
+            .compile_intermediates()
+        {
+            build.object(object);
+        }
+    }
+
     let (checked_sources, mut others): (Vec<_>, Vec<_>) = sources
         .iter()
         .partition(|path| CHECKED_SOURCES.iter().any(|name| path.ends_with(name)));

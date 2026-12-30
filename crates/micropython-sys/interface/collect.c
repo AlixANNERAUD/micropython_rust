@@ -4,6 +4,9 @@
 #include "py/gc.h"
 #include "py/mpstate.h"
 
+// `webassembly.c` has the collector for WebAssembly.
+#if !defined(__wasm__)
+
 // Scan the stack from this frame to `stack_top`. This reads the frames of all callers, so
 // AddressSanitizer must not check it. Each word goes through a local variable: the functions
 // of MicroPython then read no memory that the sanitizer protects.
@@ -33,3 +36,5 @@ void gc_collect(void) {
     __asm__ volatile ("" ::: "memory");
     gc_collect_end();
 }
+
+#endif

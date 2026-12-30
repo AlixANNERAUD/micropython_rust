@@ -82,9 +82,20 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
         return MICROPYTHON_STACK;
     }
     micropython_state.running = true;
+    #if defined(__wasm__)
+    micropython_safe_point();
+    #endif
 
     // Allocate the cell first: an exception then always has a place.
     micropython_cell_t *cell = m_new_obj_maybe(micropython_cell_t);
+    #if defined(__wasm__)
+    if (cell == NULL) {
+        // The allocator asked for a collection.
+        micropython_safe_point();
+        cell = m_new_obj_maybe(micropython_cell_t);
+    }
+    micropython_activation_t *activation = micropython_state.activation;
+    #endif
     if (cell == NULL) {
         micropython_state.running = false;
         return MICROPYTHON_MEMORY;
@@ -126,6 +137,9 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
     mp_locals_set(locals);
     MP_STATE_THREAD(gc_lock_depth) = lock_depth;
     nlr_set_abort(outer_abort);
+    #if defined(__wasm__)
+    micropython_state.activation = activation;
+    #endif
     if (outer_abort == NULL) {
         micropython_state.aborting = false;
         #if MICROPY_ENABLE_EXTERNAL_IMPORT
@@ -171,6 +185,14 @@ static mp_obj_t start_body(const request_t *request) {
     return MP_OBJ_NULL;
 }
 
+// The collector needs one byte of its table, one byte after it, and four aligned blocks. On
+// WebAssembly, the stamps take 1/8 of the heap first.
+#if defined(__wasm__)
+#define MINIMUM_HEAP (7 * MICROPY_BYTES_PER_GC_BLOCK)
+#else
+#define MINIMUM_HEAP (6 * MICROPY_BYTES_PER_GC_BLOCK)
+#endif
+
 int32_t micropython_start(void *heap, size_t length, void *stack_top, size_t stack_limit) {
     micropython_stop();
     #if defined(__wasm__)
@@ -179,8 +201,7 @@ int32_t micropython_start(void *heap, size_t length, void *stack_top, size_t sta
         return MICROPYTHON_STACK;
     }
     #endif
-    // The collector needs one byte of its table, one byte after it, and four aligned blocks.
-    if (length < 6 * MICROPY_BYTES_PER_GC_BLOCK) {
+    if (length < MINIMUM_HEAP) {
         return MICROPYTHON_MEMORY;
     }
     set_stack(stack_top, stack_limit);
@@ -189,8 +210,11 @@ int32_t micropython_start(void *heap, size_t length, void *stack_top, size_t sta
     // byte must be in the memory of the program when the array is at the end of the heap.
     length--;
     #endif
+    #if defined(__wasm__)
+    heap = micropython_collector_start(heap, &length);
+    #endif
     gc_init(heap, (uint8_t *)heap + length);
-    #if MICROPY_GC_ALLOC_THRESHOLD
+    #if MICROPYTHON_FEATURE_COLLECT_ALWAYS
     MP_STATE_MEM(gc_alloc_threshold) = 0;
     #endif
     micropython_cell_t *result;
@@ -218,6 +242,13 @@ void micropython_enter(const micropython_functions_t *functions, void *host, voi
     micropython_state.aborting &= !micropython_state.interrupted;
     // With a limit of 0, `protect` refuses each call.
     set_stack(stack_top, micropython_state.interrupted ? 0 : stack_limit);
+    #if defined(__wasm__)
+    // Old addresses here can keep garbage alive. `webassembly.c` has the reason.
+    void *volatile *slot = (void *volatile *)((char *)MP_STATE_THREAD(stack_top) - MP_STATE_THREAD(stack_limit));
+    for (; slot < (void *volatile *)__builtin_frame_address(0); slot++) {
+        *slot = NULL;
+    }
+    #endif
 }
 
 void micropython_leave(void) {
@@ -229,6 +260,13 @@ void micropython_leave(void) {
 
 // Run a script.
 
+// The parser has no safe point, so a collection before it makes the memory free that it needs.
+#if defined(__wasm__)
+#define PREPARE_PARSER() micropython_state.collection_necessary = true
+#else
+#define PREPARE_PARSER()
+#endif
+
 static mp_obj_t run_source_body(const request_t *request) {
     mp_lexer_t *lexer = mp_lexer_new_from_str_len(MP_QSTR__lt_string_gt_, request->data, request->length, 0);
     return mp_parse_compile_execute(lexer, request->kind, MAIN_DICTIONARY, MAIN_DICTIONARY);
@@ -236,6 +274,7 @@ static mp_obj_t run_source_body(const request_t *request) {
 
 int32_t micropython_run_source(const uint8_t *source, size_t length, bool evaluate, micropython_cell_t **result) {
     request_t request = { .data = source, .length = length, .kind = evaluate ? MP_PARSE_EVAL_INPUT : MP_PARSE_FILE_INPUT };
+    PREPARE_PARSER();
     return protect(run_source_body, &request, result);
 }
 
@@ -285,6 +324,7 @@ static mp_obj_t run_file_body(const request_t *request) {
 
 int32_t micropython_run_file(const uint8_t *path, size_t length, const micropython_cell_t *arguments, micropython_cell_t **result) {
     request_t request = { .data = path, .length = length, .value = arguments };
+    PREPARE_PARSER();
     return protect(run_file_body, &request, result);
 }
 
@@ -324,6 +364,15 @@ static mp_obj_t new_rust_object(const mp_obj_type_t *type, const void *pointer) 
     return MP_OBJ_FROM_PTR(object);
 }
 
+// The start and the end of a call of a Rust function, which can call the interface.
+#if defined(__wasm__)
+#define START_CALL() micropython_activation_t activation; micropython_activate(&activation); micropython_state.running = false
+#define END_CALL() micropython_state.running = true; micropython_deactivate()
+#else
+#define START_CALL() micropython_state.running = false
+#define END_CALL() micropython_state.running = true
+#endif
+
 // The Rust function has returned, so a jump is possible.
 static mp_obj_t finish_call(int32_t status, micropython_cell_t *result) {
     mp_obj_t object = MP_OBJ_NULL;
@@ -352,9 +401,9 @@ static mp_obj_t function_call(mp_obj_t self, size_t count, size_t keyword_count,
     mp_arg_check_num(count, keyword_count, 0, MP_OBJ_FUN_ARGS_MAX, false);
     const rust_object_t *function = MP_OBJ_TO_PTR(self);
     micropython_cell_t *result = NULL;
-    micropython_state.running = false;
+    START_CALL();
     int32_t status = micropython_state.functions->call(function->pointer, arguments, count, &result);
-    micropython_state.running = true;
+    END_CALL();
     // `micropython_argument` uses an address inside the array.
     micropython_keep_alive(arguments);
     mp_obj_t object = finish_call(status, result);
@@ -371,9 +420,9 @@ static mp_obj_t table_call(mp_obj_t self, size_t count, size_t keyword_count, co
     const byte *text = qstr_data(name, &length);
     const rust_object_t *table = MP_OBJ_TO_PTR(self);
     micropython_cell_t *result = NULL;
-    micropython_state.running = false;
+    START_CALL();
     int32_t status = micropython_state.functions->lookup(table->pointer, text, length, &result);
-    micropython_state.running = true;
+    END_CALL();
     mp_obj_t object = finish_call(status, result);
     if (object == MP_OBJ_NULL) {
         mp_raise_msg_varg(&mp_type_AttributeError, MP_ERROR_TEXT("module has no attribute '%q'"), name);

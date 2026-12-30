@@ -1,6 +1,8 @@
 //! A full heap.
 
 use std::cell::Cell;
+use std::hint::black_box;
+use std::ops::Range;
 #[cfg(feature = "import")]
 use std::sync::LazyLock;
 
@@ -125,25 +127,98 @@ fn each_size() {
     }
 }
 
+/// Run a program with heaps of many sizes. It gets a function that writes the free part of the stack,
+/// so that the result does not depend on the words that earlier calls left there.
+///
+/// On WebAssembly, these words get addresses of the heap, and must keep no object. On other targets,
+/// the collector reads the complete stack, and the words get 0.
+fn at_many_sizes(mut program: impl FnMut(usize, &mut Interpreter, &dyn Fn())) {
+    #[inline(never)]
+    fn write_stack(heap: Range<usize>) {
+        let mut words = [0usize; 40 * 1024 / size_of::<usize>()];
+        if cfg!(target_family = "wasm") {
+            for (word, address) in words.iter_mut().zip(heap.step_by(16).cycle()) {
+                *word = address;
+            }
+        }
+        black_box(&words);
+    }
+    let _lock = lock();
+    for size in (16 * 1024..48 * 1024).step_by(1048) {
+        let mut heap = heap(size);
+        let start = heap.as_ptr().addr().next_multiple_of(16);
+        let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+        // Also the frame of `Interpreter::run`.
+        write_stack(start..start + size);
+        program(size, &mut interpreter, &|| write_stack(start..start + size));
+    }
+}
+
+const FILL: &str = "def fill():\n  a = []\n  while True: a.append([a])\n";
+
 /// The memory of a script is free after an error, if nothing refers to it.
 #[test]
 fn usable_after_an_error() {
-    let _lock = lock();
-    let mut heap = heap(32 * 1024);
-    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
-    for _ in 0..20 {
+    at_many_sizes(|size, interpreter, write_stack| {
+        for round in 0..3 {
+            interpreter.run(&mut TestHost::default(), |python| {
+                python.execute(FILL).unwrap();
+                let error = python.execute("fill()").unwrap_err();
+                assert!(matches!(error, Error::Memory), "{error}");
+                write_stack();
+                // A script can catch the error.
+                for script in ["try: fill()\nexcept MemoryError: pass", "b = [0] * 100"] {
+                    let result = python.execute(script);
+                    assert!(result.is_ok(), "{size}, round {round}: {script}");
+                }
+                assert!(!python.object(1).unwrap().to_string().is_empty());
+            });
+        }
+    });
+}
+
+/// The arguments of a call are free after the call. On other targets, the collector reads more of the
+/// stack, and an old word can keep them.
+#[cfg(target_family = "wasm")]
+#[test]
+fn large_arguments() {
+    at_many_sizes(|size, interpreter, write_stack| {
         interpreter.run(&mut TestHost::default(), |python| {
-            let error = python
-                .execute("def fill():\n  a = []\n  while True: a.append([a])\nfill()")
-                .unwrap_err();
-            assert!(matches!(error, Error::Memory), "{error}");
-            // A script can catch the error.
-            python
-                .execute("try: fill()\nexcept MemoryError: pass")
-                .unwrap();
-            assert!(!python.object(1).unwrap().to_string().is_empty());
+            python.execute("def function(*items): pass").unwrap();
+            write_stack();
+            for count in 1..9 {
+                // Half of the heap.
+                let list = python.evaluate(&format!("[0] * {}", size / 2 / size_of::<usize>()));
+                let list = list.unwrap_or_else(|error| panic!("{size}, {count}: {error}"));
+                let arguments: Vec<&dyn ToObject> = (0..count).map(|_| &list as _).collect();
+                let function = python.global("function").unwrap().unwrap();
+                function.call(&arguments).unwrap();
+            }
         });
-    }
+    });
+}
+
+/// The memory is also free before the call ends that catches the error. A function and not a script:
+/// during a script, MicroPython keeps the old address of the syntax tree on the stack.
+#[cfg(target_family = "wasm")]
+#[test]
+fn usable_in_the_same_call() {
+    at_many_sizes(|size, interpreter, write_stack| {
+        for round in 0..3 {
+            write_stack();
+            interpreter.run(&mut TestHost::default(), |python| {
+                python.execute(FILL).unwrap();
+                python
+                    .execute(
+                        "def function():\n  for i in range(3):\n    try: fill()\n    except MemoryError: pass\n    \
+                         for j in range(2): pass\n    b = [0] * 100",
+                    )
+                    .unwrap();
+                let result = python.global("function").unwrap().unwrap().call(&[]);
+                assert!(result.is_ok(), "{size}, round {round}");
+            });
+        }
+    });
 }
 
 /// A full heap while Rust makes objects.

@@ -106,8 +106,21 @@ void micropython_write(const char *text, size_t length);
 // that a function catches. A recursion can have no jump and no return: each call can end with an
 // exception.
 void micropython_poll(void);
-#define MICROPY_VM_HOOK_LOOP micropython_poll();
 #define MICROPY_VM_HOOK_INIT micropython_poll();
+#if defined(__wasm__)
+// The collector runs only at safe points. `webassembly.c` has the reason. It counts the new blocks,
+// and it has a function around the virtual machine.
+#undef MICROPY_GC_ALLOC_THRESHOLD
+#define MICROPY_GC_ALLOC_THRESHOLD (1)
+#define MICROPY_WRAP_MP_EXECUTE_BYTECODE(name) micropython_execute
+void micropython_safe_point(void);
+// If a mark stack is full, a collection reads the table of the complete heap again. A list with more
+// objects than this fills it. There are many collections, and 16 KB is little memory here.
+#define MICROPY_ALLOC_GC_STACK_SIZE (4096)
+#define MICROPY_VM_HOOK_LOOP micropython_poll(); micropython_safe_point();
+#else
+#define MICROPY_VM_HOOK_LOOP micropython_poll();
+#endif
 
 // The jump code of MicroPython for Xtensa does not support register windows. AddressSanitizer
 // supports only `longjmp`.
