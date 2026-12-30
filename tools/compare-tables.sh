@@ -8,7 +8,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 package="$root/crates/micropython-sys"
 work="$root/target/compare-tables"
 scripts="$package/micropython/py"
-tag="v$(sed -n 's/^version = ".*+micropython\.\(.*\)"$/\1/p' "$package/Cargo.toml")"
+tag="v$(sed -n 's/^version = ".*+micropython\.\(.*\)"$/\1/p' "$root/Cargo.toml")"
 cargo="${CARGO:-cargo}"
 
 rm -rf "$work"

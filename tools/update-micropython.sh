@@ -3,7 +3,7 @@
 # Usage: tools/update-micropython.sh v1.29.0
 #
 # tools/update-micropython.sh --check
-# fails if the submodule is not at the commit of the release that the version of `micropython-sys`
+# fails if the submodule is not at the commit of the release that the version of the crates
 # names, if the submodule has local changes, or if a file changed that the collector for WebAssembly
 # depends on. It needs the network if the tag is not there.
 set -eu
@@ -11,7 +11,7 @@ set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 path=crates/micropython-sys/micropython
 submodule="$root/$path"
-manifest="$root/crates/micropython-sys/Cargo.toml"
+manifest="$root/Cargo.toml"
 
 fail() {
   echo "$1" >&2
@@ -81,11 +81,11 @@ else
   git -C "$submodule" -c advice.detachedHead=false checkout --quiet "$tag"
   sed "s/^\(version = \".*+micropython\.\).*\"$/\1${tag#v}\"/" "$manifest" > "$manifest.new"
   mv "$manifest.new" "$manifest"
-  # `Cargo.lock` records the version too.
-  cargo update --quiet --manifest-path "$root/Cargo.toml" --package micropython-sys
+  # Each `Cargo.lock` records the version too.
+  for workspace in . emulation fuzz webassembly; do
+    cargo update --quiet --manifest-path "$root/$workspace/Cargo.toml" --package micropython --package micropython-sys
+  done
   git -C "$root" add "$path"
   echo "Updated to $tag. Compare interface/mpconfigport.h with the release notes, compare the"
   echo "file list of Cargo.toml with py/, then run: mise run check"
-  echo "Before a publication, increase the version number of micropython-sys: crates.io ignores the"
-  echo "build metadata after the plus sign, which names the release of MicroPython."
 fi

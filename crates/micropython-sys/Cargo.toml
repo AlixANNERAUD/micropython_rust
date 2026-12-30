@@ -1,6 +1,6 @@
 [package]
 name = "micropython-sys"
-version = "0.1.1+micropython.1.29.0"
+version.workspace = true
 description = "MicroPython sources, build script and a narrow C interface"
 links = "micropython"
 keywords = ["micropython", "python", "interpreter", "embedded", "ffi"]
