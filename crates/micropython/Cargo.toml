@@ -9,6 +9,10 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+# `micropython` has no feature that is for tests only, so docs.rs can show each item.
+[package.metadata.docs.rs]
+all-features = true
+
 [features]
 import = ["micropython-sys/import"]
 float = ["micropython-sys/float"]
