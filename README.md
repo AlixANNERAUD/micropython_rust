@@ -10,14 +10,14 @@
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
 > [!NOTE]
-> **Not on crates.io yet.** Use the crates from a Git clone: see the
-> [tutorial](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/tutorials/first-script.md). The API can change before the first release.
+> **Version 0.1.** The API can change before version 1.0.
 
 **Run Python scripts inside your Rust program. No `unsafe` in your code, no operating system, no allocator needed.**
 `micropython` embeds the [MicroPython](https://micropython.org) interpreter in Rust firmware and applications. It is a
-safe `no_std` API for scripting on a microcontroller (ESP32, STM32 and other Cortex-M, RISC-V) or on a desktop. Your
-program gives the interpreter a buffer, a place to print and the Rust functions that scripts can call. You can then
-change a script without a new firmware build. This is an independent project, not a part of the MicroPython project.
+safe `no_std` API for scripting on a microcontroller (ESP32, STM32 and other Cortex-M, RISC-V), on a desktop or in a
+web browser. Your program gives the interpreter a buffer, a place to print and the Rust functions that scripts can call.
+You can then change a script without a new firmware build. This is an independent project, not a part of the
+MicroPython project.
 
 ```rust
 use core::mem::MaybeUninit;
@@ -82,7 +82,7 @@ fn main() -> Result<(), SetupError> {
 | Build | Cargo and a C compiler for your target. No Python, `make`, `bindgen` or network |
 | Input and output | Only through your `Host` implementation: text, files, clocks and sleep |
 | Control | The interpreter calls your `poll` function while a script runs. It can stop the script |
-| Targets | Cortex-M, RISC-V, Xtensa (ESP32) and Linux. Microcontrollers are tested in emulation only, not on real hardware: see [their status](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/reference/targets.md) |
+| Targets | Cortex-M, RISC-V, Xtensa (ESP32), WebAssembly and Linux. Microcontrollers are tested in emulation only, not on real hardware. Cortex-M0+ and Cortex-M33 are only built. Safari is not tested. See [the status of each target](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/reference/targets.md) |
 
 ## Why embed MicroPython in Rust?
 
@@ -99,18 +99,14 @@ project puts a safe Rust API in front of it.
 
 ## Installation
 
-You need Rust 1.85 or later, Git and a C compiler for your target, such as `arm-none-eabi-gcc` for Cortex-M.
+You need Rust 1.85 or later and a C compiler for your target, such as `arm-none-eabi-gcc` for Cortex-M. In the folder
+of your program:
 
 ```sh
-git clone https://github.com/AlixANNERAUD/micropython_rust
-git -C micropython_rust submodule update --init
+cargo add micropython
 ```
 
-Do not add `--recursive`. Then, in the folder of your program, beside the clone:
-
-```sh
-cargo add --path ../micropython_rust/crates/micropython
-```
+The [tutorial](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/tutorials/first-script.md) starts from an empty folder.
 
 | Crate | What it is |
 | --- | --- |
@@ -121,6 +117,7 @@ cargo add --path ../micropython_rust/crates/micropython
 
 - **Tutorial:** [how to embed Python in a Rust program](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/tutorials/first-script.md), from an empty folder.
 - **How-to guides:** [bare metal](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/how-to/run-on-bare-metal.md),
+  [web browser](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/how-to/run-in-a-web-browser.md),
   [import files](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/how-to/import-files.md),
   [Python modules in Rust](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/how-to/write-a-module.md),
   [stop a script](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/how-to/stop-a-script.md) and [more](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/README.md#how-to-guides).
@@ -132,8 +129,11 @@ cargo add --path ../micropython_rust/crates/micropython
 
 ## Is it safe to run untrusted scripts?
 
-No. The API protects your Rust program from its own mistakes. A script that you do not trust can corrupt memory: read
-the [threat model](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/explanation/threat-model.md).
+No. **Run only scripts that you trust.** The API protects your Rust program from its own mistakes. A script that you do
+not trust can corrupt memory. One such fault has no workaround
+([issue 15](https://github.com/AlixANNERAUD/micropython_rust/issues/15)). The known faults have the label
+[`upstream`](https://github.com/AlixANNERAUD/micropython_rust/issues?q=label%3Aupstream). Read the
+[threat model](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/explanation/threat-model.md).
 
 ## Contributing
 

@@ -7,34 +7,21 @@ You need:
 
 - a computer with Linux;
 - Rust 1.85 or later, with Cargo;
-- a C compiler (`cc`);
-- Git.
+- a C compiler (`cc`).
 
 You do not install Python.
 
-## 1. Get the crates
-
-The crates are not on crates.io. Make an empty folder, and get the source in it:
-
-```sh
-mkdir embed-python
-cd embed-python
-git clone https://github.com/AlixANNERAUD/micropython_rust
-git -C micropython_rust submodule update --init
-```
-
-The last command gets the source of MicroPython. It can take some minutes. Do not add `--recursive`: it gets about
-1.2 GB that the build does not need.
-
-## 2. Make a program
+## 1. Make a program
 
 ```sh
 cargo new hello-python
 cd hello-python
-cargo add --path ../micropython_rust/crates/micropython
+cargo add micropython
 ```
 
-## 3. Run one line of Python
+The crate contains the sources of MicroPython.
+
+## 2. Run one line of Python
 
 Replace the content of `src/main.rs` with this program:
 
@@ -82,7 +69,7 @@ Hello from Python
 You have a Python interpreter in your program. The script has no function to open files or to use the network. This
 is not a sandbox: run only scripts that you trust. See [the threat model](../explanation/threat-model.md).
 
-## 4. Write the script in a file
+## 3. Write the script in a file
 
 Make the file `script.py` in the folder `hello-python`, beside `Cargo.toml`:
 
@@ -98,7 +85,7 @@ else:
 
 The module `sensor` does not exist yet. Your program makes it in the next step.
 
-## 5. Call Rust from Python
+## 4. Call Rust from Python
 
 Replace the content of `src/main.rs` with this program:
 
@@ -143,11 +130,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut interpreter = Interpreter::new(&mut heap, Limits::default())?;
     interpreter.register(&SENSOR)?;
 
-    interpreter.run(&mut Console, |python| {
+    interpreter.run(&mut Console, |mut python| {
         if let Err(error) = python.execute(&script) {
-            let mut traceback = String::new();
-            let _ = error.write_traceback(&mut traceback);
-            eprint!("{traceback}");
+            // Write the error where the script prints, with its traceback.
+            let _ = error.write_traceback(&mut python);
         }
     });
     Ok(())
@@ -168,7 +154,7 @@ The temperature is 21
 
 Python called your Rust function `temperature`, and read your constant `LIMIT`.
 
-## 6. Change the script
+## 5. Change the script
 
 In `script.py`, change the line that starts with `value =` to:
 
@@ -184,7 +170,7 @@ Too hot
 
 You changed the behaviour of the program without a new build.
 
-## 7. Make an error
+## 6. Make an error
 
 Add this line at the end of `script.py`:
 

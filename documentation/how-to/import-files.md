@@ -6,7 +6,7 @@ memory.
 ## 1. Turn on the features
 
 ```sh
-cargo add micropython --features import,sys --path ../micropython_rust/crates/micropython
+cargo add micropython --features import,sys
 ```
 
 `import` adds `import` and `Python::run_file`. With `sys`, a script that `run_file` runs imports the files of its own
