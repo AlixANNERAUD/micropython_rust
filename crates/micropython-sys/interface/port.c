@@ -182,12 +182,20 @@ int micropython_read_line(vstr_t *line, const char *prompt) {
 #define SLEEP_SLICE_MICROSECONDS (10000)
 
 static void sleep_microseconds(uint64_t microseconds) {
-    do {
+    uint64_t before = HOST(monotonic);
+    for (;;) {
         uint32_t slice = MIN(microseconds, SLEEP_SLICE_MICROSECONDS);
         HOST(sleep, slice);
-        microseconds -= slice;
         check_poll();
-    } while (microseconds > 0);
+        uint64_t now = HOST(monotonic);
+        // A host can have no clock, or a clock with long steps. The requested time then counts.
+        uint64_t passed = now > before ? now - before : slice;
+        if (passed >= microseconds) {
+            return;
+        }
+        microseconds -= passed;
+        before = now;
+    }
 }
 
 void mp_hal_delay_us(mp_uint_t microseconds) {
