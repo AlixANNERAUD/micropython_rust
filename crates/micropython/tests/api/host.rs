@@ -228,7 +228,7 @@ fn enter(count: &mut usize) {
 impl Host for Enters {
     fn write(&mut self, text: &[u8]) {
         enter(&mut self.writes);
-        self.host.write(text);
+        Host::write(&mut self.host, text);
     }
     fn files(&mut self) -> Option<&mut dyn Files> {
         Some(self)

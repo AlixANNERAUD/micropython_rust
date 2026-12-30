@@ -17,6 +17,7 @@ targets = ["x86_64-unknown-linux-gnu"]
 
 [features]
 import = ["micropython-sys/import"]
+files = ["micropython-sys/files"]
 float = ["micropython-sys/float"]
 big-integers = ["micropython-sys/big-integers"]
 json = ["micropython-sys/json"]

@@ -26,6 +26,10 @@ typedef struct {
     uint32_t poll_count;
     // An abort started, and the outermost entry from Rust has not returned yet.
     bool aborting;
+    #if MICROPYTHON_FEATURE_FILES
+    // The number of calls of `micropython_enter`.
+    uint32_t run;
+    #endif
     // The parser reads the file with the number `file`.
     bool file_open;
     uint32_t file;
@@ -65,6 +69,12 @@ typedef struct {
 
 extern micropython_state_t micropython_state;
 
+#define HOST(function, ...) micropython_state.functions->function(micropython_state.host, ##__VA_ARGS__)
+
+// True if the result of the host is `-EAGAIN` and the program did not stop the script. Then call the host again.
+bool micropython_wait_for_host(int32_t result);
+// The error number in a negative result of the host.
+int32_t micropython_error_number(int32_t result);
 // Stop the script. The jump goes to the innermost entry from Rust.
 MP_NORETURN void micropython_abort(void);
 // Close the file that the parser did not close, if there is one.

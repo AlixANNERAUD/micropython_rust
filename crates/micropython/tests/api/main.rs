@@ -17,6 +17,8 @@ mod memory;
 #[cfg(feature = "extended-methods")]
 mod methods;
 mod modules;
+#[cfg(feature = "files")]
+mod open;
 #[cfg(unix)]
 mod panics;
 mod printing;

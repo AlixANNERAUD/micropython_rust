@@ -29,8 +29,15 @@ enum { MICROPYTHON_LIST, MICROPYTHON_DICTIONARY };
 // PRINT_EXCEPTION is the type and the message.
 enum { MICROPYTHON_PRINT_STRING, MICROPYTHON_PRINT_REPRESENTATION, MICROPYTHON_PRINT_EXCEPTION, MICROPYTHON_PRINT_TRACEBACK };
 enum { MICROPYTHON_PATH_DIRECTORY, MICROPYTHON_PATH_FILE };
-// The bits of the mode of `open`.
-enum { MICROPYTHON_OPEN_READ = 1 };
+// The bits of the mode of `open`. CREATE_NEW: the file must not exist.
+enum {
+    MICROPYTHON_OPEN_READ = 1,
+    MICROPYTHON_OPEN_WRITE = 2,
+    MICROPYTHON_OPEN_APPEND = 4,
+    MICROPYTHON_OPEN_CREATE = 8,
+    MICROPYTHON_OPEN_CREATE_NEW = 16,
+    MICROPYTHON_OPEN_TRUNCATE = 32,
+};
 enum {
     MICROPYTHON_BASE_EXCEPTION,
     MICROPYTHON_ATTRIBUTE_ERROR,
@@ -65,6 +72,14 @@ typedef struct {
     // `read` returns the number of bytes, and 0 at the end of the file.
     int32_t (*read)(void *host, uint32_t file, uint8_t *buffer, size_t length);
     int32_t (*close)(void *host, uint32_t file);
+    #if MICROPYTHON_FEATURE_FILES
+    // `write_file` returns the number of bytes.
+    int32_t (*write_file)(void *host, uint32_t file, const uint8_t *data, size_t length);
+    // `origin` is 0 for the start of the file, 1 for the present position, 2 for the end. On success,
+    // `seek` writes the new position.
+    int32_t (*seek)(void *host, uint32_t file, int64_t offset, int32_t origin, uint64_t *position);
+    int32_t (*flush)(void *host, uint32_t file);
+    #endif
     // Microseconds of a clock that never goes back.
     uint64_t (*monotonic)(void *host);
     // Seconds since 1970, or a negative number if there is no wall clock.

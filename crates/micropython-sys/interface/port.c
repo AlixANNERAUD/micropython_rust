@@ -12,8 +12,6 @@
 
 micropython_state_t micropython_state;
 
-#define HOST(function, ...) micropython_state.functions->function(micropython_state.host, ##__VA_ARGS__)
-
 // Each entry from Rust sets a jump point first, so nothing can call this function.
 MP_NORETURN void nlr_jump_fail(void *value) {
     (void)value;
@@ -53,6 +51,19 @@ void micropython_write(const char *text, size_t length) {
     micropython_poll();
 }
 
+bool micropython_wait_for_host(int32_t result) {
+    if (result != -MP_EAGAIN) {
+        return false;
+    }
+    check_poll();
+    return true;
+}
+
+int32_t micropython_error_number(int32_t result) {
+    // The negation of INT32_MIN does not fit.
+    return result == INT32_MIN ? MP_EIO : -result;
+}
+
 mp_obj_t micropython_import(size_t count, const mp_obj_t *arguments) {
     micropython_forget_incomplete_modules();
     return mp_builtin___import___default(count, arguments);
@@ -71,15 +82,6 @@ typedef struct {
     uint8_t data[FILE_BLOCK_SIZE];
 } file_reader_t;
 
-// True if the host is not ready, and the program did not stop the script. Then call the host again.
-static bool wait_for_host(int32_t result) {
-    if (result != -MP_EAGAIN) {
-        return false;
-    }
-    check_poll();
-    return true;
-}
-
 // This function runs after an abort or an exception, so it does not wait for the host.
 void micropython_close_file(void) {
     if (micropython_state.file_open) {
@@ -88,20 +90,15 @@ void micropython_close_file(void) {
     }
 }
 
-// The error number in a negative result of the host. The negation of INT32_MIN does not fit.
-static int32_t error_number(int32_t result) {
-    return result == INT32_MIN ? MP_EIO : -result;
-}
-
 // Read bytes into the free part of the block.
 static void read_block(file_reader_t *reader) {
     int32_t space = FILE_BLOCK_SIZE - reader->length;
     int32_t length;
     do {
         length = HOST(read, micropython_state.file, reader->data + reader->length, space);
-    } while (wait_for_host(length));
+    } while (micropython_wait_for_host(length));
     if (length < 0 || length > space) {
-        mp_raise_OSError(length < 0 ? error_number(length) : MP_EIO);
+        mp_raise_OSError(length < 0 ? micropython_error_number(length) : MP_EIO);
     }
     reader->length += length;
     reader->end = length == 0;
@@ -122,7 +119,7 @@ static mp_uint_t file_read_byte(void *data) {
 static void file_close(void *data) {
     // During an abort, do not wait. `file_open` stays true, and the outermost entry closes the file.
     if (!micropython_state.aborting) {
-        while (wait_for_host(HOST(close, micropython_state.file))) {
+        while (micropython_wait_for_host(HOST(close, micropython_state.file))) {
         }
         micropython_state.file_open = false;
     }
@@ -144,9 +141,9 @@ mp_lexer_t *mp_lexer_new_from_file(qstr name) {
     int32_t error;
     do {
         error = HOST(open, path, length, MICROPYTHON_OPEN_READ, &micropython_state.file);
-    } while (wait_for_host(error));
+    } while (micropython_wait_for_host(error));
     if (error < 0) {
-        mp_raise_OSError_with_filename(error_number(error), (const char *)path);
+        mp_raise_OSError_with_filename(micropython_error_number(error), (const char *)path);
     }
     micropython_state.file_open = true;
     // Skip a UTF-8 byte order mark. One call of `read` can give less than its three bytes.
@@ -163,7 +160,7 @@ mp_import_stat_t mp_import_stat(const char *path) {
     int32_t kind;
     do {
         kind = HOST(path_kind, (const uint8_t *)path, strlen(path));
-    } while (wait_for_host(kind));
+    } while (micropython_wait_for_host(kind));
     switch (kind) {
         case MICROPYTHON_PATH_DIRECTORY:
             return MP_IMPORT_STAT_DIR;
@@ -176,10 +173,9 @@ mp_import_stat_t mp_import_stat(const char *path) {
 
 #endif
 
-#if MICROPY_PY_IO
+#if MICROPY_PY_IO && !MICROPYTHON_FEATURE_FILES
 
-// `json` needs the `io` module, and that module needs this function. Scripts have no access to
-// files.
+// `json` needs the `io` module, and that module needs this function. `files.c` has the other one.
 mp_obj_t mp_builtin_open(size_t count, const mp_obj_t *arguments, mp_map_t *keywords) {
     (void)count;
     (void)arguments;

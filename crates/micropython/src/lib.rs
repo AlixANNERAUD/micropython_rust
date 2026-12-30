@@ -77,6 +77,7 @@
 //! | Feature | Python |
 //! | --- | --- |
 //! | `import` | `import` of files, and `Python::run_file` |
+//! | `files` | Function `open` and the object of an open file, and module `io` |
 //! | `float` | `float` |
 //! | `big-integers` | Integers of any size |
 //! | `json` | Module `json` |
@@ -117,7 +118,7 @@ mod python;
 
 pub use convert::{FromObject, ToObject};
 pub use error::{Error, ExceptionKind};
-pub use files::{FileNumber, Files, OpenMode, PathKind, Status};
+pub use files::{FileNumber, Files, OpenMode, PathKind, SeekFrom, Status};
 pub use host::{ErrorNumber, Host};
 pub use interpreter::{Interpreter, Limits, SetupError};
 pub use module::{Arguments, Callable, Function, Module, Value};
