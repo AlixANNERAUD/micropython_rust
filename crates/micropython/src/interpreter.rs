@@ -1,0 +1,234 @@
+//! The interpreter: start, stop and run.
+
+use core::fmt;
+use core::marker::PhantomData;
+use core::mem::MaybeUninit;
+use core::sync::atomic::{AtomicBool, Ordering};
+
+use micropython_sys as sys;
+
+use crate::Python;
+use crate::host::{FUNCTIONS, Host};
+
+/// True while an [`Interpreter`] exists. The state of MicroPython is one global variable.
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// Set the mark. The result is false if it is set already.
+#[cfg(target_has_atomic = "8")]
+fn acquire() -> bool {
+    !ACTIVE.swap(true, Ordering::Acquire)
+}
+
+/// Set the mark, on a target that can only load and store. The result is false if it is set
+/// already, and for all callers but one if several run at the same time.
+///
+/// Each caller that runs now has its own address. A caller gets the mark only if no other caller
+/// wrote its address between the first line and the last line. A caller that comes later finds the
+/// mark. If a caller loses at the last line, nobody can know if the mark has an owner: it stays.
+#[cfg(not(target_has_atomic = "8"))]
+fn acquire() -> bool {
+    use core::sync::atomic::AtomicUsize;
+    static CANDIDATE: AtomicUsize = AtomicUsize::new(0);
+
+    let marker = 0u8;
+    let candidate = (&raw const marker).addr();
+    CANDIDATE.store(candidate, Ordering::SeqCst);
+    if ACTIVE.load(Ordering::SeqCst) {
+        return false;
+    }
+    ACTIVE.store(true, Ordering::SeqCst);
+    CANDIDATE.load(Ordering::SeqCst) == candidate
+}
+
+/// The limits of a script. The heap is the other limit.
+///
+/// No limit covers one long operation in C, for example a sort of a large list: it does not call
+/// [`Host::poll`].
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    /// The maximum number of bytes of the stack that the interpreter uses, from the call of
+    /// [`Interpreter::run`]. A deeper recursion raises `RuntimeError` in Python.
+    ///
+    /// The stack must have this space free when the program calls `run`, plus the space that the
+    /// functions of [`Host`] and the functions of the modules use. The crate cannot check this: a
+    /// limit that is too large permits a stack overflow, as a recursion in Rust does. On a stack
+    /// without a guard, this overwrites other memory. The interpreter can use a smaller limit on
+    /// some targets.
+    ///
+    /// The default is 8 KB on a 32-bit target. It is 128 KB on a 64-bit target, where stacks are
+    /// larger.
+    pub stack: usize,
+    /// The interpreter calls [`Host::poll`] once in this number of events. An event is a jump in
+    /// the script, the start of a function, an exception that a function catches, an output, a byte
+    /// of input or a block of a file. 0 is the same as 1.
+    ///
+    /// The default is 256.
+    pub poll_interval: u32,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            stack: if usize::BITS < 64 { 8 } else { 128 } * 1024,
+            poll_interval: 256,
+        }
+    }
+}
+
+/// The interpreter does not start, or it does not accept a module.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetupError {
+    /// Another [`Interpreter`] exists. See also [`Interpreter::recover`].
+    AlreadyActive,
+    /// The heap is too small.
+    OutOfMemory,
+    /// [`Limits::stack`] is too small.
+    StackTooSmall,
+}
+
+impl fmt::Display for SetupError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::AlreadyActive => "an interpreter is already active",
+            Self::OutOfMemory => "the MicroPython heap is too small",
+            Self::StackTooSmall => "the stack limit is too small",
+        })
+    }
+}
+
+impl core::error::Error for SetupError {}
+
+/// The MicroPython interpreter.
+///
+/// Its state is global, so only one can exist at a time in a program. Drop it to stop it. Then a
+/// new one can start. It stays on its thread.
+///
+/// `'environment` is the lifetime of the heap.
+#[derive(Debug)]
+pub struct Interpreter<'environment> {
+    limits: Limits,
+    // The pointer makes the type neither `Send` nor `Sync`.
+    environment: PhantomData<(&'environment mut [MaybeUninit<u8>], *mut ())>,
+}
+
+impl<'environment> Interpreter<'environment> {
+    /// Start the interpreter. All Python objects are in `heap`.
+    ///
+    /// # Errors
+    ///
+    /// [`SetupError::AlreadyActive`], [`SetupError::OutOfMemory`] or
+    /// [`SetupError::StackTooSmall`].
+    ///
+    /// On a target without atomic exchange (for example `thumbv6m-none-eabi`), call this function
+    /// from one thread. A call at the same time as another call or as the drop of an interpreter is
+    /// safe, but each later call can then fail with `AlreadyActive`.
+    pub fn new(
+        heap: &'environment mut [MaybeUninit<u8>],
+        limits: Limits,
+    ) -> Result<Self, SetupError> {
+        if !acquire() {
+            return Err(SetupError::AlreadyActive);
+        }
+        // From here, the drop of this value clears the mark.
+        let interpreter = Self {
+            limits: Limits {
+                // The C code measures the use of the stack as an unsigned number. It is larger than
+                // this for a stack above the one of `run`, and each operation there must fail.
+                stack: limits.stack.min(isize::MAX as usize),
+                ..limits
+            },
+            environment: PhantomData,
+        };
+        let mut stack_top = 0usize;
+        // SAFETY: The mark is set, so this is the only use of the interpreter. The heap is
+        // borrowed for as long as this value can be used, and `drop` stops the interpreter. If the
+        // program forgets this value, the mark stays, and nothing uses the heap. The frames of the
+        // C functions are below this variable. That the stack has `limits.stack` bytes below it is
+        // an assumption on the program: see `Limits::stack`.
+        let status = unsafe {
+            sys::micropython_start(
+                heap.as_mut_ptr().cast(),
+                heap.len(),
+                (&raw mut stack_top).cast(),
+                interpreter.limits.stack,
+            )
+        };
+        match status {
+            sys::OK => Ok(interpreter),
+            sys::STACK => Err(SetupError::StackTooSmall),
+            _ => Err(SetupError::OutOfMemory),
+        }
+    }
+
+    /// Give the interpreter to `program`, which can run scripts and use Python objects.
+    ///
+    /// The objects exist only in `program`: the lifetime `'python` is new for each call. Global
+    /// names and the objects that they refer to stay until the interpreter stops.
+    ///
+    /// A panic of `program` unwinds normally, and the interpreter stays usable. A panic of `host`
+    /// stops the process, because it must not unwind into C.
+    pub fn run<R>(
+        &mut self,
+        mut host: &mut dyn Host,
+        program: impl for<'python> FnOnce(Python<'python>) -> R,
+    ) -> R {
+        /// Leaves the interpreter, also if `program` panics.
+        struct Leave;
+        impl Drop for Leave {
+            fn drop(&mut self) {
+                // SAFETY: `run` entered the interpreter. `program` has ended, so no object exists.
+                unsafe { sys::micropython_leave() };
+            }
+        }
+
+        // The address of this variable is above the frames of all C functions that `program` calls.
+        let host = &raw mut host;
+        // SAFETY: The exclusive borrow of the interpreter shows that it is active, that no other
+        // `run` is in progress, and that this is its thread. The pointer refers to a variable that
+        // stays until `Leave` drops, and that nothing else uses. The size of the stack is an
+        // assumption on the program, as in `new`.
+        unsafe {
+            sys::micropython_enter(
+                &FUNCTIONS,
+                host.cast(),
+                host.cast(),
+                self.limits.stack,
+                self.limits.poll_interval,
+            );
+        }
+        let _leave = Leave;
+        // SAFETY: `Leave` drops after the call. `program` accepts each lifetime, so it cannot keep
+        // a value with this one.
+        program(unsafe { Python::new() })
+    }
+
+    /// Clear the mark of an interpreter that was lost: its [`Drop`] did not run and cannot run.
+    ///
+    /// This occurs if the program frees the stack of a coroutine while [`Interpreter::run`] is
+    /// suspended on it, or if it forgets the interpreter with [`core::mem::forget`]. After this
+    /// call, [`Interpreter::new`] can start a new interpreter.
+    ///
+    /// # Safety
+    ///
+    /// This function is unsafe because Rust cannot check these conditions:
+    ///
+    /// - No [`Interpreter`] is in use: each one that exists is lost.
+    /// - The program does not use or drop the lost [`Interpreter`] again.
+    /// - No code that was in a call of its `run` continues: not the closure, and not a function of
+    ///   [`Host`]. Do not resume the coroutine again.
+    /// - No other thread calls a function of this type at the same time.
+    pub unsafe fn recover() {
+        // SAFETY: By the conditions above, no code uses the state of an interpreter now or later.
+        unsafe { sys::micropython_stop() };
+        ACTIVE.store(false, Ordering::Release);
+    }
+}
+
+impl Drop for Interpreter<'_> {
+    fn drop(&mut self) {
+        // SAFETY: This value owns the mark, and `run` is not in progress because it borrows this
+        // value. No object exists after `run`.
+        unsafe { sys::micropython_stop() };
+        ACTIVE.store(false, Ordering::Release);
+    }
+}
