@@ -3,7 +3,8 @@ name = "micropython-sys"
 version = "0.1.0+micropython.1.29.0"
 description = "MicroPython sources, build script and a narrow C interface"
 links = "micropython"
-publish = false
+keywords = ["micropython", "python", "interpreter", "embedded", "ffi"]
+categories = ["embedded", "no-std::no-alloc", "external-ffi-bindings"]
 # The files of the build and their licenses. The `!` lines are files of `py/` that are empty in
 # each configuration: native code, precompiled code, threads, the interactive prompt, the profiler
 # and complex numbers.
@@ -15,6 +16,7 @@ include = [
     "/LICENSE-APACHE",
     "/LICENSE-MIT",
     "/NOTICE",
+    "/README.md",
     "/micropython/LICENSE",
     "/micropython/py/*.h",
     "/micropython/py/*.c",
@@ -63,6 +65,9 @@ extended-language = []
 extended-methods = []
 # For the tests only: a garbage collection at each allocation.
 collect-always = []
+
+[package.metadata.docs.rs]
+all-features = true
 
 [build-dependencies]
 cc = { version = "1.2", features = ["parallel"] }
