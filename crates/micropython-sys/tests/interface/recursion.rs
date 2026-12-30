@@ -7,12 +7,16 @@ use micropython_sys::*;
 
 use crate::common::*;
 
-/// More levels than the stack limit permits, with the smallest frame.
-const LEVELS: usize = 5000;
+/// The stack limit of these tests.
+const STACK: usize = 64 * 1024;
+
+/// More levels than the limit permits, with the smallest frame. A test with a collection at each
+/// allocation needs a time that grows with the square of this number.
+const LEVELS: usize = 2500;
 
 /// Each source must raise `RuntimeError`. The interpreter must work after it.
 fn raises(sources: impl IntoIterator<Item = String>) {
-    raises_with_heap(4 * 1024 * 1024, sources);
+    raises_with_heap(1024 * 1024, sources);
 }
 
 fn raises_with_heap(size: usize, sources: impl IntoIterator<Item = String>) {
@@ -20,7 +24,7 @@ fn raises_with_heap(size: usize, sources: impl IntoIterator<Item = String>) {
     for source in sources {
         let mut heap = vec![MaybeUninit::uninit(); size];
         assert_eq!(start(&mut heap), OK);
-        run(&mut Host::default(), 128 * 1024, || {
+        run(&mut Host::default(), STACK, || {
             let start = &source[..source.len().min(80)];
             let failure = execute(&source).expect_err(start);
             assert_eq!(failure.status, EXCEPTION, "{start}");
@@ -102,16 +106,16 @@ fn compilation() {
 #[test]
 fn large_frames() {
     // The heap has space for the list and for one copy of the arguments, but not for two.
-    let count = 60_000;
+    let count = STACK / 2;
     raises_with_heap(
         count * size_of::<usize>() * 5 / 2,
         [format!("a = [0] * {count}\nmethod = ''.format\nmethod(*a)")],
     );
-    // The name of a module.
-    raises([format!("import a{}", ".a".repeat(100_000))]);
-    let zeros = "0,".repeat(LEVELS * 4);
+    // The name of a module. The parser needs a large heap for it.
+    raises_with_heap(4 * 1024 * 1024, [format!("import a{}", ".a".repeat(STACK))]);
+    let zeros = "0,".repeat(STACK / 4);
     raises([format!(
-        "def large(): return max({zeros})\ndef full():\n  held = []\n  size = 1000000\n  \
+        "def large(): return max({zeros})\ndef full():\n  held = []\n  size = 500000\n  \
          while size > 100:\n    try: held.append(bytes(size))\n    \
          except MemoryError: size //= 2\n  \
          try: large()\n  finally: held.clear()\nfull()"
