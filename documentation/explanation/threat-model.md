@@ -26,7 +26,7 @@ has no access to files, network or pins by itself.
 
 ## What the crates do not protect against
 
-**Faults in the C code of MicroPython.** MicroPython is written in C for programs that trust their scripts. Some of
+**Faults in the C code of MicroPython.** MicroPython is C code for programs that trust their scripts. Some of
 its functions call a method of the script while they hold the address of a list. A short script can then make the
 program crash or change its memory. The project has no workaround:
 [issue 15](https://github.com/AlixANNERAUD/micropython_rust/issues/15). Other faults can exist. The project works

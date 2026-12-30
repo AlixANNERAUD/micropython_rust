@@ -3,8 +3,8 @@
 A script calls your Rust program through a module. A module is a table of names and values. See the rustdoc of
 `Module`, `Value` and `Function` for each type.
 
-This example has a constant, a function with arguments that can raise an exception, a function with state, and a
-function that calls a function of the script:
+This example has a constant and three functions. The function `set` has arguments and can raise an exception. The
+function `repeat` calls a function of the script. The function `count_presses` has a state.
 
 ```rust
 use core::cell::Cell;

@@ -103,7 +103,7 @@ The example uses two methods:
   stays usable. `poll` cannot receive a message of the page, because the worker is busy. One long operation in C does
   not call `poll`.
 - **`worker.terminate()` in the page.** The button **Stop** does this. It stops the script at any place. The page then
-  makes a new worker, and the state of Python is lost.
+  makes a new worker, which does not have the state of Python.
 
 ```js
 // This stops a script at any place, also in a long operation in C.

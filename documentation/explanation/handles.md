@@ -1,7 +1,7 @@
 # Why a Python object is a rooted handle with a lifetime
 
-An `Object` of this crate has two properties that are unusual: it uses a block of the MicroPython heap, and it cannot
-leave the closure of `run`. This page gives the reasons. [`DESIGN.md`](../../DESIGN.md) describes the mechanism.
+An `Object` of this crate has two unusual properties. It uses a block of the MicroPython heap, and it cannot leave the
+closure of `run`. This page gives the reasons. [`DESIGN.md`](../../DESIGN.md) describes the mechanism.
 
 ## The problem
 
@@ -28,9 +28,9 @@ A root does not help after the interpreter stops: the heap is then free for othe
 that ends with the call of `run`. The compiler refuses a program that keeps the object longer. This check costs nothing
 at run time.
 
-The lifetime is new for each `run` and for each call of a module function. Two scopes cannot be mixed, and a function
-cannot keep its arguments. Data that must live longer is a Rust value: convert it with `extract`, or keep it in a
-global name of Python and read it again in the next `run`.
+The lifetime is new for each `run` and for each call of a module function. A program cannot mix two scopes, and a
+function cannot keep its arguments. If data must live longer, convert it to a Rust value with `extract`. You can also
+keep it in a global name of Python, and read it again in the next `run`.
 
 The same lifetime explains a limit: an `Error` holds a Python object, so it cannot leave `run`. See
 [how to handle errors](../how-to/handle-errors.md).

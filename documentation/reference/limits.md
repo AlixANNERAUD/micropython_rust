@@ -74,9 +74,9 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
 - Windows is not supported: the build stops with an error. UEFI on x86_64 is refused for the same reason.
 - `-flto` in `CFLAGS` is not supported: the code after a Python exception can then be wrong
   ([issue 9](https://github.com/AlixANNERAUD/micropython_rust/issues/9)).
-- With Clang, on a target that has floating-point registers, a floating-point value of the C code can be wrong after a
-  Python exception ([issue 8](https://github.com/AlixANNERAUD/micropython_rust/issues/8)). The values of Rust are not
-  changed.
+- With Clang, a floating-point value of the C code can be wrong after a Python exception
+  ([issue 8](https://github.com/AlixANNERAUD/micropython_rust/issues/8)). This applies to a target that has
+  floating-point registers. The values of Rust do not change.
 - On a target without atomic exchange, such as `thumbv6m-none-eabi`, call `Interpreter::new` from one task only. Calls
   at the same time can leave the interpreter marked as active.
 

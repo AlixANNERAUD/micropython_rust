@@ -52,8 +52,8 @@ With the feature `extended-methods`: `super().__init__()` in a class with no bas
   They use the data of the stream directly.
 - `from_bytes` in a subclass of `int` gives an `int`, not an object of the subclass. This also applies to
   `super().from_bytes()` in a class method.
-- A property cannot be added to a class after it has a subclass: `AttributeError`.
-- Without `extended-methods`, `return` outside a function gives no `SyntaxError`. The value is ignored.
+- A script cannot add a property to a class that has a subclass: `AttributeError`.
+- Without `extended-methods`, `return` outside a function gives no `SyntaxError`. MicroPython ignores the value.
 - `str.upper` and `str.lower` change ASCII letters only.
 - Private names such as `self.__x` are not renamed.
 - With `float`, a number has single precision: `16777217.0` is `16777216.0`.
@@ -73,7 +73,7 @@ With `extended-methods`, these results also differ from CPython:
   `TypeError`.
 - For a property in a class with `__setattr__`, an assignment runs the setter and does not call `__setattr__`.
   `super().__setattr__` for a property stores the value in the instance and hides the property.
-- `__setattr__` or `__delattr__` cannot be added to a class after it has a subclass: `AttributeError`.
+- A script cannot add `__setattr__` or `__delattr__` to a class that has a subclass: `AttributeError`.
 - `dict | other` also accepts a list of pairs, and it does not call the `__ror__` of `other`.
 - A closed `io.StringIO` accepts `seek`.
 
@@ -145,7 +145,7 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), your
 | `sys` | `sys` | `argv`, `byteorder`, `exit`, `implementation`, `path`, `print_exception`, `version`, `version_info`. There is no `stdin`, `stdout`, `stderr`, `modules` or `platform` |
 
 No other module of CPython or MicroPython exists. There is no `asyncio`, `os`, `re`, `random`, `collections`,
-`struct`, `array` or `gc`, and no module for hardware such as `machine`. Packages with compiled extensions, such as
-NumPy, cannot be used.
+`struct`, `array` or `gc`, and no module for hardware such as `machine`. A script cannot use a package with compiled
+extensions, such as NumPy.
 
 Threads, native code emitters and `.mpy` files are not available.

@@ -19,7 +19,7 @@ cannot check it. A value that is too large permits a stack overflow.
 5. Run your scripts. If a script raises this `RuntimeError` too early, give the interpreter more stack.
 
 The interpreter keeps a margin of the limit for itself: see [the limits](../reference/limits.md). The default of 8 KB
-permits about 28 nested calls on Cortex-M4F, and a debug build uses much more stack than a release build: see
+permits about 28 nested calls on Cortex-M4F. A debug build uses much more stack than a release build. See
 [the depth of calls](../reference/limits.md#depth-of-calls).
 
 ## Choose the heap
