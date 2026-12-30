@@ -10,6 +10,7 @@
 mod platform;
 mod text;
 
+use core::hint::black_box;
 use core::mem::MaybeUninit;
 use core::ops::ControlFlow;
 use core::sync::atomic::{AtomicU32, Ordering};
@@ -113,9 +114,30 @@ fn call<'python>(
     result
 }
 
+/// `nest.hold(text, list)`: make much garbage, then read the arguments. Only the C code holds them.
+fn hold<'python>(
+    python: Python<'python>,
+    arguments: Arguments<'_, 'python>,
+) -> Result<Object<'python>, Error<'python>> {
+    python.execute(CHURN)?;
+    python.tuple([arguments.get(0)?, arguments.get(1)?])
+}
+
+/// `nest.floats()`: the test of the floating-point registers, in a function that C calls.
+fn floats<'python>(
+    python: Python<'python>,
+    _: Arguments<'_, 'python>,
+) -> Result<Object<'python>, Error<'python>> {
+    python.object(floats_across_exception(python).is_ok())
+}
+
 const NEST: Module = Module {
     name: "nest",
-    entries: &[("call", Value::Function(Function(&call)))],
+    entries: &[
+        ("call", Value::Function(Function(&call))),
+        ("hold", Value::Function(Function(&hold))),
+        ("floats", Value::Function(Function(&floats))),
+    ],
 };
 
 // The tests.
@@ -246,6 +268,161 @@ fn objects_stay_alive(heap: &mut Heap) -> Check {
     })
 }
 
+/// Objects that only registers and frames of the C code hold, while the callee allocates.
+fn arguments_stay_alive(heap: &mut Heap) -> Check {
+    with(heap, &mut Console::new(), |python| {
+        ok!(python.execute(
+            "import nest
+a = ['argument ' + str(i) for i in range(20)]
+def generator(*a):
+    yield from a
+class Class:
+    def __init__(self, *a):
+        self.a = a
+    def __iter__(self):
+        return iter(self.a)
+def outer():
+    b = ()
+    return lambda *a: b + a
+closure = outer()
+for f in (generator, Class, closure):
+    if list(f(*a)) != a:
+        raise ValueError(f)
+def items(i):
+    return (str(n + i) * 9 for n in range(3))
+def collect(*a):
+    return list(a)
+e = [[str(n + i) * 9 for i in range(8)] for n in range(3)]
+if list(map(collect, *[items(i) for i in range(8)])) != e:
+    raise ValueError('map')
+def lists(i):
+    return ([str(n + i) * 9] for n in range(3))
+z = map(zip, *[lists(i) for i in range(8)])
+if [[list(b) for b in y] for y in z] != [[b] for b in e]:
+    raise ValueError('zip')
+x = nest.hold(str(1) * 30, [str(2) * 30])
+if x != ('1' * 30, ['2' * 30]):
+    raise ValueError(x)"
+        ));
+        Ok(())
+    })
+}
+
+/// Floating-point values of the Rust caller, across an exception that the C code catches. The
+/// compiler keeps them in the registers that a function preserves.
+///
+/// The test fails if a jump damages these registers. It does not show that `SAVE_FLOAT_REGISTERS`
+/// of the C interface is necessary: it also passes without it, because no jump of this script skips
+/// a function that changed an unprotected register.
+#[inline(never)]
+fn floats_across_exception(python: Python) -> Check {
+    let seed = black_box(0.5f32);
+    let (a, b, c, d) = (
+        black_box(seed + 1.0),
+        black_box(seed + 2.0),
+        black_box(seed + 3.0),
+        black_box(seed + 4.0),
+    );
+    let (e, f, g, h) = (
+        black_box(seed + 5.0),
+        black_box(seed + 6.0),
+        black_box(seed + 7.0),
+        black_box(seed + 8.0),
+    );
+    let (i, j, k, l) = (
+        black_box(seed + 9.0),
+        black_box(seed + 10.0),
+        black_box(seed + 11.0),
+        black_box(seed + 12.0),
+    );
+    let (m, n, o, p) = (
+        black_box(seed + 13.0),
+        black_box(seed + 14.0),
+        black_box(seed + 15.0),
+        black_box(seed + 16.0),
+    );
+    // The C code uses floating-point registers, and jumps out of several Python frames.
+    let result = python.execute(
+        "import math
+def f(x, y, z, n):
+    w = math.sin(x) * y + z
+    if n == 0:
+        raise ValueError(str([w, x / y, math.exp(x)]))
+    return f(y, z, w, n - 1) + w
+f(1.5, 2.5, 3.5, 6)",
+    );
+    check!(matches!(result, Err(ref error) if error.is(ExceptionKind::ValueError)));
+    let after = black_box(0.5f32);
+    let values = [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p];
+    check!(
+        (1u8..)
+            .zip(values)
+            .all(|(number, value)| value == after + f32::from(number))
+    );
+    Ok(())
+}
+
+fn floats_survive_exception(heap: &mut Heap) -> Check {
+    with(heap, &mut Console::new(), |python| {
+        floats_across_exception(python)?;
+        let inner = ok!(python.evaluate("__import__('nest').floats()"));
+        check!(ok!(inner.extract::<bool>()));
+        Ok(())
+    })
+}
+
+/// Exceptions across Rust frames at many depths, which hold values in registers. The test fails if
+/// a jump damages these values, or `a0` to `a3` of its target on Xtensa. It does not show if the
+/// jump restores `a4` to `a7`.
+#[inline(never)]
+fn level(python: Python, before: u32, inside: u32, x: u32) -> Check {
+    let values = |s: u32| {
+        [
+            s ^ x,
+            s.wrapping_add(x),
+            s.wrapping_mul(5).wrapping_add(x),
+            s.wrapping_sub(x.wrapping_mul(7)),
+            s.wrapping_mul(x),
+            s | x,
+        ]
+    };
+    let [a, b, c, d, e, f] = values(black_box(0x1234567)).map(black_box);
+    if before > 0 {
+        level(python, before - 1, inside, x + 11)?;
+    } else {
+        let twice = ok!(python.global("twice")).ok_or(line!())?;
+        let result = twice.call(&[&inside]);
+        check!(matches!(result, Err(ref error) if error.is(ExceptionKind::KeyError)));
+    }
+    check!([a, b, c, d, e, f] == values(black_box(0x1234567)));
+    Ok(())
+}
+
+fn jumps_keep_registers(heap: &mut Heap) -> Check {
+    with(heap, &mut Console::new(), |python| {
+        // `twice` catches two jumps to the same place, and lets the third one go to Rust.
+        ok!(python.execute(
+            "def dive(n):
+    if n == 0:
+        raise KeyError(n)
+    dive(n - 1)
+def twice(n):
+    for _ in range(2):
+        try:
+            dive(n)
+        except KeyError:
+            pass
+    dive(n)"
+        ));
+        for before in 0..12 {
+            for inside in 0..14 {
+                level(python, before, inside, before * 100 + inside)?;
+            }
+        }
+        Ok(())
+    })
+}
+
 fn recursion_gives_an_error(heap: &mut Heap) -> Check {
     with(heap, &mut Console::new(), |python| {
         for source in [
@@ -288,6 +465,15 @@ fn program() -> i32 {
             poll_stops_nested_calls,
         ),
         ("objects that Rust holds stay alive", objects_stay_alive),
+        ("arguments that C holds stay alive", arguments_stay_alive),
+        (
+            "floating-point registers survive an exception",
+            floats_survive_exception,
+        ),
+        (
+            "jumps keep the registers at many depths",
+            jumps_keep_registers,
+        ),
         ("deep recursion gives an error", recursion_gives_an_error),
         ("start, stop, start", start_stop_start),
     ];
