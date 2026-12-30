@@ -23,6 +23,13 @@ void micropython_close_file(void);
 // Remove the modules that MicroPython did not make completely.
 void micropython_forget_incomplete_modules(void);
 
+// Keep a heap block alive until this line. The collector finds a block only by the address of its
+// start. After the last use of that address, the compiler can drop it, although the program still
+// uses an address inside the block.
+static inline void micropython_keep_alive(const void *block) {
+    __asm__ volatile ("" : : "r" (block) : "memory");
+}
+
 #if defined(__XTENSA_WINDOWED_ABI__)
 // Write the registers of all callers to the stack.
 void micropython_spill_windows(void);

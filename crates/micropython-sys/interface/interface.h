@@ -145,5 +145,6 @@ int32_t micropython_iterate(const micropython_cell_t *cell, micropython_cell_t *
 // On success without a result, the iterator is at the end.
 int32_t micropython_next(const micropython_cell_t *iterator, micropython_cell_t **result);
 // `write` returns false to stop the output. The function then raises `OSError`. One call of
-// `write` can contain only a part of a character.
+// `write` can contain only a part of a character. `write` must not call this interface: a script
+// could then free the text.
 int32_t micropython_print(const micropython_cell_t *cell, int32_t kind, bool (*write)(void *context, const uint8_t *text, size_t length), void *context, micropython_cell_t **result);

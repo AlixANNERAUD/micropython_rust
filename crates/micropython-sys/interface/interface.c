@@ -1,0 +1,692 @@
+// The functions of `interface.h`.
+//
+// Each function that can raise is a call of `protect` with a body. No jump leaves `protect`, so
+// no jump crosses a Rust frame.
+#include <string.h>
+
+#include "state.h"
+#include "py/builtin.h"
+#include "py/compile.h"
+#include "py/cstack.h"
+#include "py/gc.h"
+#include "py/mperrno.h"
+#include "py/objint.h"
+#include "py/objmodule.h"
+#include "py/objstr.h"
+#include "py/objtuple.h"
+#include "py/runtime.h"
+
+// One block of the MicroPython heap. The list starts at a root pointer, so the collector finds
+// each object, wherever Rust stores the address of the cell.
+struct _micropython_cell_t {
+    mp_obj_t object;
+    micropython_cell_t *previous;
+    micropython_cell_t *next;
+};
+
+MP_REGISTER_ROOT_POINTER(struct _micropython_cell_t *micropython_cells);
+
+#define MAIN_DICTIONARY (&MP_STATE_VM(dict_main))
+
+// MicroPython's jump code does not restore all floating-point registers that a function must
+// preserve, and Rust can use the others. This makes the compiler save them at the start of the
+// function, and restore them at the end.
+#if defined(__aarch64__)
+#define SAVE_FLOAT_REGISTERS() __asm__ volatile ("" ::: "d8", "d9", "d10", "d11", "d12", "d13", "d14", "d15")
+#elif defined(__arm__) && defined(__ARM_FP)
+#define SAVE_FLOAT_REGISTERS() __asm__ volatile ("" ::: "d8", "d9", "d10", "d11", "d12", "d13", "d14", "d15")
+#elif defined(__riscv_float_abi_single) || defined(__riscv_float_abi_double)
+#define SAVE_FLOAT_REGISTERS() __asm__ volatile ("" ::: "fs0", "fs1", "fs2", "fs3", "fs4", "fs5", "fs6", "fs7", "fs8", "fs9", "fs10", "fs11")
+#else
+#define SAVE_FLOAT_REGISTERS()
+#endif
+
+// The arguments of a body.
+typedef struct {
+    const micropython_cell_t *cell;
+    const micropython_cell_t *key;
+    const micropython_cell_t *value;
+    const void *data;
+    size_t length;
+    int32_t kind;
+    int64_t integer;
+    void *output;
+    bool (*write)(void *context, const uint8_t *text, size_t length);
+} request_t;
+
+// The result is MP_OBJ_NULL if there is no object.
+typedef mp_obj_t (*body_t)(const request_t *request);
+
+static int32_t exception_status(mp_obj_t exception) {
+    if (mp_obj_exception_match(exception, MP_OBJ_FROM_PTR(&mp_type_MemoryError))) {
+        return MICROPYTHON_MEMORY;
+    }
+    if (mp_obj_exception_match(exception, MP_OBJ_FROM_PTR(&mp_type_SystemExit))) {
+        return MICROPYTHON_EXIT;
+    }
+    return MICROPYTHON_EXCEPTION;
+}
+
+static int32_t protect(body_t body, const request_t *request, micropython_cell_t **result) {
+    SAVE_FLOAT_REGISTERS();
+    *result = NULL;
+    if (micropython_state.aborting) {
+        return MICROPYTHON_ABORT;
+    }
+    // This is also true above `stack_top`, because the usage is unsigned. The collector can
+    // scan the stack only if this function runs on the stack of `micropython_enter`.
+    if (mp_cstack_usage() >= MP_STATE_THREAD(stack_limit)) {
+        return MICROPYTHON_STACK;
+    }
+
+    // Allocate the cell first: an exception then always has a place.
+    micropython_cell_t *cell = m_new_obj_maybe(micropython_cell_t);
+    if (cell == NULL) {
+        return MICROPYTHON_MEMORY;
+    }
+    cell->object = MP_OBJ_NULL;
+    cell->previous = NULL;
+    cell->next = MP_STATE_VM(micropython_cells);
+    if (cell->next != NULL) {
+        cell->next->previous = cell;
+    }
+    MP_STATE_VM(micropython_cells) = cell;
+
+    // An abort skips the code of MicroPython that restores these.
+    mp_obj_dict_t *globals = mp_globals_get();
+    mp_obj_dict_t *locals = mp_locals_get();
+    uint16_t lock_depth = MP_STATE_THREAD(gc_lock_depth);
+    nlr_buf_t *outer_abort = nlr_get_abort();
+
+    int32_t status;
+    nlr_buf_t jump;
+    if (nlr_push(&jump) == 0) {
+        nlr_set_abort(&jump);
+        mp_globals_set(MAIN_DICTIONARY);
+        mp_locals_set(MAIN_DICTIONARY);
+        cell->object = body(request);
+        nlr_pop();
+        status = MICROPYTHON_OK;
+    } else if (jump.ret_val == NULL) {
+        status = MICROPYTHON_ABORT;
+    } else {
+        mp_obj_t exception = MP_OBJ_FROM_PTR(jump.ret_val);
+        status = exception_status(exception);
+        if (status != MICROPYTHON_MEMORY) {
+            cell->object = exception;
+        }
+    }
+
+    mp_globals_set(globals);
+    mp_locals_set(locals);
+    MP_STATE_THREAD(gc_lock_depth) = lock_depth;
+    nlr_set_abort(outer_abort);
+    if (outer_abort == NULL) {
+        micropython_state.aborting = false;
+        #if MICROPY_ENABLE_EXTERNAL_IMPORT
+        micropython_close_file();
+        #endif
+    }
+
+    if (cell->object == MP_OBJ_NULL) {
+        micropython_release(cell);
+    } else {
+        *result = cell;
+    }
+    return status;
+}
+
+void micropython_release(micropython_cell_t *cell) {
+    if (cell->previous == NULL) {
+        MP_STATE_VM(micropython_cells) = cell->next;
+    } else {
+        cell->previous->next = cell->next;
+    }
+    if (cell->next != NULL) {
+        cell->next->previous = cell->previous;
+    }
+    m_del_obj(micropython_cell_t, cell);
+}
+
+// Start and stop.
+
+static void set_stack(void *stack_top, size_t stack_limit) {
+    // The collector reads complete words below this address.
+    MP_STATE_THREAD(stack_top) = (char *)((uintptr_t)stack_top & ~(sizeof(void *) - 1));
+    MP_STATE_THREAD(stack_limit) = stack_limit > MICROPY_STACK_CHECK_MARGIN ? stack_limit - MICROPY_STACK_CHECK_MARGIN : 0;
+}
+
+static mp_obj_t start_body(const request_t *request) {
+    (void)request;
+    mp_init();
+    return MP_OBJ_NULL;
+}
+
+int32_t micropython_start(void *heap, size_t length, void *stack_top, size_t stack_limit) {
+    micropython_stop();
+    // The collector needs one byte of its table, one byte after it, and four aligned blocks.
+    if (length < 6 * MICROPY_BYTES_PER_GC_BLOCK) {
+        return MICROPYTHON_MEMORY;
+    }
+    set_stack(stack_top, stack_limit);
+    gc_init(heap, (uint8_t *)heap + length);
+    #if MICROPY_GC_ALLOC_THRESHOLD
+    MP_STATE_MEM(gc_alloc_threshold) = 0;
+    #endif
+    micropython_cell_t *result;
+    int32_t status = protect(start_body, NULL, &result);
+    if (status != MICROPYTHON_OK) {
+        micropython_stop();
+    }
+    return status;
+}
+
+void micropython_stop(void) {
+    memset(&mp_state_ctx, 0, sizeof(mp_state_ctx));
+    memset(&micropython_state, 0, sizeof(micropython_state));
+}
+
+void micropython_enter(const micropython_functions_t *functions, void *host, void *stack_top, size_t stack_limit, uint32_t poll_interval) {
+    micropython_state.functions = functions;
+    micropython_state.host = host;
+    micropython_state.poll_interval = poll_interval;
+    micropython_state.poll_count = 0;
+    set_stack(stack_top, stack_limit);
+}
+
+void micropython_leave(void) {
+    MP_STATE_VM(micropython_cells) = NULL;
+    // A later call without `micropython_enter` returns STACK.
+    set_stack(NULL, 0);
+}
+
+// Run a script.
+
+static mp_obj_t run_source_body(const request_t *request) {
+    mp_lexer_t *lexer = mp_lexer_new_from_str_len(MP_QSTR__lt_string_gt_, request->data, request->length, 0);
+    return mp_parse_compile_execute(lexer, request->kind, MAIN_DICTIONARY, MAIN_DICTIONARY);
+}
+
+int32_t micropython_run_source(const uint8_t *source, size_t length, bool evaluate, micropython_cell_t **result) {
+    request_t request = { .data = source, .length = length, .kind = evaluate ? MP_PARSE_EVAL_INPUT : MP_PARSE_FILE_INPUT };
+    return protect(run_source_body, &request, result);
+}
+
+#if MICROPY_ENABLE_EXTERNAL_IMPORT
+
+#if MICROPY_PY_SYS
+
+static void set_path_and_arguments(const request_t *request) {
+    // The directory of "name" is "", and the directory of "/name" is "/".
+    const char *path = request->data;
+    size_t length = request->length;
+    while (length > 0 && path[length - 1] != '/') {
+        length--;
+    }
+    if (length > 1) {
+        length--;
+    }
+    mp_obj_t directory = mp_obj_new_str(path, length);
+    // The previous script can have put any object here.
+    if (mp_obj_is_exact_type(mp_sys_path, &mp_type_list) && ((mp_obj_list_t *)MP_OBJ_TO_PTR(mp_sys_path))->len > 0) {
+        mp_obj_list_store(mp_sys_path, MP_OBJ_NEW_SMALL_INT(0), directory);
+    } else {
+        mp_sys_path = mp_obj_new_list(1, &directory);
+    }
+
+    mp_obj_list_init(MP_OBJ_TO_PTR(mp_sys_argv), 0);
+    mp_obj_list_append(mp_sys_argv, mp_obj_new_str(path, request->length));
+    if (request->value != NULL) {
+        size_t count;
+        mp_obj_t *items;
+        mp_obj_get_array(request->value->object, &count, &items);
+        for (size_t i = 0; i < count; i++) {
+            mp_obj_list_append(mp_sys_argv, items[i]);
+        }
+    }
+}
+
+#endif
+
+static mp_obj_t run_file_body(const request_t *request) {
+    #if MICROPY_PY_SYS
+    set_path_and_arguments(request);
+    #endif
+    mp_lexer_t *lexer = mp_lexer_new_from_file(qstr_from_strn(request->data, request->length));
+    return mp_parse_compile_execute(lexer, MP_PARSE_FILE_INPUT, MAIN_DICTIONARY, MAIN_DICTIONARY);
+}
+
+int32_t micropython_run_file(const uint8_t *path, size_t length, const micropython_cell_t *arguments, micropython_cell_t **result) {
+    request_t request = { .data = path, .length = length, .value = arguments };
+    return protect(run_file_body, &request, result);
+}
+
+#endif
+
+static mp_obj_t get_global_body(const request_t *request) {
+    mp_map_elem_t *element = mp_map_lookup(&MAIN_DICTIONARY->map, mp_obj_new_str(request->data, request->length), MP_MAP_LOOKUP);
+    return element == NULL ? MP_OBJ_NULL : element->value;
+}
+
+int32_t micropython_get_global(const uint8_t *name, size_t length, micropython_cell_t **result) {
+    request_t request = { .data = name, .length = length };
+    return protect(get_global_body, &request, result);
+}
+
+static mp_obj_t set_global_body(const request_t *request) {
+    mp_store_global(qstr_from_strn(request->data, request->length), request->value->object);
+    return MP_OBJ_NULL;
+}
+
+int32_t micropython_set_global(const uint8_t *name, size_t length, const micropython_cell_t *value, micropython_cell_t **result) {
+    request_t request = { .data = name, .length = length, .value = value };
+    return protect(set_global_body, &request, result);
+}
+
+// Functions and modules in Rust.
+
+typedef struct {
+    mp_obj_base_t base;
+    // A function or a table.
+    const void *pointer;
+} rust_object_t;
+
+static mp_obj_t new_rust_object(const mp_obj_type_t *type, const void *pointer) {
+    rust_object_t *object = mp_obj_malloc(rust_object_t, type);
+    object->pointer = pointer;
+    return MP_OBJ_FROM_PTR(object);
+}
+
+// The Rust function has returned, so a jump is possible.
+static mp_obj_t finish_call(int32_t status, micropython_cell_t *result) {
+    mp_obj_t object = MP_OBJ_NULL;
+    if (result != NULL) {
+        object = result->object;
+        micropython_release(result);
+    }
+    // Rust cannot stop an abort: only the outermost entry ends it.
+    if (micropython_state.aborting || status == MICROPYTHON_ABORT) {
+        micropython_abort();
+    }
+    switch (status) {
+        case MICROPYTHON_OK:
+            return object;
+        case MICROPYTHON_EXCEPTION:
+        case MICROPYTHON_EXIT:
+            nlr_raise(mp_make_raise_obj(object));
+        case MICROPYTHON_STACK:
+            mp_raise_recursion_depth();
+        default:
+            mp_raise_type(&mp_type_MemoryError);
+    }
+}
+
+static mp_obj_t function_call(mp_obj_t self, size_t count, size_t keyword_count, const mp_obj_t *arguments) {
+    mp_arg_check_num(count, keyword_count, 0, MP_OBJ_FUN_ARGS_MAX, false);
+    const rust_object_t *function = MP_OBJ_TO_PTR(self);
+    micropython_cell_t *result = NULL;
+    int32_t status = micropython_state.functions->call(function->pointer, arguments, count, &result);
+    // `micropython_argument` uses an address inside the array.
+    micropython_keep_alive(arguments);
+    mp_obj_t object = finish_call(status, result);
+    return object == MP_OBJ_NULL ? mp_const_none : object;
+}
+
+static MP_DEFINE_CONST_OBJ_TYPE(function_type, MP_QSTR_function, MP_TYPE_FLAG_NONE, call, function_call);
+
+// `__getattr__` of a module.
+static mp_obj_t table_call(mp_obj_t self, size_t count, size_t keyword_count, const mp_obj_t *arguments) {
+    mp_arg_check_num(count, keyword_count, 1, 1, false);
+    qstr name = mp_obj_str_get_qstr(arguments[0]);
+    size_t length;
+    const byte *text = qstr_data(name, &length);
+    const rust_object_t *table = MP_OBJ_TO_PTR(self);
+    micropython_cell_t *result = NULL;
+    int32_t status = micropython_state.functions->lookup(table->pointer, text, length, &result);
+    mp_obj_t object = finish_call(status, result);
+    if (object == MP_OBJ_NULL) {
+        mp_raise_msg_varg(&mp_type_AttributeError, MP_ERROR_TEXT("module has no attribute '%q'"), name);
+    }
+    return object;
+}
+
+static MP_DEFINE_CONST_OBJ_TYPE(table_type, MP_QSTR_function, MP_TYPE_FLAG_NONE, call, table_call);
+
+void micropython_forget_incomplete_modules(void) {
+    mp_map_t *map = &MP_STATE_VM(mp_loaded_modules_dict).map;
+    for (size_t i = 0; i < map->alloc; i++) {
+        if (mp_map_slot_is_filled(map, i) && map->table[i].value == MP_OBJ_NULL) {
+            mp_map_lookup(map, map->table[i].key, MP_MAP_LOOKUP_REMOVE_IF_FOUND);
+        }
+    }
+}
+
+static mp_obj_t new_module_body(const request_t *request) {
+    qstr name = qstr_from_strn(request->data, request->length);
+    micropython_forget_incomplete_modules();
+    if (mp_map_lookup(&MP_STATE_VM(mp_loaded_modules_dict).map, MP_OBJ_NEW_QSTR(name), MP_MAP_LOOKUP) != NULL
+        || mp_module_get_builtin(name, false) != MP_OBJ_NULL
+        || mp_module_get_builtin(name, true) != MP_OBJ_NULL) {
+        mp_raise_ValueError(MP_ERROR_TEXT("module exists"));
+    }
+    // Make this object first. A module without it must not exist.
+    mp_obj_t table = new_rust_object(&table_type, request->value);
+    mp_obj_t module = mp_obj_new_module(name);
+    mp_store_attr(module, MP_QSTR___getattr__, table);
+    return MP_OBJ_NULL;
+}
+
+int32_t micropython_new_module(const uint8_t *name, size_t length, const void *table, micropython_cell_t **result) {
+    request_t request = { .data = name, .length = length, .value = table };
+    return protect(new_module_body, &request, result);
+}
+
+// Make objects.
+
+static mp_obj_t new_constant_body(const request_t *request) {
+    return request->kind == MICROPYTHON_NONE ? mp_const_none : mp_obj_new_bool(request->kind == MICROPYTHON_TRUE);
+}
+
+int32_t micropython_new_constant(int32_t constant, micropython_cell_t **result) {
+    request_t request = { .kind = constant };
+    return protect(new_constant_body, &request, result);
+}
+
+static mp_obj_t new_integer_body(const request_t *request) {
+    mp_int_t value = request->integer;
+    if (value == request->integer) {
+        return mp_obj_new_int(value);
+    }
+    return mp_obj_new_int_from_ll(request->integer);
+}
+
+int32_t micropython_new_integer(int64_t value, micropython_cell_t **result) {
+    request_t request = { .integer = value };
+    return protect(new_integer_body, &request, result);
+}
+
+static mp_obj_t new_string_body(const request_t *request) {
+    return mp_obj_new_str(request->data, request->length);
+}
+
+int32_t micropython_new_string(const uint8_t *data, size_t length, micropython_cell_t **result) {
+    request_t request = { .data = data, .length = length };
+    return protect(new_string_body, &request, result);
+}
+
+static mp_obj_t new_bytes_body(const request_t *request) {
+    return mp_obj_new_bytes(request->data, request->length);
+}
+
+int32_t micropython_new_bytes(const uint8_t *data, size_t length, micropython_cell_t **result) {
+    request_t request = { .data = data, .length = length };
+    return protect(new_bytes_body, &request, result);
+}
+
+static mp_obj_t new_collection_body(const request_t *request) {
+    return request->kind == MICROPYTHON_LIST ? mp_obj_new_list(0, NULL) : mp_obj_new_dict(0);
+}
+
+int32_t micropython_new_collection(int32_t kind, micropython_cell_t **result) {
+    request_t request = { .kind = kind };
+    return protect(new_collection_body, &request, result);
+}
+
+static mp_obj_t new_tuple_body(const request_t *request) {
+    size_t count;
+    mp_obj_t *items;
+    mp_obj_get_array(request->cell->object, &count, &items);
+    return mp_obj_new_tuple(count, items);
+}
+
+int32_t micropython_new_tuple(const micropython_cell_t *items, micropython_cell_t **result) {
+    request_t request = { .cell = items };
+    return protect(new_tuple_body, &request, result);
+}
+
+static mp_obj_t new_function_body(const request_t *request) {
+    return new_rust_object(&function_type, request->data);
+}
+
+int32_t micropython_new_function(const void *function, micropython_cell_t **result) {
+    request_t request = { .data = function };
+    return protect(new_function_body, &request, result);
+}
+
+static const mp_obj_type_t *const exception_types[] = {
+    [MICROPYTHON_BASE_EXCEPTION] = &mp_type_BaseException,
+    [MICROPYTHON_ATTRIBUTE_ERROR] = &mp_type_AttributeError,
+    [MICROPYTHON_IMPORT_ERROR] = &mp_type_ImportError,
+    [MICROPYTHON_INDEX_ERROR] = &mp_type_IndexError,
+    [MICROPYTHON_KEY_ERROR] = &mp_type_KeyError,
+    [MICROPYTHON_NAME_ERROR] = &mp_type_NameError,
+    [MICROPYTHON_NOT_IMPLEMENTED_ERROR] = &mp_type_NotImplementedError,
+    [MICROPYTHON_OS_ERROR] = &mp_type_OSError,
+    [MICROPYTHON_OVERFLOW_ERROR] = &mp_type_OverflowError,
+    [MICROPYTHON_RUNTIME_ERROR] = &mp_type_RuntimeError,
+    [MICROPYTHON_SYNTAX_ERROR] = &mp_type_SyntaxError,
+    [MICROPYTHON_TYPE_ERROR] = &mp_type_TypeError,
+    [MICROPYTHON_VALUE_ERROR] = &mp_type_ValueError,
+};
+
+static mp_obj_t new_exception_body(const request_t *request) {
+    mp_obj_t message = mp_obj_new_str(request->data, request->length);
+    return mp_obj_new_exception_arg1(exception_types[request->kind], message);
+}
+
+int32_t micropython_new_exception(int32_t kind, const uint8_t *message, size_t length, micropython_cell_t **result) {
+    request_t request = { .kind = kind, .data = message, .length = length };
+    return protect(new_exception_body, &request, result);
+}
+
+static mp_obj_t copy_body(const request_t *request) {
+    return *(const mp_obj_t *)request->data;
+}
+
+int32_t micropython_copy(const micropython_cell_t *cell, micropython_cell_t **result) {
+    request_t request = { .data = &cell->object };
+    return protect(copy_body, &request, result);
+}
+
+int32_t micropython_argument(const void *arguments, size_t index, micropython_cell_t **result) {
+    request_t request = { .data = (const mp_obj_t *)arguments + index };
+    return protect(copy_body, &request, result);
+}
+
+// Read objects.
+
+int32_t micropython_constant(const micropython_cell_t *cell) {
+    if (cell->object == mp_const_none) {
+        return MICROPYTHON_NONE;
+    }
+    if (cell->object == mp_const_false) {
+        return MICROPYTHON_FALSE;
+    }
+    return cell->object == mp_const_true ? MICROPYTHON_TRUE : -1;
+}
+
+bool micropython_is_kind(const micropython_cell_t *cell, int32_t kind) {
+    return mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(mp_obj_get_type(cell->object)), MP_OBJ_FROM_PTR(exception_types[kind]));
+}
+
+const uint8_t *micropython_string(const micropython_cell_t *cell, bool bytes, size_t *length) {
+    if (!(bytes ? mp_obj_is_exact_type(cell->object, &mp_type_bytes) : mp_obj_is_str(cell->object))) {
+        return NULL;
+    }
+    return (const uint8_t *)mp_obj_str_get_data(cell->object, length);
+}
+
+const uint8_t *micropython_type_name(const micropython_cell_t *cell, size_t *length) {
+    return qstr_data(mp_obj_get_type(cell->object)->name, length);
+}
+
+static mp_obj_t get_integer_body(const request_t *request) {
+    mp_obj_t object = request->cell->object;
+    int64_t *value = request->output;
+    if (mp_obj_is_small_int(object)) {
+        *value = MP_OBJ_SMALL_INT_VALUE(object);
+        return MP_OBJ_NULL;
+    }
+    #if MICROPY_LONGINT_IMPL != MICROPY_LONGINT_IMPL_NONE
+    if (mp_obj_is_exact_type(object, &mp_type_int)) {
+        // This function writes before it raises.
+        int64_t converted;
+        mp_obj_int_to_bytes(object, sizeof(converted), (byte *)&converted, MP_ENDIANNESS_BIG, true, true);
+        *value = converted;
+        return MP_OBJ_NULL;
+    }
+    #endif
+    mp_raise_TypeError_int_conversion(object);
+}
+
+int32_t micropython_get_integer(const micropython_cell_t *cell, int64_t *value, micropython_cell_t **result) {
+    request_t request = { .cell = cell, .output = value };
+    return protect(get_integer_body, &request, result);
+}
+
+#if MICROPY_PY_BUILTINS_FLOAT
+
+static mp_obj_t new_float_body(const request_t *request) {
+    return mp_obj_new_float(*(const float *)request->data);
+}
+
+int32_t micropython_new_float(float value, micropython_cell_t **result) {
+    request_t request = { .data = &value };
+    return protect(new_float_body, &request, result);
+}
+
+static mp_obj_t get_float_body(const request_t *request) {
+    *(float *)request->output = mp_obj_get_float(request->cell->object);
+    return MP_OBJ_NULL;
+}
+
+int32_t micropython_get_float(const micropython_cell_t *cell, float *value, micropython_cell_t **result) {
+    request_t request = { .cell = cell, .output = value };
+    return protect(get_float_body, &request, result);
+}
+
+#endif
+
+static mp_obj_t length_body(const request_t *request) {
+    // `__len__` can return any object.
+    mp_int_t length = mp_obj_get_int(mp_obj_len(request->cell->object));
+    if (length < 0) {
+        mp_raise_ValueError(MP_ERROR_TEXT("negative length"));
+    }
+    *(size_t *)request->output = length;
+    return MP_OBJ_NULL;
+}
+
+int32_t micropython_length(const micropython_cell_t *cell, size_t *length, micropython_cell_t **result) {
+    request_t request = { .cell = cell, .output = length };
+    return protect(length_body, &request, result);
+}
+
+// Use objects.
+
+static mp_obj_t call_body(const request_t *request) {
+    size_t count = 0;
+    mp_obj_t *items = NULL;
+    mp_obj_t arguments = MP_OBJ_NULL;
+    if (request->value != NULL) {
+        arguments = request->value->object;
+        // Python can change a list during the call, and then the items move.
+        if (!mp_obj_is_exact_type(arguments, &mp_type_tuple)) {
+            arguments = new_tuple_body(&(request_t) { .cell = request->value });
+        }
+        mp_obj_tuple_get(arguments, &count, &items);
+    }
+    mp_obj_t result = mp_call_function_n_kw(request->cell->object, count, 0, items);
+    // `items` is an address inside the tuple.
+    micropython_keep_alive(MP_OBJ_TO_PTR(arguments));
+    return result;
+}
+
+int32_t micropython_call(const micropython_cell_t *function, const micropython_cell_t *arguments, micropython_cell_t **result) {
+    request_t request = { .cell = function, .value = arguments };
+    return protect(call_body, &request, result);
+}
+
+static mp_obj_t append_body(const request_t *request) {
+    mp_obj_list_append(request->cell->object, request->value->object);
+    return MP_OBJ_NULL;
+}
+
+int32_t micropython_append(const micropython_cell_t *list, const micropython_cell_t *value, micropython_cell_t **result) {
+    request_t request = { .cell = list, .value = value };
+    return protect(append_body, &request, result);
+}
+
+static mp_obj_t get_attribute_body(const request_t *request) {
+    return mp_load_attr(request->cell->object, qstr_from_strn(request->data, request->length));
+}
+
+int32_t micropython_get_attribute(const micropython_cell_t *cell, const uint8_t *name, size_t length, micropython_cell_t **result) {
+    request_t request = { .cell = cell, .data = name, .length = length };
+    return protect(get_attribute_body, &request, result);
+}
+
+static mp_obj_t get_item_body(const request_t *request) {
+    return mp_obj_subscr(request->cell->object, request->key->object, MP_OBJ_SENTINEL);
+}
+
+int32_t micropython_get_item(const micropython_cell_t *cell, const micropython_cell_t *key, micropython_cell_t **result) {
+    request_t request = { .cell = cell, .key = key };
+    return protect(get_item_body, &request, result);
+}
+
+static mp_obj_t set_item_body(const request_t *request) {
+    mp_obj_subscr(request->cell->object, request->key->object, request->value->object);
+    return MP_OBJ_NULL;
+}
+
+int32_t micropython_set_item(const micropython_cell_t *cell, const micropython_cell_t *key, const micropython_cell_t *value, micropython_cell_t **result) {
+    request_t request = { .cell = cell, .key = key, .value = value };
+    return protect(set_item_body, &request, result);
+}
+
+static mp_obj_t iterate_body(const request_t *request) {
+    return mp_getiter(request->cell->object, NULL);
+}
+
+int32_t micropython_iterate(const micropython_cell_t *cell, micropython_cell_t **result) {
+    request_t request = { .cell = cell };
+    return protect(iterate_body, &request, result);
+}
+
+static mp_obj_t next_body(const request_t *request) {
+    mp_obj_t object = mp_iternext(request->cell->object);
+    return object == MP_OBJ_STOP_ITERATION ? MP_OBJ_NULL : object;
+}
+
+int32_t micropython_next(const micropython_cell_t *iterator, micropython_cell_t **result) {
+    request_t request = { .cell = iterator };
+    return protect(next_body, &request, result);
+}
+
+static void print_text(void *data, const char *text, size_t length) {
+    const request_t *request = data;
+    if (!request->write(request->output, (const uint8_t *)text, length)) {
+        mp_raise_OSError(MP_EIO);
+    }
+}
+
+static mp_obj_t print_body(const request_t *request) {
+    static const uint8_t kinds[] = {
+        [MICROPYTHON_PRINT_STRING] = PRINT_STR,
+        [MICROPYTHON_PRINT_REPRESENTATION] = PRINT_REPR,
+        [MICROPYTHON_PRINT_EXCEPTION] = PRINT_EXC,
+    };
+    const mp_print_t print = { (void *)request, print_text };
+    if (request->kind == MICROPYTHON_PRINT_TRACEBACK) {
+        mp_obj_print_exception(&print, request->cell->object);
+    } else {
+        mp_obj_print_helper(&print, request->cell->object, kinds[request->kind]);
+    }
+    return MP_OBJ_NULL;
+}
+
+int32_t micropython_print(const micropython_cell_t *cell, int32_t kind, bool (*write)(void *context, const uint8_t *text, size_t length), void *context, micropython_cell_t **result) {
+    request_t request = { .cell = cell, .kind = kind, .write = write, .output = context };
+    return protect(print_body, &request, result);
+}
