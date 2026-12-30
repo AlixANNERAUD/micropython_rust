@@ -23,7 +23,7 @@ pub const LIMITS: Limits = Limits {
 #[derive(Default)]
 pub struct TestHost {
     pub output: Vec<u8>,
-    pub files: HashMap<&'static str, &'static str>,
+    pub files: HashMap<String, &'static str>,
     /// The text of the open file that is not read yet.
     pub open: Option<&'static [u8]>,
     /// `read` gives this error.
@@ -38,9 +38,12 @@ pub struct TestHost {
 
 impl TestHost {
     #[cfg(feature = "import")]
-    pub fn with_files(files: &[(&'static str, &'static str)]) -> Self {
+    pub fn with_files(files: &[(&str, &'static str)]) -> Self {
         Self {
-            files: files.iter().copied().collect(),
+            files: files
+                .iter()
+                .map(|(path, text)| ((*path).to_owned(), *text))
+                .collect(),
             ..Self::default()
         }
     }

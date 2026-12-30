@@ -97,6 +97,23 @@ fn name_that_is_not_text() {
     });
 }
 
+// Without `sys`, the interpreter does not look in the directory of the file.
+#[cfg(feature = "sys")]
+#[test]
+fn path_that_is_too_long() {
+    let maximum = if usize::BITS < 64 { 127 } else { 255 };
+    let run = |length: usize| {
+        let directory = "d".repeat(length - "/lib.py".len());
+        let main = format!("{directory}/m.py");
+        let library = format!("{directory}/lib.py");
+        let mut host = TestHost::with_files(&[(&main, "import lib"), (&library, "")]);
+        run_file(&mut host, &main)
+    };
+    run(maximum).unwrap();
+    let text = run(maximum + 1).unwrap_err();
+    assert!(text.ends_with("RuntimeError: path too long\n"), "{text}");
+}
+
 #[cfg(feature = "sys")]
 #[test]
 fn arguments_and_directory() {

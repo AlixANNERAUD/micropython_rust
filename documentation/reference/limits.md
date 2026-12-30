@@ -9,7 +9,7 @@
 | Margin that the interpreter keeps inside `Limits::stack` | 1 KB on a 32-bit target, 2 KB on a 64-bit target |
 | `Limits::poll_interval`, default | 256 events |
 | A Python name, such as a variable, an attribute or a module in Rust | At most 255 bytes. In a script, a longer name raises `RuntimeError` |
-| Path of an imported file | At most 127 bytes. A longer path raises `RuntimeError` |
+| Path of an imported file | At most 127 bytes on a 32-bit target, 255 bytes on a 64-bit target. A longer path raises `RuntimeError: path too long` |
 | Files open at a time | 1 |
 | Bytes that one call of `Host::read` asks for | 64 |
 | Longest call of `Host::sleep` | 10 milliseconds. A longer sleep is many calls |

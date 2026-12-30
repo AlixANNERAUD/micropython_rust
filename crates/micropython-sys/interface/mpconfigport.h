@@ -37,9 +37,10 @@
 // The module tables of Rust programs use `__getattr__`.
 #define MICROPY_MODULE_GETATTR (1)
 
-// Small buffers. The path buffer is on the C stack.
+// Small buffers. Each nested import has a path buffer on the C stack. A path is also a name, and a name
+// has at most 255 bytes.
 #define MICROPY_ALLOC_PARSE_CHUNK_INIT (16)
-#define MICROPY_ALLOC_PATH_MAX (128)
+#define MICROPY_ALLOC_PATH_MAX (sizeof(void *) == 8 ? 256 : 128)
 
 #define MICROPY_USE_INTERNAL_ERRNO (1)
 
