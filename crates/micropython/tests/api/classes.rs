@@ -148,3 +148,25 @@ fn super_with_wrong_values() {
         python.execute(source).unwrap();
     });
 }
+
+/// `json` uses the text in an object of a subclass of `io.StringIO`.
+#[cfg(feature = "json")]
+#[test]
+fn json_in_a_subclass_of_a_stream() {
+    with(&mut TestHost::default(), |python| {
+        let source = "import io, json\n\
+             class S(io.StringIO): pass\nclass T(S): pass\nclass B(io.BytesIO): pass\n\
+             for stream in S(), T(), B(), io.StringIO():\n  \
+             json.dump({'a': [1, None]}, stream)\n  stream.seek(0)\n  \
+             assert json.load(stream) == {'a': [1, None]}\n\
+             s = S()\njson.dump([1, 2], s)\nassert s.getvalue() == '[1, 2]'";
+        python.execute(source).unwrap();
+        for operation in ["json.dump(1, self)", "json.load(self)"] {
+            let source = format!("class U(io.StringIO):\n  def __init__(self): {operation}\nU()");
+            let Err(Error::Exception(exception)) = python.execute(&source) else {
+                panic!("{operation}");
+            };
+            assert_eq!(exception.type_name(), "AttributeError", "{operation}");
+        }
+    });
+}

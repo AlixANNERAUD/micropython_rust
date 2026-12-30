@@ -6,6 +6,7 @@
 // `compile.c`. The other corrections have no relation to the stack. For
 // `objmap.c`, see `micropython_checked_call_function_n_kw`. For `objarray.c`, see
 // `micropython_checked_obj_len_maybe`. For `modbuiltins.c`, see `micropython_checked_obj_cell_set`.
+// For `modjson.c`, see `micropython_native_stream`.
 //
 // UPSTREAM(#3): MicroPython checks the stack when it calls a function of the
 // script, but not when it compares nested lists, hashes nested tuples, calls an instance through
@@ -102,5 +103,16 @@ const mp_obj_type_t *micropython_checked_obj_get_type(mp_const_obj_t object);
 #define mp_obj_get_type(object) \
     (__builtin_strcmp(#object, "self->subobj[0]") == 0 ? micropython_checked_obj_get_type(object) \
                                                        : mp_obj_get_type(object))
+
+// UPSTREAM(#23): see `micropython_native_stream`. `json.dump` writes with the first
+// function. `json.load` uses its parameter again after the call, so the macro changes it.
+#include "py/stream.h"
+mp_obj_t micropython_native_stream(mp_obj_t object);
+void micropython_checked_stream_write_adaptor(void *stream, const char *text, size_t length);
+#define mp_stream_write_adaptor micropython_checked_stream_write_adaptor
+#define mp_get_stream_raise(object, flags) MICROPYTHON_CHECKED_##flags(object, flags)
+#define MICROPYTHON_CHECKED_MP_STREAM_OP_WRITE (mp_get_stream_raise)
+#define MICROPYTHON_CHECKED_MP_STREAM_OP_READ(object, flags) \
+    (mp_get_stream_raise)(object = micropython_native_stream(object), flags)
 
 #endif

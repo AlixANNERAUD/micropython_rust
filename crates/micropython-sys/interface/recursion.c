@@ -4,6 +4,7 @@
 #include "py/emit.h"
 #include "py/objtype.h"
 #include "py/runtime.h"
+#include "py/stream.h"
 
 mp_obj_t micropython_checked_binary_op(mp_binary_op_t operation, mp_obj_t left, mp_obj_t right);
 mp_obj_t micropython_checked_call_function_1(mp_obj_t function, mp_obj_t argument);
@@ -20,6 +21,8 @@ const mp_obj_type_t *micropython_checked_obj_get_type(mp_const_obj_t object);
 mp_obj_t micropython_checked_tuple(mp_obj_t object);
 void micropython_check_native_base(mp_obj_t object);
 void micropython_check_super(mp_obj_t type, mp_obj_t object);
+mp_obj_t micropython_native_stream(mp_obj_t object);
+void micropython_checked_stream_write_adaptor(void *stream, const char *text, size_t length);
 void micropython_checked_obj_cell_set(mp_obj_t cell, mp_obj_t object);
 void micropython_checked_emit_bc_set_source_line(emit_t *emit, mp_uint_t line);
 
@@ -134,6 +137,25 @@ void micropython_check_super(mp_obj_t type, mp_obj_t object) {
     if (type != MP_OBJ_FROM_PTR(&mp_type_object) && !mp_obj_is_subclass_fast(class, type)) {
         mp_raise_TypeError(NULL);
     }
+}
+
+// UPSTREAM(#23): a subclass of `io.StringIO` has the stream functions of its base
+// class. They need the built-in object, but `json` gives the instance to them. Only a built-in type
+// has such functions, so an instance that has them contains a built-in object. Remove both
+// functions, and `modjson.c` from `CHECKED_SOURCES` in `build.rs`, when MicroPython gives the
+// built-in object.
+mp_obj_t micropython_native_stream(mp_obj_t object) {
+    const mp_obj_type_t *type = mp_obj_get_type(object);
+    if (mp_obj_is_instance_type(type) && MP_OBJ_TYPE_HAS_SLOT(type, protocol)) {
+        object = ((mp_obj_instance_t *)MP_OBJ_TO_PTR(object))->subobj[0];
+        check_initialised(object);
+    }
+    return object;
+}
+
+void micropython_checked_stream_write_adaptor(void *stream, const char *text, size_t length) {
+    mp_obj_t native = micropython_native_stream(MP_OBJ_FROM_PTR(stream));
+    mp_stream_write_adaptor(MP_OBJ_TO_PTR(native), text, length);
 }
 
 // UPSTREAM(#20): `__build_class__` writes the new class in the value that the body of
