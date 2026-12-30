@@ -215,12 +215,12 @@ description = "Measure flash, static RAM, smallest heap and stack of a small scr
 run = "tools/measure.sh"
 
 [tasks.compare-tables]
-description = "Compare the generated headers with the output of the Python scripts of MicroPython (needs Python and the network)"
-run = "tools/compare-tables.sh"
+description = "Compare the generated headers with the output of the Python scripts of the MicroPython submodule (needs Python)"
+run = "tools/compare-tables.sh crates/micropython-sys/micropython"
 
-[tasks.check-vendored]
-description = "Check that the vendored MicroPython files are those of the release in their VERSION file (needs the network)"
-run = "tools/update-micropython.sh --check \"$(head -n 1 crates/micropython-sys/micropython/VERSION)\""
+[tasks.check-micropython]
+description = "Check that the MicroPython submodule is at the commit of the release that the version of micropython-sys names"
+run = "tools/update-micropython.sh --check"
 
 [tasks.deny]
 description = "Check licenses, security advisories, bans and sources of the dependencies (cargo-deny)"
@@ -289,5 +289,5 @@ run = [
   { task = "test-stress" },
   { task = "cross-thumbv7em" },
   { task = "cross-riscv32imac" },
-  { task = "check-vendored" },
+  { task = "check-micropython" },
 ]

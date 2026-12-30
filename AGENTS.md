@@ -71,7 +71,7 @@ apply` for the C compilers and the emulators. `mise tasks` lists all tasks.
 
 | Command | Purpose |
 | --- | --- |
-| `mise run check` | Run before you push: format, clippy, host tests, two cross builds, vendored files. |
+| `mise run check` | Run before you push: format, clippy, host tests, two cross builds, MicroPython submodule. |
 | `mise run test` | Host tests. Arguments go to `cargo test`. |
 | `mise run test-all-features`, `test-stress`, `test-sanitizers` | Host tests with all features, with a collection at each allocation, with sanitizers. |
 | `mise run cross-<target>`, `cross-clang` | Cross builds: `thumbv7em`, `thumbv8m`, `riscv32imac`, `riscv32imafc`. |
@@ -80,7 +80,7 @@ apply` for the C compilers and the emulators. `mise tasks` lists all tasks.
 | `mise run fuzz` | Fuzz the interpreter. |
 | `mise run fuzz-quiet` | Fuzz with no crash details in the output, for public logs. |
 | `mise run measure` | Measure flash, static RAM, heap and stack. |
-| `mise run compare-tables`, `check-vendored` | Check the generated tables and the vendored files. |
+| `mise run compare-tables`, `check-micropython` | Check the generated tables and the commit of the MicroPython submodule. |
 | `mise run deny`, `msrv`, `doc`, `package`, `coverage` | Dependencies, minimum Rust version, documentation, packages, coverage. |
 
 Cargo goes through mbx (a shared build cache). Do not run two builds in the same

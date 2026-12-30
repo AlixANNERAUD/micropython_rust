@@ -199,15 +199,15 @@ jobs:
           cache-key-suffix: tables
       - run: mise run compare-tables
 
-  vendored:
-    name: Vendored files
+  micropython:
+    name: MicroPython submodule
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
       - uses: jdx/mise-action@v5
-      - run: mise run check-vendored
+      - run: mise run check-micropython
 
   msrv:
     name: MSRV
@@ -263,7 +263,7 @@ jobs:
   required:
     name: Required checks
     if: always()
-    needs: [fmt, clippy, test, stress, sanitizers, cross, xtensa, emulated, tables, vendored, msrv, docs, package, deny]
+    needs: [fmt, clippy, test, stress, sanitizers, cross, xtensa, emulated, tables, micropython, msrv, docs, package, deny]
     runs-on: ubuntu-latest
     steps:
       - name: Every needed job succeeded
