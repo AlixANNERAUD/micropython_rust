@@ -15,7 +15,7 @@ all=$(IFS=,; echo "${features[*]}")
 reference=import,float,json,math,time,sys
 targets=(thumbv7em-none-eabihf)
 esp_export=${ESP_EXPORT:-$HOME/export-esp.sh}
-if [ -f "$esp_export" ] && command -v qemu-system-xtensa >/dev/null; then
+if [ -f "$esp_export" ] && qemu-system-xtensa --version >/dev/null 2>&1; then
   targets+=(xtensa-esp32s3-none-elf)
 else
   echo "No Espressif toolchain or QEMU: no Xtensa rows." >&2
