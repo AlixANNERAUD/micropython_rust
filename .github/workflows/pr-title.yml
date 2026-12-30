@@ -9,6 +9,7 @@ permissions: {}
 jobs:
   pr-title:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       # The changelog comes from these titles (squash merges).
       - name: Conventional Commits

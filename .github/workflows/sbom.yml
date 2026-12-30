@@ -14,6 +14,7 @@ jobs:
   upload:
     name: Upload the SBOM
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       # No submodule: the scan would report the Python requirements and the workflows of
       # MicroPython as dependencies of this repository.

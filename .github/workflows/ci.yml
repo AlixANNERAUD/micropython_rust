@@ -23,6 +23,7 @@ jobs:
   fmt:
     name: Format
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
@@ -31,6 +32,7 @@ jobs:
   clippy:
     name: Clippy
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,6 +46,7 @@ jobs:
   test:
     name: Test (${{ matrix.name }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -91,6 +94,7 @@ jobs:
   stress:
     name: Test (collection at each allocation)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -104,6 +108,7 @@ jobs:
   sanitizers:
     name: Test (AddressSanitizer and UndefinedBehaviorSanitizer)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -117,6 +122,7 @@ jobs:
   cross:
     name: Cross (${{ matrix.task }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -141,6 +147,7 @@ jobs:
   xtensa:
     name: Cross (${{ matrix.task }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -162,6 +169,7 @@ jobs:
   tables:
     name: Generated tables
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -175,6 +183,7 @@ jobs:
   micropython:
     name: MicroPython submodule
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -185,6 +194,7 @@ jobs:
   msrv:
     name: MSRV
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -200,6 +210,7 @@ jobs:
   docs:
     name: Docs (docs.rs mode)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -213,6 +224,7 @@ jobs:
   package:
     name: Package
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -226,6 +238,7 @@ jobs:
   deny:
     name: Dependencies (cargo-deny)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
@@ -238,6 +251,7 @@ jobs:
     if: always()
     needs: [fmt, clippy, test, stress, sanitizers, cross, xtensa, tables, micropython, msrv, docs, package, deny]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Every needed job succeeded
         env:

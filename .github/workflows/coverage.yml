@@ -18,6 +18,7 @@ env:
 jobs:
   coverage:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         # The MicroPython submodule only, without its own submodules (see ci.yml).
