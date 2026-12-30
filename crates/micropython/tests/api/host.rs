@@ -68,6 +68,25 @@ fn input() {
     assert_eq!(host.text(), "? ['first', 'second']\n");
 }
 
+/// A terminal can send each of the three line ends.
+#[cfg(feature = "input")]
+#[test]
+fn line_ends_of_the_input() {
+    let mut host = TestHost {
+        input: b"one\r\ntwo\rthree\n\r\n\r\r\n\nend\r".to_vec(),
+        ..TestHost::default()
+    };
+    with(&mut host, |python| {
+        python
+            .execute("print([input() for _ in range(8)])")
+            .unwrap();
+    });
+    assert_eq!(
+        host.text(),
+        "['one', 'two', 'three', '', '', '', '', 'end']\n"
+    );
+}
+
 #[cfg(feature = "time")]
 #[test]
 fn time() {

@@ -235,6 +235,7 @@ void micropython_enter(const micropython_functions_t *functions, void *host, voi
     micropython_state.host = host;
     micropython_state.poll_interval = poll_interval;
     micropython_state.poll_count = 0;
+    micropython_state.after_return = false;
     // The lost call stopped at any place, for example while a dictionary grows. Its jump points and
     // its open file also stay. Only `micropython_start` ends this state.
     // On WebAssembly, JavaScript can also catch an error of the engine, for example `RangeError` for
