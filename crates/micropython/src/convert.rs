@@ -164,6 +164,10 @@ impl<'python> ToObject<'python> for f32 {
 #[cfg(feature = "float")]
 impl<'python> FromObject<'_, 'python> for f32 {
     fn from_object(object: &Object<'python>) -> Result<Self, Error<'python>> {
+        // The C function accepts `True` and `False` as 1 and 0.
+        if matches!(constant(object), sys::TRUE | sys::FALSE) {
+            return Err(mismatch(object, "expected float"));
+        }
         let mut value = 0.0;
         // SAFETY: The object owns its cell, and the place is valid.
         unsafe {

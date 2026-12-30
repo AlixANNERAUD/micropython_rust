@@ -59,6 +59,8 @@ fn floats() {
         assert_eq!(object.type_name(), "float");
         assert_eq!(object.extract::<f32>().unwrap(), 1.5);
         assert_eq!(python.object(2).unwrap().extract::<f32>().unwrap(), 2.0);
+        let error = python.object(true).unwrap().extract::<f32>().unwrap_err();
+        assert!(error.is(ExceptionKind::TypeError));
         let error = python.object("1").unwrap().extract::<f32>().unwrap_err();
         assert!(error.is(ExceptionKind::TypeError));
     });
