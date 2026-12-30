@@ -209,10 +209,10 @@ fn dictionary_of_a_built_in_type() {
             assert_eq!(exception.type_name(), "AttributeError", "{call}");
         }
         // A class of the script, an instance and a module have it. The class shows its own names.
-        let source = "import json\n\
+        let source = "import builtins\n\
              class L(list):\n  x = 1\n  def __init__(self): self.y = 2\n\
              assert L.__dict__['x'] == 1 and 'append' not in L.__dict__\n\
-             assert L().__dict__ == {'y': 2} and 'dumps' in json.__dict__";
+             assert L().__dict__ == {'y': 2} and 'len' in builtins.__dict__";
         python.execute(source).unwrap();
     });
 }
