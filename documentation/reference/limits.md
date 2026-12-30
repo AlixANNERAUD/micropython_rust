@@ -19,6 +19,27 @@
 
 A stack limit that is not much larger than the margin gives `SetupError::StackTooSmall` or `RuntimeError`.
 
+## WebAssembly
+
+These limits apply to `wasm32-unknown-unknown`, also with the values above.
+
+| Item | Value |
+| --- | --- |
+| Largest `Limits::stack` that has an effect | 48 KB. A larger value counts as 48 KB |
+| Calls of a Python function inside itself, with 48 KB | About 230 |
+| Depth at which an assignment, `if`, `del`, `with` or `import` still compiles | About 110 calls. Deeper, the script gets a `RuntimeError` |
+| Part of the heap for the garbage collector | 1/8 |
+
+The garbage collector of this target has these effects:
+
+- A function in C that allocates much memory can raise `MemoryError` although garbage exists.
+- Garbage that is older than a running call stays until this call ends.
+- A function in C that calls Python often, such as `sorted` with a key function, is slow when many objects are live.
+
+If the engine has less stack than usual, it can raise a `RangeError` in the middle of an operation. JavaScript can catch
+it. Each later operation then returns `Error::Stack`, and the program needs a new instance of the module.
+[The design](../../DESIGN.md) explains these limits.
+
 ## Depth of calls
 
 Each nested call uses stack. These depths are for the function `def f(n): return 0 if n == 0 else 1 + f(n - 1)`, with no

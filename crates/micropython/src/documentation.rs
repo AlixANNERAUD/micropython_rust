@@ -1,6 +1,8 @@
 //! `cargo test` compiles each Rust example of the documentation pages, and runs it if the page does
 //! not say `no_run`. The module exists only for the documentation tests.
 
+// The examples of `how-to/run-in-a-web-browser.md` are parts of `webassembly/example`, so they are not here.
+
 #[doc = include_str!("../../../README.md")]
 struct Readme;
 

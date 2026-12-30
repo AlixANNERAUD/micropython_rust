@@ -6,7 +6,7 @@ Checked on 30 December 2026, in the documentation and the source of each project
 
 | Project | Scripts in | Without `std` | Good to know |
 | --- | --- | --- | --- |
-| **micropython** | Python (the subset of MicroPython) | Yes, and without an allocator | C interpreter, compiled by Cargo |
+| **micropython** | Python (the subset of MicroPython) | Yes, and without an allocator | C interpreter, compiled by Cargo. Also runs in WebAssembly |
 | [PyO3](https://github.com/PyO3/pyo3) | Python (CPython) | Work in progress | Embeds an installed CPython, normally as a shared library. Also makes Python extension modules in Rust |
 | [RustPython](https://github.com/RustPython/RustPython) | Python 3 | [Not yet](https://github.com/RustPython/RustPython/issues/6372) | Interpreter in Rust. Also runs in WebAssembly |
 | [Monty](https://github.com/pydantic/monty) | Python (a subset) | No | Sandbox in Rust for untrusted code, with resource limits, snapshots and worker processes |

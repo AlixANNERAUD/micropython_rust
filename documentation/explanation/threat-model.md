@@ -7,7 +7,8 @@ are not a sandbox.
 
 ## What the crates protect against
 
-**Mistakes of your Rust program.** You write no `unsafe` code, except to call `Interpreter::recover`. The compiler
+**Mistakes of your Rust program.** You write no `unsafe` code, except to call `Interpreter::recover`. A program for a
+web browser also declares its own imports and exports, which needs `unsafe`. The compiler
 refuses a program that keeps a Python object too long, or that gives it to another thread. A Python exception comes to
 Rust as a value. A panic of your code does not unwind into C.
 
