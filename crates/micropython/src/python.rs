@@ -5,7 +5,7 @@ use core::ptr::null_mut;
 
 use micropython_sys as sys;
 
-use crate::{Error, Object};
+use crate::{Error, ExceptionKind, Object, ToObject};
 
 /// Access to the interpreter, inside [`Interpreter::run`](crate::Interpreter::run).
 ///
@@ -71,6 +71,124 @@ impl<'python> Python<'python> {
         }
     }
 
+    /// Write a global name of the module `__main__`.
+    ///
+    /// # Errors
+    ///
+    /// The conversion of the value fails, or the heap is full.
+    pub fn set_global(
+        self,
+        name: &str,
+        value: impl ToObject<'python>,
+    ) -> Result<(), Error<'python>> {
+        let value = value.to_object(self)?;
+        // SAFETY: The name is valid during the call, and the object owns its cell.
+        unsafe {
+            self.outcome(|result| {
+                sys::micropython_set_global(name.as_ptr(), name.len(), value.cell(), result)
+            })
+        }
+        .map(drop)
+    }
+
+    /// Make the Python object `None`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Memory`], [`Error::Stack`] or [`Error::Abort`].
+    pub fn none(self) -> Result<Object<'python>, Error<'python>> {
+        self.constant(sys::NONE)
+    }
+
+    pub(crate) fn constant(self, constant: i32) -> Result<Object<'python>, Error<'python>> {
+        // SAFETY: The token shows that `run` is in progress.
+        unsafe { self.object_from(|result| sys::micropython_new_constant(constant, result)) }
+    }
+
+    /// Make a Python object from a Rust value. See [`ToObject`] for the types.
+    ///
+    /// # Errors
+    ///
+    /// The value does not fit, or the heap is full.
+    pub fn object(self, value: impl ToObject<'python>) -> Result<Object<'python>, Error<'python>> {
+        value.to_object(self)
+    }
+
+    /// Make a list.
+    ///
+    /// # Errors
+    ///
+    /// The conversion of an item fails, or the heap is full.
+    pub fn list(
+        self,
+        items: impl IntoIterator<Item = impl ToObject<'python>>,
+    ) -> Result<Object<'python>, Error<'python>> {
+        let list = self.collection(sys::LIST)?;
+        for item in items {
+            self.append(&list, item.to_object(self)?)?;
+        }
+        Ok(list)
+    }
+
+    /// Make a tuple.
+    ///
+    /// # Errors
+    ///
+    /// The conversion of an item fails, or the heap is full.
+    pub fn tuple(
+        self,
+        items: impl IntoIterator<Item = impl ToObject<'python>>,
+    ) -> Result<Object<'python>, Error<'python>> {
+        let list = self.list(items)?;
+        // SAFETY: The object is a list.
+        unsafe { self.object_from(|result| sys::micropython_new_tuple(list.cell(), result)) }
+    }
+
+    /// Make a dictionary from keys and values.
+    ///
+    /// # Errors
+    ///
+    /// The conversion of an item fails, a key has no hash, or the heap is full.
+    pub fn dictionary(
+        self,
+        items: impl IntoIterator<Item = (impl ToObject<'python>, impl ToObject<'python>)>,
+    ) -> Result<Object<'python>, Error<'python>> {
+        let dictionary = self.collection(sys::DICTIONARY)?;
+        for (key, value) in items {
+            dictionary.set_item(key, value)?;
+        }
+        Ok(dictionary)
+    }
+
+    fn collection(self, kind: i32) -> Result<Object<'python>, Error<'python>> {
+        // SAFETY: The token shows that `run` is in progress.
+        unsafe { self.object_from(|result| sys::micropython_new_collection(kind, result)) }
+    }
+
+    /// `list` must be a list.
+    fn append(self, list: &Object<'python>, item: Object<'python>) -> Result<(), Error<'python>> {
+        // SAFETY: The objects own their cells. The C code raises an exception for another type.
+        unsafe { self.outcome(|result| sys::micropython_append(list.cell(), item.cell(), result)) }
+            .map(drop)
+    }
+
+    /// Make an exception.
+    ///
+    /// The result is another error if the exception cannot be made, for example
+    /// [`Error::Memory`].
+    pub fn error(self, kind: ExceptionKind, message: &str) -> Error<'python> {
+        // SAFETY: The message is valid during the call, and `kind` is one of the constants.
+        let exception = unsafe {
+            self.object_from(|result| {
+                sys::micropython_new_exception(kind as i32, message.as_ptr(), message.len(), result)
+            })
+        };
+        match exception {
+            Ok(exception) => Error::Exception(exception),
+            Err(error) => error,
+        }
+    }
+
     /// Call a function of the C interface that has a `result`.
     ///
     /// # Safety
@@ -86,6 +204,19 @@ impl<'python> Python<'python> {
         // SAFETY: The function always writes the result. The cell belongs to this call.
         let object = unsafe { Object::from_cell(self, cell) };
         Error::check(status, object)
+    }
+
+    /// Call a function of the C interface that gives an object if it succeeds.
+    ///
+    /// # Safety
+    ///
+    /// As [`Python::outcome`].
+    pub(crate) unsafe fn object_from(
+        self,
+        operation: impl FnOnce(*mut *mut sys::Cell) -> i32,
+    ) -> Result<Object<'python>, Error<'python>> {
+        // SAFETY: By the condition of this function.
+        unsafe { self.outcome(operation) }.map(required)
     }
 }
 

@@ -2,17 +2,19 @@
 
 use core::ffi::c_void;
 use core::fmt;
-use core::ptr::NonNull;
+use core::ptr::{NonNull, null};
 
 use micropython_sys as sys;
 
-use crate::Python;
+use crate::{Error, FromObject, Python, ToObject};
 
 /// A Python object.
 ///
 /// The object stays alive for as long as this value, wherever the program stores it. The value
 /// uses one small block of the MicroPython heap. [`core::mem::forget`] keeps the block and the
 /// object until the end of [`Interpreter::run`](crate::Interpreter::run).
+///
+/// To get a second handle to the same object, call [`Python::object`] with a reference to this one.
 ///
 /// # Formatting
 ///
@@ -22,7 +24,7 @@ use crate::Python;
 /// script during `__str__` or `__repr__`: the program then gets no [`Error::Abort`].
 ///
 /// The formatter cannot use the interpreter while it receives the text: each operation then gives
-/// [`Error::Stack`](crate::Error::Stack). A panic of the formatter stops the process.
+/// [`Error::Stack`]. A panic of the formatter stops the process.
 pub struct Object<'python> {
     /// The cell belongs to this value.
     cell: NonNull<sys::Cell>,
@@ -42,6 +44,124 @@ impl<'python> Object<'python> {
     /// The cell, which stays valid for as long as this value.
     pub(crate) fn cell(&self) -> *const sys::Cell {
         self.cell.as_ptr()
+    }
+
+    pub(crate) fn python(&self) -> Python<'python> {
+        self.python
+    }
+
+    /// Call the object.
+    ///
+    /// # Errors
+    ///
+    /// The conversion of an argument fails, or the call raises an exception.
+    pub fn call(
+        &self,
+        arguments: &[&dyn ToObject<'python>],
+    ) -> Result<Object<'python>, Error<'python>> {
+        let list = if arguments.is_empty() {
+            None
+        } else {
+            Some(self.python.list(arguments)?)
+        };
+        let list = list.as_ref().map_or(null(), Object::cell);
+        // SAFETY: The object owns its cell. `list` is null or the cell of a list that lives until
+        // the end of this function.
+        unsafe {
+            self.python
+                .object_from(|result| sys::micropython_call(self.cell(), list, result))
+        }
+    }
+
+    /// Read an attribute.
+    ///
+    /// # Errors
+    ///
+    /// `AttributeError` if it does not exist.
+    pub fn attribute(&self, name: &str) -> Result<Object<'python>, Error<'python>> {
+        // SAFETY: The object owns its cell, and the name is valid during the call.
+        unsafe {
+            self.python.object_from(|result| {
+                sys::micropython_get_attribute(self.cell(), name.as_ptr(), name.len(), result)
+            })
+        }
+    }
+
+    /// Give `object[key]`.
+    ///
+    /// # Errors
+    ///
+    /// `KeyError`, `IndexError` or `TypeError`, for example.
+    pub fn item(&self, key: impl ToObject<'python>) -> Result<Object<'python>, Error<'python>> {
+        let key = key.to_object(self.python)?;
+        // SAFETY: The objects own their cells.
+        unsafe {
+            self.python
+                .object_from(|result| sys::micropython_get_item(self.cell(), key.cell(), result))
+        }
+    }
+
+    /// Do `object[key] = value`.
+    ///
+    /// # Errors
+    ///
+    /// `IndexError` or `TypeError`, for example.
+    pub fn set_item(
+        &self,
+        key: impl ToObject<'python>,
+        value: impl ToObject<'python>,
+    ) -> Result<(), Error<'python>> {
+        let key = key.to_object(self.python)?;
+        let value = value.to_object(self.python)?;
+        // SAFETY: The objects own their cells.
+        unsafe {
+            self.python.outcome(|result| {
+                sys::micropython_set_item(self.cell(), key.cell(), value.cell(), result)
+            })
+        }
+        .map(drop)
+    }
+
+    /// Give `len(object)`.
+    ///
+    /// # Errors
+    ///
+    /// `TypeError` if the object has no length.
+    pub fn length(&self) -> Result<usize, Error<'python>> {
+        let mut length = 0;
+        // SAFETY: The object owns its cell, and the place is valid.
+        unsafe {
+            self.python
+                .outcome(|result| sys::micropython_length(self.cell(), &mut length, result))
+        }?;
+        Ok(length)
+    }
+
+    /// Give the items of a list, a tuple, a dictionary (its keys) or another iterable object.
+    ///
+    /// # Errors
+    ///
+    /// `TypeError` if the object is not iterable.
+    pub fn iterate(&self) -> Result<Items<'python>, Error<'python>> {
+        // SAFETY: The object owns its cell.
+        let iterator = unsafe {
+            self.python
+                .object_from(|result| sys::micropython_iterate(self.cell(), result))
+        }?;
+        Ok(Items {
+            iterator: Some(iterator),
+        })
+    }
+
+    /// Convert the object to a Rust value. See [`FromObject`] for the types.
+    ///
+    /// # Errors
+    ///
+    /// `TypeError` for another type of object, and `OverflowError` if the value does not fit.
+    pub fn extract<'object, T: FromObject<'object, 'python>>(
+        &'object self,
+    ) -> Result<T, Error<'python>> {
+        T::from_object(self)
     }
 
     /// The text of a `str` object. `None` for another type, or if the text is not valid UTF-8: a
@@ -119,6 +239,34 @@ impl fmt::Display for Object<'_> {
 impl fmt::Debug for Object<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.print(sys::PRINT_REPRESENTATION, formatter)
+    }
+}
+
+/// Iterator over the items of an object. See [`Object::iterate`].
+///
+/// It ends after the first error.
+#[derive(Debug)]
+pub struct Items<'python> {
+    /// `None` after the end.
+    iterator: Option<Object<'python>>,
+}
+
+impl<'python> Iterator for Items<'python> {
+    type Item = Result<Object<'python>, Error<'python>>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let iterator = self.iterator.as_ref()?;
+        // SAFETY: The object owns its cell.
+        let next = unsafe {
+            iterator
+                .python
+                .outcome(|result| sys::micropython_next(iterator.cell(), result))
+        }
+        .transpose();
+        if !matches!(next, Some(Ok(_))) {
+            self.iterator = None;
+        }
+        next
     }
 }
 

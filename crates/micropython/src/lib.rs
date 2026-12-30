@@ -2,14 +2,16 @@
 
 #![no_std]
 
+mod convert;
 mod error;
 mod host;
 mod interpreter;
 mod object;
 mod python;
 
+pub use convert::{FromObject, ToObject};
 pub use error::{Error, ExceptionKind};
 pub use host::{ErrorNumber, Host, PathKind};
 pub use interpreter::{Interpreter, Limits, SetupError};
-pub use object::Object;
+pub use object::{Items, Object};
 pub use python::Python;

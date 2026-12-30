@@ -6,7 +6,8 @@ use micropython_sys as sys;
 
 use crate::Object;
 
-/// A type of exception that Rust can test with [`Error::is`].
+/// A type of exception that Rust can raise with [`Python::error`](crate::Python::error) and test
+/// with [`Error::is`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
 pub enum ExceptionKind {
@@ -41,11 +42,51 @@ pub enum ExceptionKind {
 /// The reason why an operation in Python did not succeed.
 ///
 /// [`Display`](fmt::Display) gives the type and the message, for example `ValueError: too large`.
+///
+/// An error can refer to a Python object, so it cannot leave
+/// [`Interpreter::run`](crate::Interpreter::run). Convert it to a type of the program. This needs no
+/// allocator:
+///
+/// ```
+/// # use core::mem::MaybeUninit;
+/// use micropython::{Error, ExceptionKind};
+/// # use micropython::{Host, Interpreter, Limits, Python, SetupError};
+/// # struct Silent;
+/// # impl Host for Silent {
+/// #     fn write(&mut self, _: &[u8]) {}
+/// # }
+///
+/// #[derive(Debug, PartialEq)]
+/// enum Failure {
+///     Stopped,
+///     NoSuchName,
+///     Other,
+/// }
+///
+/// impl From<Error<'_>> for Failure {
+///     fn from(error: Error<'_>) -> Self {
+///         // Write the text of the error to a log here, if the program needs it.
+///         match error {
+///             Error::Abort => Self::Stopped,
+///             error if error.is(ExceptionKind::NameError) => Self::NoSuchName,
+///             _ => Self::Other,
+///         }
+///     }
+/// }
+///
+/// # let mut heap = [MaybeUninit::uninit(); 16 * 1024];
+/// # let mut interpreter = Interpreter::new(&mut heap, Limits::default())?;
+/// # let mut host = Silent;
+/// let result: Result<i32, Failure> =
+///     interpreter.run(&mut host, |python| Ok(python.evaluate("missing + 1")?.extract()?));
+/// assert_eq!(result, Err(Failure::NoSuchName));
+/// # Ok::<(), SetupError>(())
+/// ```
 #[derive(Debug)]
 pub enum Error<'python> {
     /// A Python exception. The text of the object is the message.
     Exception(Object<'python>),
-    /// The exception `SystemExit`: the script asks for its end.
+    /// The exception `SystemExit`: the script asks for its end. See [`Error::exit_code`].
     Exit(Object<'python>),
     /// The MicroPython heap is full. The interpreter stays usable.
     ///
@@ -53,15 +94,19 @@ pub enum Error<'python> {
     /// can look like the address of an object, and keeps this object alive for some time. If the
     /// program needs all the memory, start a new interpreter.
     Memory,
-    /// The program reached the stack limit before it entered Python, or it uses the interpreter
-    /// on another stack than [`Interpreter::run`](crate::Interpreter::run), or in a formatter that
-    /// writes the text of an object.
+    /// The program cannot enter Python here. It reached the stack limit, or it uses the interpreter:
+    ///
+    /// - on another stack than [`Interpreter::run`](crate::Interpreter::run);
+    /// - in a function of [`Host`](crate::Host);
+    /// - in a formatter that receives the text of an object.
     ///
     /// A recursion in the script that is too deep is a `RuntimeError`, in [`Error::Exception`].
     Stack,
     /// [`Host::poll`](crate::Host::poll) stopped the script.
     ///
     /// A script cannot catch it.
+    ///
+    /// A stop while Rust formats an [`Object`] does not give this error. See there.
     Abort,
 }
 
@@ -82,6 +127,8 @@ impl<'python> Error<'python> {
     }
 
     /// Test if this is an exception of the type `kind` or of a subclass.
+    ///
+    /// To accept each exception but `SystemExit`, match [`Error::Exception`].
     pub fn is(&self, kind: ExceptionKind) -> bool {
         match self {
             Self::Exception(exception) | Self::Exit(exception) => {
@@ -90,6 +137,22 @@ impl<'python> Error<'python> {
             }
             Self::Memory | Self::Stack | Self::Abort => false,
         }
+    }
+
+    /// The exit code that the script asks for with `SystemExit`. `None` for another error.
+    ///
+    /// The code is 0 if the script gives no value, `None` or `False`. It is 1 for a value that is
+    /// not an integer or that does not fit.
+    pub fn exit_code(&self) -> Option<i32> {
+        let Self::Exit(exception) = self else {
+            return None;
+        };
+        let code = exception.attribute("value").and_then(|value| {
+            // In Python, `bool` is an integer.
+            let code = value.extract::<bool>().map(i32::from);
+            code.or_else(|_| Ok(value.extract::<Option<i32>>()?.unwrap_or_default()))
+        });
+        Some(code.unwrap_or(1))
     }
 
     /// Write the traceback, the type and the message, as Python does for an exception that no code

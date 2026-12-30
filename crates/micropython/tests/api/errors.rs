@@ -37,6 +37,7 @@ fn run_time() {
         assert!(error.is(ExceptionKind::NameError));
         assert!(error.is(ExceptionKind::BaseException));
         assert!(!error.is(ExceptionKind::TypeError));
+        assert_eq!(error.exit_code(), None);
         let Error::Exception(exception) = &error else {
             panic!("{error}");
         };
@@ -60,6 +61,26 @@ fn inside_print() {
         assert_eq!(error.to_string(), "ZeroDivisionError: divide by zero");
     });
     assert_eq!(host.text(), "before ");
+}
+
+#[test]
+fn exit() {
+    with(&mut TestHost::default(), |python| {
+        for (source, code) in [
+            ("raise SystemExit", 0),
+            ("raise SystemExit(None)", 0),
+            ("raise SystemExit(3)", 3),
+            ("raise SystemExit(-1)", -1),
+            ("raise SystemExit('text')", 1),
+            ("class Exit(SystemExit): pass\nraise Exit(4)", 4),
+        ] {
+            let error = python.execute(source).unwrap_err();
+            assert!(matches!(error, Error::Exit(_)), "{source}: {error}");
+            assert_eq!(error.exit_code(), Some(code), "{source}");
+        }
+        let error = python.execute("raise SystemExit(3)").unwrap_err();
+        assert_eq!(error.to_string(), "SystemExit: 3");
+    });
 }
 
 /// The error works with the traits of Rust.

@@ -39,6 +39,66 @@ fn exception_in_str() {
     });
 }
 
+/// A formatter that uses the interpreter while it receives the text.
+struct Hostile<'object, 'python> {
+    python: Python<'python>,
+    object: &'object Object<'python>,
+    unused: Option<Object<'python>>,
+    text: String,
+    refused: usize,
+}
+
+impl Write for Hostile<'_, '_> {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        // Each of these could free the text.
+        for result in [
+            self.object.set_item(0, 0),
+            self.python.execute("keep = None\n[0] * 1000"),
+            self.object.attribute("clear").map(drop),
+            self.python.set_global("keep", 1),
+        ] {
+            assert!(matches!(result, Err(Error::Stack)), "{result:?}");
+            self.refused += 1;
+        }
+        // Another object can go away, because no collection runs.
+        self.unused = None;
+        assert_eq!(self.object.to_string(), "<unprintable object>");
+        self.text.push_str(text);
+        Ok(())
+    }
+}
+
+#[test]
+fn formatter_cannot_use_the_interpreter() {
+    with(&mut TestHost::default(), |python| {
+        let object = python.evaluate("['a' * 50, 'b' * 50]").unwrap();
+        let mut formatter = Hostile {
+            python,
+            object: &object,
+            unused: Some(python.object("unused").unwrap()),
+            text: String::new(),
+            refused: 0,
+        };
+        write!(formatter, "{object}").unwrap();
+        assert_eq!(
+            formatter.text,
+            format!("['{}', '{}']", "a".repeat(50), "b".repeat(50))
+        );
+        assert!(formatter.refused > 0);
+
+        formatter.text.clear();
+        let error = python.execute("missing").unwrap_err();
+        error.write_traceback(&mut formatter).unwrap();
+        assert!(
+            formatter
+                .text
+                .ends_with("NameError: name 'missing' isn't defined\n")
+        );
+        // After the call, the interpreter is usable.
+        python.execute("1 + 1").unwrap();
+    });
+}
+
 struct Full(usize);
 
 impl Write for Full {
