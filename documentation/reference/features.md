@@ -6,16 +6,16 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 
 | Feature | What it adds | Added flash, `thumbv7em-none-eabihf` (bytes) |
 | --- | --- | --- |
-| `import` | `import` of Python files that the host supplies, and `Python::run_file` | TO MEASURE |
-| `float` | `float` in single precision, and the `/` operator | TO MEASURE |
-| `big-integers` | Integers of any size | TO MEASURE |
-| `extended-language` | Slices, f-strings, `%` with strings, `bytearray`, `async`, `await` and `:=` | TO MEASURE |
-| `extended-methods` | More methods of `str` and `bytes`, the operator methods of a class, `__setattr__`, `__delattr__` and `NotImplemented`: see [the language page](language.md) | TO MEASURE |
-| `json` | The module `json`, and with it the module `io` | TO MEASURE |
-| `math` | The module `math`. It enables `float` | TO MEASURE |
-| `time` | The module `time`. `time.time()` also needs `big-integers` | TO MEASURE |
-| `sys` | The module `sys` | TO MEASURE |
-| `input` | The function `input()` | TO MEASURE |
+| `import` | `import` of Python files that the host supplies, and `Python::run_file` | 1,408 |
+| `float` | `float` in single precision, and the `/` operator | 6,768 |
+| `big-integers` | Integers of any size | 5,068 |
+| `extended-language` | Slices, f-strings, `%` with strings, `bytearray`, `async`, `await` and `:=` | 7,092 |
+| `extended-methods` | More methods of `str` and `bytes`, the operator methods of a class, `__setattr__`, `__delattr__` and `NotImplemented`: see [the language page](language.md) | 2,808 |
+| `json` | The module `json`, and with it the module `io` | 3,892 |
+| `math` | The module `math`. It enables `float` | 13,908 |
+| `time` | The module `time`. `time.time()` also needs `big-integers` | 1,762 |
+| `sys` | The module `sys` | 856 |
+| `input` | The function `input()` | 176 |
 
 ## Sizes of a program with no feature
 
@@ -25,10 +25,10 @@ The program starts the interpreter and runs a small script. In the repository, `
 
 | Target | Flash (bytes) | Static RAM (bytes) | Smallest heap (bytes) | Stack (bytes) |
 | --- | --- | --- | --- | --- |
-| `thumbv7em-none-eabihf` | TO MEASURE | TO MEASURE | TO MEASURE | TO MEASURE |
-| `riscv32imac-unknown-none-elf` | TO MEASURE | TO MEASURE | TO MEASURE | TO MEASURE |
-| `riscv32imafc-unknown-none-elf` | TO MEASURE | TO MEASURE | TO MEASURE | TO MEASURE |
-| `xtensa-esp32s3-none-elf` | TO MEASURE | TO MEASURE | TO MEASURE | TO MEASURE |
+| `thumbv7em-none-eabihf` | 76,502 | 432 | 2,112 | 888 |
+| `riscv32imac-unknown-none-elf` | 90,088 | 432 | 2,112 | 1,008 |
+| `riscv32imafc-unknown-none-elf` | 90,088 | 432 | 2,112 | 1,008 |
+| `xtensa-esp32s3-none-elf` | 77,174 | 432 | 2,112 | 1,424 |
 
 - **Flash:** the code and the constants that the interpreter adds to the program.
 - **Static RAM:** the variables of the interpreter outside the heap and the stack.
