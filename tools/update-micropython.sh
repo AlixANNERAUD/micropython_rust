@@ -4,7 +4,8 @@
 #
 # tools/update-micropython.sh --check
 # fails if the submodule is not at the commit of the release that the version of `micropython-sys`
-# names, or if the submodule has local changes. It needs the network if the tag is not there.
+# names, if the submodule has local changes, or if a file changed that the collector for WebAssembly
+# depends on. It needs the network if the tag is not there.
 set -eu
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,6 +16,37 @@ manifest="$root/crates/micropython-sys/Cargo.toml"
 fail() {
   echo "$1" >&2
   exit 1
+}
+
+# The collector for WebAssembly depends on the text of these files. After you read a change, write the
+# new hashes here: git hash-object py/vm.c
+#
+# The list of files finds a new caller of the virtual machine or a new safe point in another file. A
+# new caller of `gc_collect` is safe, because this function only asks for a collection.
+check_collector() {
+  files="$(cd "$submodule" && grep -rlE 'mp_execute_bytecode|MICROPY_VM_HOOK_LOOP' --include='*.[ch]' \
+    py extmod/modjson.c extmod/modtime.c | sort | tr '\n' ' ')"
+  [ "$files" = "py/bc.h py/mpconfig.h py/objfun.c py/objgenerator.c py/vm.c " ] || {
+    echo "These files call the virtual machine or have a safe point: $files" >&2
+    changed=1
+  }
+  while read -r hash file; do
+    [ "$(git -C "$submodule" hash-object "$file")" = "$hash" ] || {
+      echo "$file is not the version for which the collector for WebAssembly was read." >&2
+      changed=1
+    }
+  done << END
+a75d26eca9eb3132bb418bfebafe803e30e987eb py/gc.c
+959034e7cb1909a3fe85ccb092837d1331175714 py/malloc.c
+5f2a10c6e4a2727b502fe418df7d6fc6b7ded678 py/objfun.c
+a0cee5d481d59e642e85d5fd1fd60ed19352e034 py/objgenerator.c
+ed0ddd693309e39140aa9dbfdcdce344830b4ca2 py/vm.c
+END
+  [ -z "${changed:-}" ] || fail "Read the start of crates/micropython-sys/interface/webassembly.c, and compare
+each condition there with the new text of these files. Look for a new pointer that only a local
+variable holds at a jump of the bytecode, a new caller of the virtual machine, an exception that
+leaves it, and a change of the allocation table. Then run \`mise run test-access\` and write the new
+hashes in $0."
 }
 
 [ $# -eq 1 ] || fail "usage: $0 <tag> | --check"
@@ -38,6 +70,7 @@ if [ "$1" = "--check" ]; then
   [ "$checkout" = "$expected" ] || fail "the submodule is at $checkout, but $tag is $expected"
   [ "$recorded" = "$expected" ] || fail "the repository records $recorded, but $tag is $expected"
   echo "The submodule is at $tag."
+  check_collector
 else
   tag="$1"
   case "$tag" in
