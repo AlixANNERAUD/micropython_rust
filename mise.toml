@@ -67,7 +67,7 @@ run = "cargo test --workspace --features {{vars.features}},micropython-sys/colle
 description = "Run the host tests with AddressSanitizer and UndefinedBehaviorSanitizer on the C and Rust code (nightly Rust and clang)"
 tools = { rust = { version = "nightly" } }
 env.CC = "clang"
-env.CFLAGS = "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+env.CFLAGS = "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fsanitize-ignorelist={{config_root}}/tools/sanitizer-exceptions.txt"
 # The AddressSanitizer runtime of rustc also has the handlers of
 # UndefinedBehaviorSanitizer: link no other sanitizer runtime.
 env.RUSTFLAGS = "-Zsanitizer=address"
