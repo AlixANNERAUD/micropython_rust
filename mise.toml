@@ -44,12 +44,13 @@ webassembly = "target/wasm32-unknown-unknown/release/micropython_webassembly.was
 webassembly_suite = "--release --target wasm32-wasip1 --manifest-path ../Cargo.toml -p micropython -p micropython-sys --test api --test interface"
 
 [tasks.fmt]
-description = "Check the format of the workspace, of emulation/, of webassembly/ and of the Python files, and check the Python code"
+description = "Check the format of the workspace, of emulation/, of fuzz/, of webassembly/ and of the Python files, and check the Python code"
 # A fixed version: another release can change the format.
 tools = { ruff = "0.17.8" }
 run = [
   "cargo fmt --all --check",
   "cargo fmt --manifest-path emulation/Cargo.toml --all --check",
+  "cargo fmt --manifest-path fuzz/Cargo.toml --all --check",
   "cargo fmt --manifest-path webassembly/Cargo.toml --all --check",
   "ruff format --check",
   "ruff check",
@@ -346,8 +347,8 @@ env.CC = "clang"
 env.CFLAGS = "-fsanitize=address,fuzzer-no-link"
 env.ASAN_OPTIONS = "detect_stack_use_after_return=0"
 run = [
-  "mkdir -p fuzz/corpus/script",
-  "cargo fuzz run script -- -max_total_time=${MICROPYTHON_FUZZ_SECONDS:-60} -timeout=20",
+  "fuzz/corpus.sh",
+  "cargo fuzz run script -- -dict=fuzz/script.dict -max_total_time=${MICROPYTHON_FUZZ_SECONDS:-60} -timeout=20",
 ]
 
 # The repository and its logs are public. A crash of the fuzzer can show a memory
@@ -362,9 +363,10 @@ env.ASAN_OPTIONS = "detect_stack_use_after_return=0"
 # The build runs first and prints normally: a compile error has no input.
 run = """
 set -eu
-mkdir -p fuzz/corpus/script target
+fuzz/corpus.sh
+mkdir -p target
 cargo fuzz build script
-if ! cargo fuzz run script -- -max_total_time="${MICROPYTHON_FUZZ_SECONDS:-60}" -timeout=20 > target/fuzz-quiet.log 2>&1; then
+if ! cargo fuzz run script -- -dict=fuzz/script.dict -max_total_time="${MICROPYTHON_FUZZ_SECONDS:-60}" -timeout=20 > target/fuzz-quiet.log 2>&1; then
   echo 'The fuzzer stopped with a failure. Run `mise run fuzz` on your machine to reproduce it. Do not publish the input or the trace.'
   exit 1
 fi

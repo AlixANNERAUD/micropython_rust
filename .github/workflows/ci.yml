@@ -245,6 +245,18 @@ jobs:
           # `test-access` gets `wasm-opt` from a release on GitHub.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  fuzz:
+    name: Fuzz (1 min)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: jdx/mise-action@v5
+      # Logs are public: this task prints no input and no trace. Upload nothing from this job.
+      - run: mise run fuzz-quiet
+
   tables:
     name: Generated tables
     runs-on: ubuntu-latest
@@ -323,7 +335,8 @@ jobs:
       - run: mise run deny
 
   # The one check branch protection requires (with `pr-title`, from its own workflow): add a
-  # job to `needs` to make it required. `fuzz` is left out on purpose: it is random.
+  # job to `needs` to make it required. `fuzz` runs, but it is not in `needs`: it is random, and the
+  # known fault #15 has no workaround. It must not block a change that did not cause a failure.
   required:
     name: Required checks
     if: always()
