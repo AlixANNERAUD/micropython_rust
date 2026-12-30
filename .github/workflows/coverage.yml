@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  # For the upload to Codecov.
+  id-token: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -29,18 +31,14 @@ jobs:
         with:
           cache-key-suffix: coverage
       - run: mise run coverage
-      # A run without the secret (a pull request of a fork or of Dependabot) cannot upload. The
-      # tests still run under coverage. A condition cannot read a secret, so this step does.
-      - name: Look for the Codecov token
-        id: token
-        env:
-          PRESENT: ${{ secrets.CODECOV_TOKEN != '' }}
-        run: echo "present=$PRESENT" >> "$GITHUB_OUTPUT"
+      # Codecov reads the name of the repository from the identity that GitHub gives to the job, so
+      # no token is necessary. A pull request of a fork or of Dependabot gets no identity: its tests
+      # run under coverage, without an upload.
       - name: Upload
-        if: steps.token.outputs.present == 'true'
+        if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         uses: codecov/codecov-action@v7
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
+          use_oidc: true
           slug: AlixANNERAUD/micropython_rust
           disable_search: true
           plugins: noop
