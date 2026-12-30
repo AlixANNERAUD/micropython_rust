@@ -149,3 +149,6 @@ int32_t micropython_next(const micropython_cell_t *iterator, micropython_cell_t 
 // `write` returns false to stop the output. The function then raises `OSError`. One call of
 // `write` can contain only a part of a character.
 int32_t micropython_print(const micropython_cell_t *cell, int32_t kind, bool (*write)(void *context, const uint8_t *text, size_t length), void *context, micropython_cell_t **result);
+// Give a text to `write` of the host, without the heap. It is false, and `write` does not run,
+// during a function of the host and on another stack. `write` of `micropython_print` can call it.
+bool micropython_write_output(const uint8_t *text, size_t length);

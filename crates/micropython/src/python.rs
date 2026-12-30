@@ -1,5 +1,6 @@
 //! The token that gives access to the interpreter.
 
+use core::fmt;
 use core::marker::PhantomData;
 use core::ptr::null_mut;
 
@@ -239,6 +240,20 @@ impl<'python> Python<'python> {
     ) -> Result<Object<'python>, Error<'python>> {
         // SAFETY: By the condition of this function.
         unsafe { self.outcome(operation) }.map(required)
+    }
+}
+
+/// Writes to [`Host::write`](crate::Host::write), where `print` of a script writes. It needs no
+/// memory of the heap.
+///
+/// [`Error::write_traceback`] shows an example. A function of [`Host`](crate::Host) cannot use this:
+/// it gives an error there, and also on another stack.
+impl fmt::Write for Python<'_> {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        // SAFETY: The token shows that `run` is in progress. The text is valid during the call. The
+        // C code refuses the call during a function of the host, so there is one reference to it.
+        let written = unsafe { sys::micropython_write_output(text.as_ptr(), text.len()) };
+        if written { Ok(()) } else { Err(fmt::Error) }
     }
 }
 

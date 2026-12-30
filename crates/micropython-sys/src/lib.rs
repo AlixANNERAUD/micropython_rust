@@ -279,4 +279,7 @@ unsafe extern "C" {
         context: *mut c_void,
         result: *mut *mut Cell,
     ) -> i32;
+    /// Give a text to `write` of the host, without the heap. It is false if a function of the host
+    /// runs, or on another stack.
+    pub fn micropython_write_output(text: *const u8, length: usize) -> bool;
 }

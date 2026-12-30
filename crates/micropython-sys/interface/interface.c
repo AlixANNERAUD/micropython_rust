@@ -683,7 +683,10 @@ int32_t micropython_next(const micropython_cell_t *iterator, micropython_cell_t 
 
 static void print_text(void *data, const char *text, size_t length) {
     const request_t *request = data;
-    if (!request->write(request->output, (const uint8_t *)text, length)) {
+    micropython_state.running = FORMATTING;
+    bool success = request->write(request->output, (const uint8_t *)text, length);
+    micropython_state.running = true;
+    if (!success) {
         mp_raise_OSError(MP_EIO);
     }
 }
@@ -701,6 +704,17 @@ static mp_obj_t print_body(const request_t *request) {
         mp_obj_print_helper(&print, request->cell->object, kinds[request->kind]);
     }
     return MP_OBJ_NULL;
+}
+
+bool micropython_write_output(const uint8_t *text, size_t length) {
+    uint8_t running = micropython_state.running;
+    if (running == true || mp_cstack_usage() >= MP_STATE_THREAD(stack_limit)) {
+        return false;
+    }
+    micropython_state.running = true;
+    micropython_state.functions->write(micropython_state.host, text, length);
+    micropython_state.running = running;
+    return true;
 }
 
 int32_t micropython_print(const micropython_cell_t *cell, int32_t kind, bool (*write)(void *context, const uint8_t *text, size_t length), void *context, micropython_cell_t **result) {

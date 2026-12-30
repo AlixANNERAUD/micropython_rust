@@ -146,6 +146,27 @@ fn exit() {
     });
 }
 
+/// The token gives the text to the host, also if the heap is full.
+#[test]
+fn traceback_to_the_host() {
+    let mut host = TestHost::default();
+    with(&mut host, |mut python| {
+        let error = python.execute("print('before')\nmissing").unwrap_err();
+        error.write_traceback(&mut python).unwrap();
+        python.execute("print('after')").unwrap();
+
+        let error = python.execute("a = []\nwhile True: a = [a]").unwrap_err();
+        error.write_traceback(&mut python).unwrap();
+        while python.none().map(std::mem::forget).is_ok() {}
+        error.write_traceback(&mut python).unwrap();
+    });
+    assert_eq!(
+        host.text(),
+        "before\nTraceback (most recent call last):\n  File \"<string>\", line 2, in <module>\n\
+         NameError: name 'missing' isn't defined\nafter\nMemoryError\nMemoryError\n"
+    );
+}
+
 /// The program can put any object in an error.
 #[test]
 fn errors_of_the_program() {

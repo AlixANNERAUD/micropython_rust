@@ -24,7 +24,8 @@ use crate::{Error, FromObject, Python, ToObject};
 /// script during `__str__` or `__repr__`: the program then gets no [`Error::Abort`].
 ///
 /// The formatter cannot use the interpreter while it receives the text: each operation then gives
-/// [`Error::Stack`]. A panic of the formatter stops the process.
+/// [`Error::Stack`]. It can only write to the host with [`Python`]. A panic of the formatter stops
+/// the process.
 pub struct Object<'python> {
     /// The cell belongs to this value.
     cell: NonNull<sys::Cell>,

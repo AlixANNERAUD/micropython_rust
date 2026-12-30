@@ -1,6 +1,7 @@
 //! The functions of `Host`.
 
 use std::cell::Cell;
+use std::fmt::Write;
 use std::ops::ControlFlow;
 
 use micropython::*;
@@ -171,11 +172,15 @@ fn cannot_use_the_interpreter() {
                 assert!(matches!(result, Err(Error::Stack)), "{result:?}");
             }
             assert_eq!(list.to_string(), "<unprintable object>");
+            // This would make a second exclusive reference to the host.
+            write!({ python }, "nested").unwrap_err();
         };
         with_enter(&operations, || {
             python.execute(SCRIPT).unwrap();
             #[cfg(feature = "import")]
             python.run_file("main.py", &[]).unwrap();
+            // The program writes, and the function of the host tries to write again.
+            writeln!({ python }, "{list}").unwrap();
         });
         assert_eq!(list.to_string(), "[1, 2]");
     });
@@ -185,5 +190,5 @@ fn cannot_use_the_interpreter() {
         .map(|i| format!("{} text\n", i.to_string().repeat(9)))
         .collect();
     let count = if cfg!(feature = "import") { 2 } else { 1 };
-    assert_eq!(host.host.text(), expected.repeat(count));
+    assert_eq!(host.host.text(), expected.repeat(count) + "[1, 2]\n");
 }

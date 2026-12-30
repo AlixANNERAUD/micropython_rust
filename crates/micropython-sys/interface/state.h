@@ -12,9 +12,13 @@ typedef struct {
     // An abort started, and the outermost entry from Rust has not returned yet.
     bool aborting;
     bool file_open;
-    // MicroPython code runs, so `protect` refuses a call. This is false during `call` and `lookup`.
-    bool running;
+    // MicroPython code runs, so `protect` refuses a call. This is false during `call` and `lookup`,
+    // and `FORMATTING` during `write` of `micropython_print`.
+    uint8_t running;
 } micropython_state_t;
+
+// No function of the host runs, so `micropython_write_output` can call one.
+#define FORMATTING (2)
 
 extern micropython_state_t micropython_state;
 

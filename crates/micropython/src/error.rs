@@ -109,8 +109,9 @@ pub enum Error<'python> {
     ///
     /// This ends all nested calls between Rust and Python, and a script cannot catch it. In a
     /// function of a module, each operation gives this error until the function returns, and then
-    /// the stop continues, whatever the function returns. A function that returns this error stops
-    /// the script too.
+    /// the stop continues, whatever the function returns. Only a write to the host with
+    /// [`Python`](crate::Python) still succeeds. A function that returns this error stops the script
+    /// too.
     ///
     /// A stop while Rust formats an [`Object`] does not give this error. See there.
     Abort,
@@ -175,7 +176,32 @@ impl<'python> Error<'python> {
     /// Write the traceback, the type and the message, as Python does for an exception that no code
     /// catches.
     ///
-    /// The formatter cannot use the interpreter during this call, as for [`Object`].
+    /// A [`Python`](crate::Python) token writes to the host, where the script prints:
+    ///
+    /// ```
+    /// # use core::mem::MaybeUninit;
+    /// # use micropython::{Host, Interpreter, Limits, SetupError};
+    /// # struct Console(String);
+    /// # impl Host for Console {
+    /// #     fn write(&mut self, text: &[u8]) {
+    /// #         self.0.push_str(core::str::from_utf8(text).unwrap());
+    /// #     }
+    /// # }
+    /// # let mut heap = [MaybeUninit::uninit(); 16 * 1024];
+    /// # let mut interpreter = Interpreter::new(&mut heap, Limits::default())?;
+    /// # let mut console = Console(String::new());
+    /// interpreter.run(&mut console, |mut python| {
+    ///     if let Err(error) = python.execute("print('before')\nmissing") {
+    ///         // This fails only in a function of the host.
+    ///         let _ = error.write_traceback(&mut python);
+    ///     }
+    /// });
+    /// # assert!(console.0.starts_with("before\nTraceback"));
+    /// # assert!(console.0.ends_with("NameError: name 'missing' isn't defined\n"));
+    /// # Ok::<(), SetupError>(())
+    /// ```
+    ///
+    /// Another formatter cannot use the interpreter during this call, as for [`Object`].
     ///
     /// # Errors
     ///

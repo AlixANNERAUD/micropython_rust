@@ -1,5 +1,6 @@
 //! The interpreter on a coroutine, and other stacks.
 
+use std::fmt::Write;
 use std::mem::MaybeUninit;
 use std::ops::ControlFlow;
 
@@ -70,6 +71,7 @@ fn another_stack() {
             assert!(matches!(python.object(1), Err(Error::Stack)));
             assert!(matches!(object.call(&[]), Err(Error::Stack)));
             assert_eq!(object.to_string(), "<unprintable object>");
+            writeln!({ python }, "text").unwrap_err();
             // These functions do not start the collector.
             assert_eq!(object.as_str(), Some("text"));
             assert_eq!(object.type_name(), "str");

@@ -50,6 +50,8 @@ struct Hostile<'object, 'python> {
 
 impl Write for Hostile<'_, '_> {
     fn write_str(&mut self, text: &str) -> fmt::Result {
+        // This is permitted, and it must not permit the operations after it.
+        self.python.write_str(".")?;
         // Each of these could free the text.
         for result in [
             self.object.set_item(0, 0),

@@ -157,8 +157,8 @@ pub(crate) static FUNCTIONS: sys::Functions = sys::Functions {
 unsafe fn host<'call>(pointer: *mut c_void) -> &'call mut (dyn Host + 'call) {
     // SAFETY: The pointer refers to the variable `host` of `run`, which stays until
     // `micropython_leave`. During a host function, the C code refuses each call that could run a
-    // script (`running` in `state.h`). It therefore calls no other host function, and this is the
-    // only reference.
+    // script, and `micropython_write_output` (`running` in `state.h`). It therefore calls no other
+    // host function, and this is the only reference.
     unsafe { &mut **pointer.cast::<&mut dyn Host>() }
 }
 
