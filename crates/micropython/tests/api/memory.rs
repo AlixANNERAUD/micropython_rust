@@ -177,6 +177,25 @@ fn usable_after_an_error() {
     });
 }
 
+/// The memory is also free before the end of the script that catches the error. Without optimisation,
+/// the C functions that run the script keep old addresses on the stack.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "needs optimised C code")]
+fn usable_in_the_same_script() {
+    at_many_sizes(|size, interpreter, _| {
+        for round in 0..3 {
+            interpreter.run(&mut TestHost::default(), |python| {
+                python.execute(FILL).unwrap();
+                let result = python.execute(
+                    "for i in range(3):\n  try: fill()\n  except MemoryError: pass\n  \
+                     for j in range(2): pass\nb = [0] * 100",
+                );
+                assert!(result.is_ok(), "{size}, round {round}");
+            });
+        }
+    });
+}
+
 /// The arguments of a call are free after the call. On other targets, the collector reads more of the
 /// stack, and an old word can keep them.
 #[cfg(target_family = "wasm")]

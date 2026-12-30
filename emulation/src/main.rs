@@ -450,6 +450,22 @@ fn recursion_gives_an_error(heap: &mut Heap) -> Check {
     })
 }
 
+fn caught_error_frees_the_memory(heap: &mut Heap) -> Check {
+    for size in (8 * 1024..16 * 1024).step_by(520) {
+        with(&mut heap[..size], &mut Console::new(), |python| {
+            ok!(python.execute("def fill():\n    a = []\n    while True: a.append([a])"));
+            for _ in 0..3 {
+                ok!(python.execute(
+                    "for i in range(3):\n    try: fill()\n    except MemoryError: pass\n    \
+                     for j in range(2): pass\nb = [0] * 100"
+                ));
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
 fn start_stop_start(heap: &mut Heap) -> Check {
     let mut second = [MaybeUninit::uninit(); 4096];
     for _ in 0..3 {
@@ -489,6 +505,10 @@ fn program() -> i32 {
         #[cfg(target_arch = "xtensa")]
         ("a jump restores a4 to a7", jump_restores_registers),
         ("deep recursion gives an error", recursion_gives_an_error),
+        (
+            "a script that catches a memory error can continue",
+            caught_error_frees_the_memory,
+        ),
         ("start, stop, start", start_stop_start),
     ];
     let mut failures = 0;

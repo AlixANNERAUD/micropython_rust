@@ -273,9 +273,32 @@ void micropython_leave(void) {
 #define PREPARE_PARSER()
 #endif
 
+// `mp_parse_compile_execute` keeps the addresses of the lexer and of the syntax tree on the stack
+// while the script runs. Their memory is free, so an object of the script can get such an address.
+// The collector then keeps this object until the script ends. Here, `compile` returns before the
+// script runs, and `clear_stack` removes the words that it left.
+static MP_NOINLINE mp_obj_t compile(mp_lexer_t *lexer, mp_parse_input_kind_t kind) {
+    qstr source_name = lexer->source_name;
+    mp_parse_tree_t tree = mp_parse(lexer, kind);
+    return mp_compile(&tree, source_name, false);
+}
+
+// The first functions of the script use this part of the stack, and do not write each word of it.
+static MP_NOINLINE void clear_stack(void) {
+    char words[512];
+    memset(words, 0, sizeof(words));
+    __asm__ volatile ("" : : "r" (words) : "memory");
+}
+
+static mp_obj_t execute(mp_lexer_t *lexer, mp_parse_input_kind_t kind) {
+    mp_obj_t function = compile(lexer, kind);
+    clear_stack();
+    return mp_call_function_0(function);
+}
+
 static mp_obj_t run_source_body(const request_t *request) {
     mp_lexer_t *lexer = mp_lexer_new_from_str_len(MP_QSTR__lt_string_gt_, request->data, request->length, 0);
-    return mp_parse_compile_execute(lexer, request->kind, MAIN_DICTIONARY, MAIN_DICTIONARY);
+    return execute(lexer, request->kind);
 }
 
 int32_t micropython_run_source(const uint8_t *source, size_t length, bool evaluate, micropython_cell_t **result) {
@@ -325,7 +348,7 @@ static mp_obj_t run_file_body(const request_t *request) {
     set_path_and_arguments(request);
     #endif
     mp_lexer_t *lexer = mp_lexer_new_from_file(qstr_from_strn(request->data, request->length));
-    return mp_parse_compile_execute(lexer, MP_PARSE_FILE_INPUT, MAIN_DICTIONARY, MAIN_DICTIONARY);
+    return execute(lexer, MP_PARSE_FILE_INPUT);
 }
 
 int32_t micropython_run_file(const uint8_t *path, size_t length, const micropython_cell_t *arguments, micropython_cell_t **result) {
