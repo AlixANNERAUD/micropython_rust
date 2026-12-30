@@ -26,7 +26,9 @@ fn json() {
     let mut host = Host::default();
     with(&mut host, || {
         execute("import json\nprint(json.dumps(json.loads('{\"a\": [1, null]}')))").unwrap();
-        let failure = execute("import io\nio.open('file')").unwrap_err();
+        execute("import io\ntext = io.StringIO()\ntext.write('x')\nassert text.getvalue() == 'x'")
+            .unwrap();
+        let failure = execute("io.open('file')").unwrap_err();
         assert!(failure.exception.unwrap().is_kind(OS_ERROR));
     });
     assert_eq!(host.output, "{\"a\": [1, null]}\n");

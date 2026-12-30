@@ -230,6 +230,24 @@ fn callees_that_allocate_first() {
     });
 }
 
+#[test]
+fn keyword_arguments() {
+    with(&mut Host::default(), || {
+        execute(
+            "def simple(a, b): return a, b\n\
+             assert simple(b=2, a=1) == (1, 2)\n\
+             def function(a, b=2, *c, d=4, **e): return a, b, c, d, e\n\
+             assert function(1) == (1, 2, (), 4, {})\n\
+             assert function(b=1, a=3) == (3, 1, (), 4, {})\n\
+             assert function(1, 3, 5, f=6, d=7) == (1, 3, (5,), 7, {'f': 6})",
+        )
+        .unwrap();
+        for call in ["function(b=1)", "function(1, a=1)"] {
+            assert!(exception(call).starts_with("TypeError"), "{call}");
+        }
+    });
+}
+
 /// `map` puts the arguments in an array that only C code holds, and nothing else holds the items.
 #[test]
 fn calls_from_map() {
