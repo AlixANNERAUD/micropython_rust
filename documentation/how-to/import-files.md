@@ -13,15 +13,17 @@ cargo add micropython --features import,sys
 directory. Without `sys`, `import` looks only for paths from the root: `import helper` asks for `helper.py`, also if
 the script file is `app/main.py`.
 
-## 2. Implement the file functions of the host
+## 2. Give the files to the interpreter
 
-The interpreter uses `path_kind`, `open`, `read` and `close`. It opens one file at a time. This host has its files in
-a table:
+Implement the trait `Files`, and give it in `Host::files`. `import` opens one file at a time. This program has its
+files in a table:
 
 ```rust
 use core::mem::MaybeUninit;
 
-use micropython::{ErrorNumber, Host, Interpreter, Limits, PathKind};
+use micropython::{
+    ErrorNumber, FileNumber, Files, Host, Interpreter, Limits, OpenMode, PathKind, Status,
+};
 
 const FILES: &[(&str, &str)] = &[
     ("app/main.py", "import helper\nprint(helper.greeting())"),
@@ -29,55 +31,66 @@ const FILES: &[(&str, &str)] = &[
 ];
 
 #[derive(Default)]
-struct Files {
+struct Table {
     /// The part of the open file that the interpreter did not read.
     open: &'static [u8],
     output: Vec<u8>,
 }
 
-impl Host for Files {
+impl Host for Table {
     fn write(&mut self, text: &[u8]) {
         self.output.extend_from_slice(text);
     }
 
-    fn path_kind(&mut self, path: &str) -> PathKind {
-        if FILES.iter().any(|(name, _)| *name == path) {
-            PathKind::File
-        } else if FILES.iter().any(|(name, _)| {
+    fn files(&mut self) -> Option<&mut dyn Files> {
+        Some(self)
+    }
+}
+
+fn find(path: &str) -> Result<&'static str, ErrorNumber> {
+    let file = FILES.iter().find(|(name, _)| *name == path);
+    file.map(|(_, text)| *text).ok_or(ErrorNumber::NOT_FOUND)
+}
+
+impl Files for Table {
+    fn status(&mut self, path: &str) -> Result<Status, ErrorNumber> {
+        let is_directory = FILES.iter().any(|(name, _)| {
             name.strip_prefix(path)
                 .is_some_and(|rest| rest.starts_with('/'))
-        }) {
-            PathKind::Directory
+        });
+        let (kind, size) = if is_directory {
+            (PathKind::Directory, 0)
         } else {
-            PathKind::Missing
-        }
+            (PathKind::File, find(path)?.len() as u64)
+        };
+        Ok(Status {
+            kind,
+            size,
+            modified: None,
+        })
     }
 
-    fn open(&mut self, path: &str) -> Result<(), ErrorNumber> {
-        let (_, text) = FILES
-            .iter()
-            .find(|(name, _)| *name == path)
-            .ok_or(ErrorNumber::NOT_FOUND)?;
-        self.open = text.as_bytes();
-        Ok(())
+    fn open(&mut self, path: &str, _: OpenMode) -> Result<FileNumber, ErrorNumber> {
+        self.open = find(path)?.as_bytes();
+        Ok(FileNumber(0))
     }
 
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+    fn read(&mut self, _: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
         let (part, rest) = self.open.split_at(self.open.len().min(buffer.len()));
         buffer[..part.len()].copy_from_slice(part);
         self.open = rest;
         Ok(part.len())
     }
 
-    fn close(&mut self) {
-        self.open = &[];
+    fn close(&mut self, _: FileNumber) -> Result<(), ErrorNumber> {
+        Ok(())
     }
 }
 
 fn main() -> Result<(), micropython::SetupError> {
     let mut heap = [MaybeUninit::uninit(); 64 * 1024];
     let mut interpreter = Interpreter::new(&mut heap, Limits::default())?;
-    let mut host = Files::default();
+    let mut host = Table::default();
     interpreter.run(&mut host, |python| {
         if let Err(error) = python.run_file("app/main.py", &[]) {
             println!("{error}");
@@ -88,13 +101,15 @@ fn main() -> Result<(), micropython::SetupError> {
 }
 ```
 
+If a file is not ready, for example because another task must read it, give `ErrorNumber::NOT_READY`. The interpreter
+then calls `Host::poll`, and calls the function again.
+
 ## 3. Refuse paths that the script must not read
 
-The script chooses the paths that your host receives. A script can change `sys.path` and can pass any text to
-`__import__`. So `path_kind` and `open` can get an absolute path, or a path with `..`.
+The script chooses the paths that `Files` receives. A script can change `sys.path` and can pass any text to
+`__import__`. So `status` and `open` can get an absolute path, or a path with `..`.
 
-A host with a table, as above, finds only its own files. A host that opens files of a file system must check each
-path. For example, this function accepts only a path below the current directory:
+A table, as above, has only its own files. A program that opens files of a file system must check each path. For example, this function accepts only a path below the current directory:
 
 ```rust
 use std::path::{Component, Path};

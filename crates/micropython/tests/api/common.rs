@@ -24,8 +24,18 @@ pub const LIMITS: Limits = Limits {
 pub struct TestHost {
     pub output: Vec<u8>,
     pub files: HashMap<String, &'static str>,
-    /// The text of the open file that is not read yet.
-    pub open: Option<&'static [u8]>,
+    /// The number of the open file, and its text that is not read yet.
+    pub open: Option<(FileNumber, &'static [u8])>,
+    /// The number of files that `open` opened. Each one gets another number.
+    pub opened: u32,
+    /// The name of each function of `Files` that the interpreter called.
+    pub file_calls: Vec<&'static str>,
+    /// The functions of `Files` that wait, and how many times each call gives `NOT_READY` first.
+    pub not_ready: (Vec<&'static str>, usize),
+    /// The number of times that the present call gave `NOT_READY`.
+    pub waited: usize,
+    /// `status` gives this error.
+    pub status_error: Option<ErrorNumber>,
     /// `read` gives at most this number of bytes.
     pub block: Option<usize>,
     /// `read` gives this error.
@@ -53,6 +63,24 @@ impl TestHost {
     pub fn text(&self) -> &str {
         std::str::from_utf8(&self.output).unwrap()
     }
+
+    fn call(&mut self, name: &'static str) -> Result<(), ErrorNumber> {
+        self.file_calls.push(name);
+        let (functions, count) = &self.not_ready;
+        if functions.contains(&name) && self.waited < *count {
+            self.waited += 1;
+            return Err(ErrorNumber::NOT_READY);
+        }
+        self.waited = 0;
+        Ok(())
+    }
+
+    /// The text of the open file. The interpreter must give the number of this file.
+    fn opened(&mut self, file: FileNumber) -> &mut &'static [u8] {
+        let (number, text) = self.open.as_mut().expect("no file is open");
+        assert_eq!(*number, file);
+        text
+    }
 }
 
 impl Host for TestHost {
@@ -62,41 +90,8 @@ impl Host for TestHost {
     fn read_input(&mut self) -> Option<u8> {
         (!self.input.is_empty()).then(|| self.input.remove(0))
     }
-    fn path_kind(&mut self, path: &str) -> PathKind {
-        if self.files.contains_key(path) {
-            PathKind::File
-        } else if self
-            .files
-            .keys()
-            .any(|name| name.starts_with(&format!("{path}/")))
-        {
-            PathKind::Directory
-        } else {
-            PathKind::Missing
-        }
-    }
-    fn open(&mut self, path: &str) -> Result<(), ErrorNumber> {
-        assert!(self.open.is_none(), "a second file is open");
-        let text = self.files.get(path).ok_or(ErrorNumber::NOT_FOUND)?;
-        self.open = Some(text.as_bytes());
-        Ok(())
-    }
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
-        if let Some(error) = self.read_error {
-            return Err(error);
-        }
-        let text = self.open.as_mut().expect("no file is open");
-        let (part, rest) = text.split_at(
-            text.len()
-                .min(buffer.len())
-                .min(self.block.unwrap_or(usize::MAX)),
-        );
-        buffer[..part.len()].copy_from_slice(part);
-        *text = rest;
-        Ok(part.len())
-    }
-    fn close(&mut self) {
-        self.open.take().expect("no file is open");
+    fn files(&mut self) -> Option<&mut dyn Files> {
+        Some(self)
     }
     fn monotonic(&mut self) -> u64 {
         self.slept
@@ -113,6 +108,56 @@ impl Host for TestHost {
             Some(count) if self.polls > count => ControlFlow::Break(()),
             _ => ControlFlow::Continue(()),
         }
+    }
+}
+
+impl Files for TestHost {
+    fn status(&mut self, path: &str) -> Result<Status, ErrorNumber> {
+        self.call("status")?;
+        if let Some(error) = self.status_error {
+            return Err(error);
+        }
+        let directory = format!("{path}/");
+        let kind = if self.files.contains_key(path) {
+            PathKind::File
+        } else if self.files.keys().any(|name| name.starts_with(&directory)) {
+            PathKind::Directory
+        } else {
+            return Err(ErrorNumber::NOT_FOUND);
+        };
+        Ok(Status {
+            kind,
+            size: self.files.get(path).map_or(0, |text| text.len() as u64),
+            modified: None,
+        })
+    }
+    fn open(&mut self, path: &str, mode: OpenMode) -> Result<FileNumber, ErrorNumber> {
+        self.call("open")?;
+        assert!(self.open.is_none(), "a second file is open");
+        assert_eq!(mode, OpenMode::READ);
+        let text = self.files.get(path).ok_or(ErrorNumber::NOT_FOUND)?;
+        self.opened += 1;
+        let file = FileNumber(u32::MAX - self.opened);
+        self.open = Some((file, text.as_bytes()));
+        Ok(file)
+    }
+    fn read(&mut self, file: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+        self.call("read")?;
+        if let Some(error) = self.read_error {
+            return Err(error);
+        }
+        let block = self.block.unwrap_or(usize::MAX);
+        let text = self.opened(file);
+        let (part, rest) = text.split_at(text.len().min(buffer.len()).min(block));
+        buffer[..part.len()].copy_from_slice(part);
+        *text = rest;
+        Ok(part.len())
+    }
+    fn close(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
+        self.call("close")?;
+        self.opened(file);
+        self.open = None;
+        Ok(())
     }
 }
 

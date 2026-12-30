@@ -55,12 +55,13 @@ pub const PRINT_EXCEPTION: i32 = 2;
 /// Output of the traceback, the type and the message of an exception.
 pub const PRINT_TRACEBACK: i32 = 3;
 
-/// Path: it does not exist.
-pub const PATH_MISSING: i32 = 0;
 /// Path: a directory.
-pub const PATH_DIRECTORY: i32 = 1;
+pub const PATH_DIRECTORY: i32 = 0;
 /// Path: a file.
-pub const PATH_FILE: i32 = 2;
+pub const PATH_FILE: i32 = 1;
+
+/// Mode of `open`: read the file.
+pub const OPEN_READ: u32 = 1;
 
 /// Exception type: `BaseException`.
 pub const BASE_EXCEPTION: i32 = 0;
@@ -96,15 +97,22 @@ pub struct Functions {
     pub write: extern "C" fn(host: *mut c_void, text: *const u8, length: usize),
     /// Give the next byte of the input, or a negative number at the end.
     pub read_input: extern "C" fn(host: *mut c_void) -> i32,
-    /// Give one of the `PATH_*` constants.
+    /// Give one of the `PATH_*` constants, or a negative error number. The functions for files give
+    /// `-11` (`EAGAIN`) if the interpreter must call `poll` and then call them again.
     pub path_kind: extern "C" fn(host: *mut c_void, path: *const u8, length: usize) -> i32,
-    /// Open a file. A negative result is a negative error number, but not `i32::MIN`.
-    pub open: extern "C" fn(host: *mut c_void, path: *const u8, length: usize) -> i32,
-    /// Read from the open file. The result is the number of bytes, 0 at the end of the file, or
+    /// Open a file, and write its number. A negative result is a negative error number.
+    pub open: extern "C" fn(
+        host: *mut c_void,
+        path: *const u8,
+        length: usize,
+        mode: u32,
+        file: *mut u32,
+    ) -> i32,
+    /// Read from an open file. The result is the number of bytes, 0 at the end of the file, or
     /// a negative error number.
-    pub read: extern "C" fn(host: *mut c_void, buffer: *mut u8, length: usize) -> i32,
-    /// Close the open file.
-    pub close: extern "C" fn(host: *mut c_void),
+    pub read: extern "C" fn(host: *mut c_void, file: u32, buffer: *mut u8, length: usize) -> i32,
+    /// Close a file. A negative result is a negative error number.
+    pub close: extern "C" fn(host: *mut c_void, file: u32) -> i32,
     /// Give the microseconds of a clock that never goes back.
     pub monotonic: extern "C" fn(host: *mut c_void) -> u64,
     /// Give the seconds since 1970, or a negative number if there is no wall clock.

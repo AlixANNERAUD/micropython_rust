@@ -30,6 +30,8 @@ pub struct Host {
     pub reads_before_error: Option<usize>,
     /// The result of `open` and `read` when they fail.
     pub error: Option<i32>,
+    /// `read` does not give an error, but a number that is larger than the buffer.
+    pub too_many_bytes: bool,
     pub polls: usize,
     /// The default is 1.
     pub poll_interval: Option<u32>,
@@ -85,10 +87,17 @@ extern "C" fn path_kind(pointer: *mut c_void, data: *const u8, length: usize) ->
     {
         PATH_DIRECTORY
     } else {
-        PATH_MISSING
+        -2
     }
 }
-extern "C" fn open(pointer: *mut c_void, data: *const u8, length: usize) -> i32 {
+extern "C" fn open(
+    pointer: *mut c_void,
+    data: *const u8,
+    length: usize,
+    mode: u32,
+    file: *mut u32,
+) -> i32 {
+    assert_eq!(mode, OPEN_READ);
     let host = host(pointer);
     assert!(host.open.is_none(), "a second file is open");
     let Some(content) = host.files.get(text(data, length)) else {
@@ -96,12 +105,18 @@ extern "C" fn open(pointer: *mut c_void, data: *const u8, length: usize) -> i32 
     };
     host.open = Some((content.clone(), 0));
     host.opened += 1;
+    // SAFETY: The interface gives a valid place for the number.
+    unsafe { *file = host.opened as u32 };
     0
 }
-extern "C" fn read(pointer: *mut c_void, buffer: *mut u8, length: usize) -> i32 {
+extern "C" fn read(pointer: *mut c_void, file: u32, buffer: *mut u8, length: usize) -> i32 {
     let host = host(pointer);
+    assert_eq!(file, host.opened as u32);
     if let Some(count) = &mut host.reads_before_error {
         if *count == 0 {
+            if host.too_many_bytes {
+                return length as i32 + 1;
+            }
             return host.error.unwrap_or(-5);
         }
         *count -= 1;
@@ -117,8 +132,11 @@ extern "C" fn read(pointer: *mut c_void, buffer: *mut u8, length: usize) -> i32 
     *position += count;
     count as i32
 }
-extern "C" fn close(pointer: *mut c_void) {
-    host(pointer).open.take().expect("no file is open");
+extern "C" fn close(pointer: *mut c_void, file: u32) -> i32 {
+    let host = host(pointer);
+    assert_eq!(file, host.opened as u32);
+    host.open.take().expect("no file is open");
+    0
 }
 extern "C" fn monotonic(pointer: *mut c_void) -> u64 {
     host(pointer)

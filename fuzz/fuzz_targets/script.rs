@@ -39,24 +39,8 @@ impl Host for Script<'_> {
         Some(byte)
     }
 
-    fn path_kind(&mut self, path: &str) -> PathKind {
-        if path == "module.py" {
-            PathKind::File
-        } else {
-            PathKind::Missing
-        }
-    }
-
-    fn open(&mut self, _: &str) -> Result<(), ErrorNumber> {
-        self.file = self.source;
-        Ok(())
-    }
-
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
-        let (part, rest) = self.file.split_at(self.file.len().min(buffer.len()));
-        buffer[..part.len()].copy_from_slice(part);
-        self.file = rest;
-        Ok(part.len())
+    fn files(&mut self) -> Option<&mut dyn Files> {
+        Some(self)
     }
 
     fn monotonic(&mut self) -> u64 {
@@ -80,6 +64,35 @@ impl Host for Script<'_> {
             }
             None => ControlFlow::Break(()),
         }
+    }
+}
+
+impl Files for Script<'_> {
+    fn status(&mut self, path: &str) -> Result<Status, ErrorNumber> {
+        if path != "module.py" {
+            return Err(ErrorNumber::NOT_FOUND);
+        }
+        Ok(Status {
+            kind: PathKind::File,
+            size: self.source.len() as u64,
+            modified: None,
+        })
+    }
+
+    fn open(&mut self, _: &str, _: OpenMode) -> Result<FileNumber, ErrorNumber> {
+        self.file = self.source;
+        Ok(FileNumber(0))
+    }
+
+    fn read(&mut self, _: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+        let (part, rest) = self.file.split_at(self.file.len().min(buffer.len()));
+        buffer[..part.len()].copy_from_slice(part);
+        self.file = rest;
+        Ok(part.len())
+    }
+
+    fn close(&mut self, _: FileNumber) -> Result<(), ErrorNumber> {
+        Ok(())
     }
 }
 

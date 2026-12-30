@@ -88,6 +88,86 @@ fn errors_of_the_host() {
     }
 }
 
+/// The parser reads this file in more than three blocks.
+const LONG: &str = concat!(
+    "text = '",
+    "0123456789012345678901234567890123456789012345678901234567890123456789",
+    "0123456789012345678901234567890123456789012345678901234567890123456789",
+    "0123456789012345678901234567890123456789012345678901234567890123456789",
+    "'\n",
+);
+
+fn files_that_wait(functions: &[&'static str], count: usize) -> TestHost {
+    TestHost {
+        not_ready: (functions.to_vec(), count),
+        ..TestHost::with_files(&[
+            ("main.py", "import helper\nprint(helper.VALUE)"),
+            ("helper.py", "VALUE = 1"),
+            ("empty.py", ""),
+            ("long.py", LONG),
+        ])
+    }
+}
+
+/// The interpreter calls `poll`, then the same function again.
+#[test]
+fn files_that_are_not_ready() {
+    let functions = ["status", "open", "read", "close"];
+    let mut ready = files_that_wait(&functions, 0);
+    run_file(&mut ready, "main.py").unwrap();
+    let mut host = files_that_wait(&functions, 3);
+    run_file(&mut host, "main.py").unwrap();
+    assert_eq!(host.text(), "1\n");
+    let calls = ready.file_calls.len();
+    assert_eq!(host.file_calls.len(), 4 * calls);
+    assert_eq!(host.polls, ready.polls + 3 * calls);
+}
+
+/// `poll` can stop a script while the host is not ready. The interpreter then closes an open file, and
+/// does not wait for this.
+#[test]
+fn stop_while_a_file_waits() {
+    let calls = |function, program: fn(Python<'_>) -> bool| {
+        let mut host = files_that_wait(&[function], usize::MAX);
+        host.polls_before_stop = Some(2);
+        assert!(with(&mut host, program), "{function}");
+        assert_eq!(host.polls, 3, "{function}");
+        host.file_calls
+    };
+    let file = |python: Python<'_>| matches!(python.run_file("empty.py", &[]), Err(Error::Abort));
+    assert_eq!(calls("open", file), ["open", "open", "open"]);
+    assert_eq!(
+        calls("read", file),
+        ["open", "read", "read", "read", "close"]
+    );
+    // The first call of `poll` is after `read`.
+    assert_eq!(
+        calls("close", file),
+        ["open", "read", "close", "close", "close"]
+    );
+    // The stop comes while the parser reads. The interpreter calls `poll` no more.
+    let long = |python: Python<'_>| matches!(python.run_file("long.py", &[]), Err(Error::Abort));
+    assert_eq!(
+        calls("close", long),
+        ["open", "read", "read", "read", "close"]
+    );
+    // The first call of `poll` is at the start of the script.
+    let import = |python: Python<'_>| matches!(python.execute("import helper"), Err(Error::Abort));
+    assert_eq!(calls("status", import), ["status", "status"]);
+}
+
+/// `import` continues after an error of `status`.
+#[test]
+fn error_of_status() {
+    let mut host = TestHost::with_files(&[("main.py", "import helper"), ("helper.py", "")]);
+    host.status_error = Some(ErrorNumber(13));
+    let text = run_file(&mut host, "main.py").unwrap_err();
+    assert!(
+        text.ends_with("ImportError: no module named 'helper'\n"),
+        "{text}"
+    );
+}
+
 /// Some editors write this mark at the start of a file. A host can give one byte for each call.
 #[test]
 fn byte_order_mark() {
