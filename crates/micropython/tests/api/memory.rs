@@ -92,7 +92,7 @@ fn first_failure(size: usize) -> Step {
             Ok(())
         })();
         match result {
-            Ok(()) | Err(Error::Memory) => {}
+            Ok(()) | Err(Error::Memory(_)) => {}
             Err(error) => panic!("{size}: {error}"),
         }
     });
@@ -101,7 +101,7 @@ fn first_failure(size: usize) -> Step {
     interpreter.run(&mut host, |python| match python.object("a text") {
         Ok(object) => assert_eq!(object.as_str(), Some("a text")),
         Err(error) => {
-            assert!(matches!(error, Error::Memory), "{size}: {error}");
+            assert!(matches!(error, Error::Memory(_)), "{size}: {error}");
             assert_eq!(step.get(), Step::Prepare, "{size}");
         }
     });
@@ -166,7 +166,7 @@ fn usable_after_an_error() {
             interpreter.run(&mut TestHost::default(), |python| {
                 python.execute(FILL).unwrap();
                 let error = python.execute("fill()").unwrap_err();
-                assert!(matches!(error, Error::Memory), "{error}");
+                assert!(matches!(error, Error::Memory(_)), "{error}");
                 write_stack();
                 // A script can catch the error.
                 for script in ["try: fill()\nexcept MemoryError: pass", "b = [0] * 100"] {
@@ -254,14 +254,14 @@ fn in_conversions() {
                 Err(error) => break error,
             }
         };
-        assert!(matches!(error, Error::Memory));
+        assert!(matches!(error, Error::Memory(_)));
         // The smallest object uses the last blocks.
         while let Ok(object) = python.none() {
             objects.push(object);
         }
         assert!(matches!(
             python.error(ExceptionKind::ValueError, "text"),
-            Error::Memory
+            Error::Memory(_)
         ));
         // Without memory, an object still has a text that says so.
         assert_eq!(objects[0].to_string(), "<unprintable object>");

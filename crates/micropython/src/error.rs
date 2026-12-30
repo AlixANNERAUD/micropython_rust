@@ -5,6 +5,7 @@ use core::fmt;
 use micropython_sys as sys;
 
 use crate::Object;
+use crate::object::slice;
 
 /// A type of exception that Rust can raise with [`Python::error`](crate::Python::error) and test
 /// with [`Error::is`].
@@ -38,6 +39,84 @@ pub enum ExceptionKind {
     TypeError = sys::TYPE_ERROR,
     /// `ValueError`.
     ValueError = sys::VALUE_ERROR,
+}
+
+/// The place in the script where the MicroPython heap was full, in [`Error::Memory`].
+///
+/// This is the innermost line of the script that was running. Each part is `None` if it is not known:
+///
+/// - Rust made the error, with `MemoryPlace::default()`, or no script was running;
+/// - the parser or the compiler needed the memory: `file` and `line` are then those of the `import`
+///   or `exec` in the script, if there is one;
+/// - the heap was so full that the interpreter kept the place of a later `MemoryError` instead.
+///
+/// If a function of a module returns [`Error::Memory`], Python raises a new `MemoryError`. The place is
+/// then the line of the script that called this function, and the first place is lost.
+///
+/// The value uses one small block of the MicroPython heap, as an [`Object`] does.
+#[derive(Default)]
+pub struct MemoryPlace<'python> {
+    /// The cell has a place and no Python object. Use only `cell` of this value.
+    place: Option<Object<'python>>,
+}
+
+impl MemoryPlace<'_> {
+    /// The name of the file. It is `<string>` for a text that the program runs.
+    pub fn file(&self) -> Option<&str> {
+        self.name(false)
+    }
+
+    /// The number of the line. The first line is 1.
+    pub fn line(&self) -> Option<usize> {
+        let place = self.place.as_ref()?.cell();
+        // SAFETY: The value owns the cell, and `check` made it from the status `MEMORY`.
+        Some(unsafe { sys::micropython_place_line(place) }).filter(|&line| line != 0)
+    }
+
+    /// The name of the function. It is `<module>` for a line outside each function.
+    pub fn function(&self) -> Option<&str> {
+        self.name(true)
+    }
+
+    /// Write the lines before `MemoryError`, as MicroPython writes them for an exception. This needs no
+    /// memory of the heap.
+    fn write_traceback(&self, output: &mut dyn fmt::Write) -> fmt::Result {
+        let (Some(file), Some(line)) = (self.file(), self.line()) else {
+            return Ok(());
+        };
+        write!(
+            output,
+            "Traceback (most recent call last):\n  File \"{file}\", line {line}"
+        )?;
+        if let Some(function) = self.function() {
+            write!(output, ", in {function}")?;
+        }
+        output.write_str("\n")
+    }
+
+    fn name(&self, function: bool) -> Option<&str> {
+        let place = self.place.as_ref()?.cell();
+        let mut length = 0;
+        // SAFETY: As in `line`.
+        let name = unsafe { sys::micropython_place_name(place, function, &mut length) };
+        if name.is_null() {
+            return None;
+        }
+        // SAFETY: A name does not change. It stays valid until the interpreter stops, and the
+        // lifetime `'python` of this value ends before that.
+        core::str::from_utf8(unsafe { slice(name, length) }).ok()
+    }
+}
+
+impl fmt::Debug for MemoryPlace<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("MemoryPlace")
+            .field("file", &self.file())
+            .field("line", &self.line())
+            .field("function", &self.function())
+            .finish()
+    }
 }
 
 /// The reason why an operation in Python did not succeed.
@@ -98,7 +177,9 @@ pub enum Error<'python> {
     /// The memory of the script does not always become free immediately. An old word on the stack
     /// can look like the address of an object. It then keeps this object alive for some time. If the
     /// program needs all the memory, start a new interpreter.
-    Memory,
+    ///
+    /// To raise this error in a function of a module, return `Error::Memory(MemoryPlace::default())`.
+    Memory(MemoryPlace<'python>),
     /// The program cannot enter Python here. It reached the stack limit, or it uses the interpreter:
     ///
     /// - on another stack than [`Interpreter::run`](crate::Interpreter::run);
@@ -133,7 +214,8 @@ impl<'python> Error<'python> {
             (sys::EXIT, Some(exception)) => Self::Exit(exception),
             (sys::STACK, _) => Self::Stack,
             (sys::ABORT, _) => Self::Abort,
-            _ => Self::Memory,
+            // The status is `MEMORY`: the cell has no object.
+            (_, place) => Self::Memory(MemoryPlace { place }),
         })
     }
 
@@ -142,7 +224,7 @@ impl<'python> Error<'python> {
         match self {
             Self::Exception(exception) => (sys::EXCEPTION, Some(exception)),
             Self::Exit(exception) => (sys::EXIT, Some(exception)),
-            Self::Memory => (sys::MEMORY, None),
+            Self::Memory(_) => (sys::MEMORY, None),
             Self::Stack => (sys::STACK, None),
             Self::Abort => (sys::ABORT, None),
         }
@@ -157,7 +239,7 @@ impl<'python> Error<'python> {
                 // SAFETY: The object owns its cell, and `kind` is one of the constants.
                 unsafe { sys::micropython_is_kind(exception.cell(), kind as i32) }
             }
-            Self::Memory | Self::Stack | Self::Abort => false,
+            Self::Memory(_) | Self::Stack | Self::Abort => false,
         }
     }
 
@@ -215,7 +297,12 @@ impl<'python> Error<'python> {
             Self::Exception(exception) | Self::Exit(exception) => {
                 exception.print(sys::PRINT_TRACEBACK, output)
             }
-            _ => writeln!(output, "{self}"),
+            _ => {
+                if let Self::Memory(place) = self {
+                    place.write_traceback(output)?;
+                }
+                writeln!(output, "{self}")
+            }
         }
     }
 }
@@ -226,7 +313,7 @@ impl fmt::Display for Error<'_> {
             Self::Exception(exception) | Self::Exit(exception) => {
                 return exception.print(sys::PRINT_EXCEPTION, formatter);
             }
-            Self::Memory => "MemoryError",
+            Self::Memory(_) => "MemoryError",
             Self::Stack => "no access to the interpreter from this place",
             Self::Abort => "the program stopped the script",
         })

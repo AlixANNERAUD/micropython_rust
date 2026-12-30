@@ -178,7 +178,7 @@ fn works(interpreter: &mut Interpreter<'_>, host: &mut Script<'_>) -> bool {
             .and_then(|object| object.extract::<i32>())
         {
             Ok(2) => true,
-            Err(Error::Memory) => false,
+            Err(Error::Memory(_)) => false,
             other => panic!("the interpreter is not usable: {other:?}"),
         }
     })

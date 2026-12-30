@@ -174,6 +174,8 @@ extern "C" fn poll(pointer: *mut c_void) -> bool {
 pub struct Failure {
     pub status: i32,
     pub exception: Option<Handle>,
+    /// The file, the line and the function of the status `MEMORY`.
+    pub place: Option<(String, usize, String)>,
 }
 
 /// The result of an operation. `None`: the operation gives no object.
@@ -264,14 +266,22 @@ pub fn outcome(operation: impl FnOnce(*mut *mut Cell) -> i32) -> Outcome {
     let mut result = std::ptr::dangling_mut::<Cell>();
     let status = operation(&mut result);
     let handle = (!result.is_null()).then(|| Handle(result));
-    if status == OK {
-        Ok(handle)
-    } else {
-        assert_eq!(handle.is_some(), matches!(status, EXCEPTION | EXIT));
-        Err(Failure {
+    match status {
+        OK => Ok(handle),
+        // The cell has a place and no object.
+        MEMORY => Err(Failure {
             status,
-            exception: handle,
-        })
+            exception: None,
+            place: handle.map(|cell| cell.place()),
+        }),
+        _ => {
+            assert_eq!(handle.is_some(), matches!(status, EXCEPTION | EXIT));
+            Err(Failure {
+                status,
+                exception: handle,
+                place: None,
+            })
+        }
     }
 }
 
@@ -304,6 +314,16 @@ impl Drop for Handle {
 // lengths come from slices. The tests run between `enter` and `leave`.
 #[allow(clippy::undocumented_unsafe_blocks)]
 impl Handle {
+    fn place(&self) -> (String, usize, String) {
+        let name = |function| {
+            let mut length = 0;
+            let name = unsafe { micropython_place_name(self.0, function, &mut length) };
+            assert!(!name.is_null());
+            text(name, length).to_owned()
+        };
+        let line = unsafe { micropython_place_line(self.0) };
+        (name(false), line, name(true))
+    }
     pub fn integer(value: i64) -> Result<Self, Failure> {
         object(|result| unsafe { micropython_new_integer(value, result) })
     }

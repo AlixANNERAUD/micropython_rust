@@ -2,7 +2,7 @@
 #pragma once
 
 #include "interface.h"
-#include "py/mpconfig.h"
+#include "py/obj.h"
 
 #if defined(__wasm__)
 // A call of the virtual machine or of a Rust function that has not returned. See `webassembly.c`.
@@ -42,6 +42,10 @@ typedef struct {
     bool entered;
     // The program lost a call that did not end. The state of the interpreter is not valid.
     bool interrupted;
+    // The innermost place of the last `MemoryError` whose traceback did not fit in the heap: the file,
+    // the line and the function. `memory_error` is only for a comparison: the object can be free.
+    const void *memory_error;
+    size_t memory_place[3];
     #if defined(__wasm__)
     bool collection_necessary;
     // A block has the current stamp.
@@ -81,6 +85,10 @@ MP_NORETURN void micropython_abort(void);
 void micropython_close_file(void);
 // Remove the modules that MicroPython did not make completely.
 void micropython_forget_incomplete_modules(void);
+
+// The functions for tracebacks that `vm.c` and `obj.c` call. See `interface.c`.
+void micropython_add_traceback(mp_obj_t exception, qstr file, size_t line, qstr function);
+void micropython_get_traceback(mp_obj_t exception, size_t *count, size_t **values);
 
 // Keep a heap block alive until this line. The collector finds a block only by the address of its
 // start. After the last use of that address, the compiler can drop it, although the program still

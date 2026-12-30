@@ -10,19 +10,28 @@
 #include "py/cstack.h"
 #include "py/gc.h"
 #include "py/mperrno.h"
+#include "py/objexcept.h"
 #include "py/objint.h"
 #include "py/objmodule.h"
 #include "py/objstr.h"
 #include "py/objtuple.h"
+#include "py/objtype.h"
 #include "py/runtime.h"
 
 // One block of the MicroPython heap. The list starts at a root pointer, so the collector finds
 // each object, wherever Rust stores the address of the cell.
 struct _micropython_cell_t {
-    mp_obj_t object;
+    union {
+        mp_obj_t object;
+        // The place of a MEMORY status: the file in the lower half, and the function.
+        size_t names;
+    };
     micropython_cell_t *previous;
     micropython_cell_t *next;
+    // The place of a MEMORY status. The block has space for this word.
+    size_t line;
 };
+_Static_assert(sizeof(micropython_cell_t) <= MICROPY_BYTES_PER_GC_BLOCK, "a cell is one block");
 
 MP_REGISTER_ROOT_POINTER(struct _micropython_cell_t *micropython_cells);
 
@@ -67,6 +76,69 @@ static int32_t exception_status(mp_obj_t exception) {
         return MICROPYTHON_EXIT;
     }
     return MICROPYTHON_EXCEPTION;
+}
+
+// The place of a `MemoryError` when the heap is full.
+//
+// MicroPython can keep a traceback in a static buffer (`MICROPY_ENABLE_EMERGENCY_EXCEPTION_BUF`). It
+// is not in use here, because it does not know its owner: with two exceptions, the first one gets the
+// place of the second one. `memory_place` is smaller and has an owner. The traceback of the exception
+// refers to it, as to a traceback of one entry in the heap. A new exception has no traceback, and
+// `exception.__traceback__ = None` sets the length to 0. An old place thus never stays.
+//
+// The build script gives the names of the next two functions to the calls in `vm.c` and `obj.c`.
+
+static mp_obj_exception_t *native_exception(mp_obj_t exception) {
+    if (!mp_obj_is_native_exception_instance(exception)) {
+        exception = ((mp_obj_instance_t *)MP_OBJ_TO_PTR(exception))->subobj[0];
+    }
+    return MP_OBJ_TO_PTR(exception);
+}
+
+// The virtual machine calls this for each function that the exception leaves, the innermost one first.
+void micropython_add_traceback(mp_obj_t exception, qstr file, size_t line, qstr function) {
+    mp_obj_exception_t *native = native_exception(exception);
+    if (native->traceback_data == micropython_state.memory_place) {
+        if (native->traceback_len != 0) {
+            // The innermost place is there, or another exception took it.
+            return;
+        }
+        native->traceback_data = NULL;
+    }
+    mp_obj_exception_add_traceback(exception, file, line, function);
+    if (native->traceback_data == NULL && exception_status(exception) == MICROPYTHON_MEMORY) {
+        micropython_state.memory_error = native;
+        micropython_state.memory_place[0] = file;
+        micropython_state.memory_place[1] = line;
+        micropython_state.memory_place[2] = function;
+        native->traceback_data = micropython_state.memory_place;
+        native->traceback_alloc = 3;
+        native->traceback_len = 3;
+    }
+}
+
+void micropython_get_traceback(mp_obj_t exception, size_t *count, size_t **values) {
+    mp_obj_exception_get_traceback(exception, count, values);
+    if (*values == micropython_state.memory_place && micropython_state.memory_error != native_exception(exception)) {
+        *count = 0;
+    }
+}
+
+// A name of a place has half a word, so that the cell stays one block. On a 32-bit target, a name with a
+// larger number is not known.
+#define NAME_BITS (4 * sizeof(size_t))
+#define NAME_MASK (((size_t)1 << NAME_BITS) - 1)
+
+// Copy the place to the cell. A later error can use the exception object and its traceback again.
+static void copy_place(micropython_cell_t *cell, mp_obj_t exception) {
+    size_t count;
+    size_t *traceback;
+    micropython_get_traceback(exception, &count, &traceback);
+    // The first entry is the innermost one: the file, the line and the function.
+    if (count != 0 && traceback[0] <= NAME_MASK) {
+        cell->names = traceback[0] | (traceback[2] <= NAME_MASK ? traceback[2] << NAME_BITS : 0);
+        cell->line = traceback[1];
+    }
 }
 
 // More than 20 functions call this. A copy in each of them would use several kilobytes.
@@ -128,7 +200,9 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
     } else {
         mp_obj_t exception = MP_OBJ_FROM_PTR(jump.ret_val);
         status = exception_status(exception);
-        if (status != MICROPYTHON_MEMORY) {
+        if (status == MICROPYTHON_MEMORY) {
+            copy_place(cell, exception);
+        } else {
             cell->object = exception;
         }
     }
@@ -637,6 +711,15 @@ const uint8_t *micropython_string(const micropython_cell_t *cell, bool bytes, si
 
 const uint8_t *micropython_type_name(const micropython_cell_t *cell, size_t *length) {
     return qstr_data(mp_obj_get_type(cell->object)->name, length);
+}
+
+const uint8_t *micropython_place_name(const micropython_cell_t *place, bool function, size_t *length) {
+    qstr name = function ? place->names >> NAME_BITS : place->names & NAME_MASK;
+    return name == MP_QSTRnull ? NULL : qstr_data(name, length);
+}
+
+size_t micropython_place_line(const micropython_cell_t *place) {
+    return place->line;
 }
 
 static mp_obj_t get_integer_body(const request_t *request) {
