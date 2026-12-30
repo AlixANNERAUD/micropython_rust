@@ -1,0 +1,38 @@
+# The fuzz targets, their own workspace. `mise run fuzz` runs them.
+[package]
+name = "micropython-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.micropython]
+path = "../crates/micropython"
+# Each feature, without `micropython-sys/collect-always`.
+features = [
+    "import",
+    "float",
+    "big-integers",
+    "json",
+    "math",
+    "time",
+    "sys",
+    "input",
+    "extended-language",
+    "extended-methods",
+]
+
+[[bin]]
+name = "script"
+path = "fuzz_targets/script.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
