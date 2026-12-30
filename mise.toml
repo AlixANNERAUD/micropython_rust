@@ -261,6 +261,7 @@ env.MBX_BUILD_SCRIPT_EXECUTION = "false"
 run = """
 set -e
 rm -rf target/package
+mkdir -p target
 cp Cargo.lock target/Cargo.lock.saved
 trap 'cp target/Cargo.lock.saved Cargo.lock' EXIT INT TERM
 cargo package -p micropython-sys
