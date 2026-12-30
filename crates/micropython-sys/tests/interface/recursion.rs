@@ -12,7 +12,11 @@ const STACK: usize = 64 * 1024;
 
 /// More levels than the limit permits, with the smallest frame. A test with a collection at each
 /// allocation needs a time that grows with the square of this number.
-const LEVELS: usize = 2500;
+const LEVELS: usize = if cfg!(target_family = "wasm") {
+    3500
+} else {
+    2500
+};
 
 /// Each source must raise `RuntimeError`. The interpreter must work after it.
 fn raises(sources: impl IntoIterator<Item = String>) {

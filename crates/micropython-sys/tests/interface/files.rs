@@ -179,12 +179,19 @@ fn abort_in_the_parser() {
     assert_eq!(host.polls, 16);
 }
 
+/// The largest number of an error that is a small integer of MicroPython.
+const LARGEST: i32 = if cfg!(target_pointer_width = "64") {
+    i32::MAX
+} else {
+    (1 << 30) - 1
+};
+
 /// The negation of the smallest number does not fit.
 #[test]
 fn error_numbers() {
     let mut host = host(&[("module.py", "")]);
     host.reads_before_error = Some(0);
-    for (error, number) in [(-13, 13), (i32::MIN, 5), (-i32::MAX, i32::MAX.into())] {
+    for (error, number) in [(-13, 13), (i32::MIN, 5), (-LARGEST, LARGEST.into())] {
         host.error = Some(error);
         with(&mut host, || {
             for path in ["missing.py", "module.py"] {
