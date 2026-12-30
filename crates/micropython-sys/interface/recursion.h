@@ -42,10 +42,35 @@
 #define MICROPYTHON_CHECKED_compiler_t compiler_t
 #define MICROPYTHON_CHECKED_comp (mp_cstack_check(), comp)
 
+// UPSTREAM(#21): see `micropython_checked_obj_get_type`.
+// `objtuple.c` calls this function with `obj`. The definition in `objtype.c` starts with `mp_obj_t`.
+#define mp_obj_cast_to_native_base(object, type) \
+    mp_obj_cast_to_native_base(MICROPYTHON_CHECKED_##object, type)
+#define MICROPYTHON_CHECKED_mp_obj_t mp_obj_t
+#define MICROPYTHON_CHECKED_obj micropython_checked_tuple(obj)
+// `objtype.c` defines this function and then gives its address, without parentheses, to the object
+// that scripts call. That object gets the second function, which checks the first argument.
+#define native_base_init_wrapper(...) \
+    unchecked_native_base_init_wrapper(__VA_ARGS__); \
+    static mp_obj_t (native_base_init_wrapper)(__VA_ARGS__) { \
+        micropython_check_native_base(args[0]); \
+        return unchecked_native_base_init_wrapper(n_args, args, kw_args); \
+    } \
+    static mp_obj_t unchecked_native_base_init_wrapper(__VA_ARGS__)
+
 // UPSTREAM(#20): see `micropython_checked_obj_cell_set`. This function is
 // `static inline` in `obj.h`, so the new name must come after it.
 #include "py/obj.h"
+mp_obj_t micropython_checked_tuple(mp_obj_t object);
+void micropython_check_native_base(mp_obj_t object);
 void micropython_checked_obj_cell_set(mp_obj_t cell, mp_obj_t object);
 #define mp_obj_cell_set micropython_checked_obj_cell_set
+
+// UPSTREAM(#21): only the calls with this argument read the type of the object
+// of the built-in type. The compiler knows the result of the comparison.
+const mp_obj_type_t *micropython_checked_obj_get_type(mp_const_obj_t object);
+#define mp_obj_get_type(object) \
+    (__builtin_strcmp(#object, "self->subobj[0]") == 0 ? micropython_checked_obj_get_type(object) \
+                                                       : mp_obj_get_type(object))
 
 #endif

@@ -16,6 +16,9 @@ mp_obj_t micropython_checked_call_method_self_n_kw(mp_obj_t method, mp_obj_t sel
 bool micropython_checked_obj_equal(mp_obj_t left, mp_obj_t right);
 mp_obj_t micropython_checked_obj_len_maybe(mp_obj_t object);
 mp_obj_t micropython_checked_unary_op(mp_unary_op_t operation, mp_obj_t operand);
+const mp_obj_type_t *micropython_checked_obj_get_type(mp_const_obj_t object);
+mp_obj_t micropython_checked_tuple(mp_obj_t object);
+void micropython_check_native_base(mp_obj_t object);
 void micropython_checked_obj_cell_set(mp_obj_t cell, mp_obj_t object);
 void micropython_checked_emit_bc_set_source_line(emit_t *emit, mp_uint_t line);
 
@@ -79,6 +82,41 @@ mp_obj_t micropython_checked_obj_len_maybe(mp_obj_t object) {
 mp_obj_t micropython_checked_unary_op(mp_unary_op_t operation, mp_obj_t operand) {
     mp_cstack_check();
     return mp_unary_op(operation, operand);
+}
+
+// UPSTREAM(#21): an instance of a subclass of a built-in type contains an
+// object of that type. Before `super().__init__()`, a function is in its place. MicroPython reads
+// the slots of its type to make an iterator and to get a buffer, and it reads it as a tuple. Both
+// places get the type or the object here first. Remove the functions down to
+// `micropython_check_native_base` when `objtype.c` checks for the function in these places.
+static void check_initialised(mp_const_obj_t object) {
+    if (object == MP_OBJ_FROM_PTR(&mp_native_base_init_wrapper_obj)) {
+        mp_raise_msg(&mp_type_AttributeError, MP_ERROR_TEXT("call super().__init__() first"));
+    }
+}
+
+const mp_obj_type_t *micropython_checked_obj_get_type(mp_const_obj_t object) {
+    check_initialised(object);
+    return mp_obj_get_type(object);
+}
+
+mp_obj_t micropython_checked_tuple(mp_obj_t object) {
+    check_initialised(mp_obj_cast_to_native_base(object, MP_OBJ_FROM_PTR(&mp_type_tuple)));
+    return object;
+}
+
+// A script can call the function with any argument: `__eq__` of another object receives it, and an
+// instance of a subclass of `type` calls it. It writes in the instance, after its attributes, and
+// this place exists only if a base class is a built-in type.
+void micropython_check_native_base(mp_obj_t object) {
+    const mp_obj_type_t *first = mp_obj_get_type(object);
+    const mp_obj_type_t *type = first;
+    while (type != NULL && mp_obj_is_instance_type(type)) {
+        type = MP_OBJ_TYPE_GET_SLOT_OR_NULL(type, parent);
+    }
+    if (type == NULL || type == first || type == &mp_type_object) {
+        mp_raise_TypeError(NULL);
+    }
 }
 
 // UPSTREAM(#20): `__build_class__` writes the new class in the value that the body of
