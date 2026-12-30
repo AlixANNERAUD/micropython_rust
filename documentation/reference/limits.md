@@ -66,6 +66,10 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
 - **Memory after an error.** The garbage collector reads the stack and cannot tell an old word from an address. After
   `Error::Memory`, or at other times, an object that nothing uses can stay in memory until the word changes. A new
   interpreter starts with an empty heap. This occurs more often in a debug build.
+- **The place of a `MemoryError`.** `Error::Memory` has the innermost line only, not the complete traceback. The place is
+  not known if no script was running. If the heap has no space for a traceback, the interpreter keeps the place of one
+  `MemoryError` only: when a script keeps two of these exceptions, the older one loses its place. On a 32-bit target, a
+  name after the first 65,535 names of the interpreter is not known.
 - **Time.** There is no time limit. Use [`Host::poll`](../how-to/stop-a-script.md).
 
 ## Restrictions of the build
