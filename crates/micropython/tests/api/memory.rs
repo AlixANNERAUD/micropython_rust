@@ -156,8 +156,10 @@ fn at_many_sizes(mut program: impl FnMut(usize, &mut Interpreter, &dyn Fn())) {
 
 const FILL: &str = "def fill():\n  a = []\n  while True: a.append([a])\n";
 
-/// The memory of a script is free after an error, if nothing refers to it.
+/// The memory of a script is free after an error, if nothing refers to it. Without optimisation, the C
+/// functions keep old addresses on the stack, and one of them can keep the memory.
 #[test]
+#[cfg_attr(debug_assertions, ignore = "needs optimised C code")]
 fn usable_after_an_error() {
     at_many_sizes(|size, interpreter, write_stack| {
         for round in 0..3 {
@@ -177,8 +179,7 @@ fn usable_after_an_error() {
     });
 }
 
-/// The memory is also free before the end of the script that catches the error. Without optimisation,
-/// the C functions that run the script keep old addresses on the stack.
+/// The memory is also free before the end of the script that catches the error.
 #[test]
 #[cfg_attr(debug_assertions, ignore = "needs optimised C code")]
 fn usable_in_the_same_script() {
