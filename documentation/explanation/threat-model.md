@@ -33,8 +33,8 @@ program crash or change its memory. The project has no workaround:
 around the faults that it knows where it can, and lists them as issues with the label
 [`upstream`](https://github.com/AlixANNERAUD/micropython_rust/issues?q=label%3Aupstream).
 
-**Paths of files.** A script chooses the paths that `Host::open` receives, also absolute paths. Your host decides what
-the script can read: see [how to import files](../how-to/import-files.md).
+**Paths of files.** A script chooses the paths that `Files::open` receives, also absolute paths. Your program decides
+what the script can read: see [how to import files](../how-to/import-files.md).
 
 **Time and memory of an attack.** One long operation in C does not call `poll`. Memory can stay in use after
 `Error::Memory`. See [the limits](../reference/limits.md).
