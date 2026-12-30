@@ -7,15 +7,17 @@
 use std::fs::File;
 use std::io::{Read, Write};
 use std::mem::MaybeUninit;
-use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
-use micropython::{ErrorNumber, Host, Interpreter, Limits, PathKind};
+use micropython::{
+    ErrorNumber, FileNumber, Files, Host, Interpreter, Limits, OpenMode, PathKind, Status,
+};
 
 /// The connection to the operating system.
 struct Desktop {
     start: Instant,
+    /// `import` opens one file at a time.
     file: Option<File>,
 }
 
@@ -38,31 +40,8 @@ impl Host for Desktop {
         Some(byte[0])
     }
 
-    fn path_kind(&mut self, path: &str) -> PathKind {
-        let path = Path::new(path);
-        if path.is_file() {
-            PathKind::File
-        } else if path.is_dir() {
-            PathKind::Directory
-        } else {
-            PathKind::Missing
-        }
-    }
-
-    // A script chooses the paths of `path_kind` and `open`, also outside the directory of the script.
-    // A program must check them if it does not trust its scripts.
-    fn open(&mut self, path: &str) -> Result<(), ErrorNumber> {
-        self.file = Some(File::open(path).map_err(number)?);
-        Ok(())
-    }
-
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
-        let file = self.file.as_mut().ok_or(ErrorNumber::INPUT_OUTPUT)?;
-        file.read(buffer).map_err(number)
-    }
-
-    fn close(&mut self) {
-        self.file = None;
+    fn files(&mut self) -> Option<&mut dyn Files> {
+        Some(self)
     }
 
     fn monotonic(&mut self) -> u64 {
@@ -76,6 +55,41 @@ impl Host for Desktop {
 
     fn sleep(&mut self, microseconds: u32) {
         std::thread::sleep(Duration::from_micros(microseconds.into()));
+    }
+}
+
+// A script chooses the paths, also outside the directory of the script. A program must check them if it
+// does not trust its scripts.
+impl Files for Desktop {
+    fn status(&mut self, path: &str) -> Result<Status, ErrorNumber> {
+        let metadata = std::fs::metadata(path).map_err(number)?;
+        let modified = metadata.modified().ok();
+        Ok(Status {
+            kind: if metadata.is_dir() {
+                PathKind::Directory
+            } else {
+                PathKind::File
+            },
+            size: metadata.len(),
+            modified: modified
+                .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map(|time| time.as_secs()),
+        })
+    }
+
+    fn open(&mut self, path: &str, _: OpenMode) -> Result<FileNumber, ErrorNumber> {
+        self.file = Some(File::open(path).map_err(number)?);
+        Ok(FileNumber(0))
+    }
+
+    fn read(&mut self, _: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+        let file = self.file.as_mut().ok_or(ErrorNumber::INPUT_OUTPUT)?;
+        file.read(buffer).map_err(number)
+    }
+
+    fn close(&mut self, _: FileNumber) -> Result<(), ErrorNumber> {
+        self.file = None;
+        Ok(())
     }
 }
 

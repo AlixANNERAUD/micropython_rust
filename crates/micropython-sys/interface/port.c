@@ -71,10 +71,20 @@ typedef struct {
     uint8_t data[FILE_BLOCK_SIZE];
 } file_reader_t;
 
+// True if the host is not ready, and the program did not stop the script. Then call the host again.
+static bool wait_for_host(int32_t result) {
+    if (result != -MP_EAGAIN) {
+        return false;
+    }
+    check_poll();
+    return true;
+}
+
+// This function also runs after an abort, so it does not wait for the host.
 void micropython_close_file(void) {
     if (micropython_state.file_open) {
         micropython_state.file_open = false;
-        HOST(close);
+        HOST(close, micropython_state.file);
     }
 }
 
@@ -86,7 +96,10 @@ static int32_t error_number(int32_t result) {
 // Read bytes into the free part of the block.
 static void read_block(file_reader_t *reader) {
     int32_t space = FILE_BLOCK_SIZE - reader->length;
-    int32_t length = HOST(read, reader->data + reader->length, space);
+    int32_t length;
+    do {
+        length = HOST(read, micropython_state.file, reader->data + reader->length, space);
+    } while (wait_for_host(length));
     if (length < 0 || length > space) {
         mp_raise_OSError(length < 0 ? error_number(length) : MP_EIO);
     }
@@ -107,7 +120,10 @@ static mp_uint_t file_read_byte(void *data) {
 }
 
 static void file_close(void *data) {
-    micropython_close_file();
+    // If the program stops the script here, `file_open` is true, and the outermost entry closes the file.
+    while (wait_for_host(HOST(close, micropython_state.file))) {
+    }
+    micropython_state.file_open = false;
     m_del_obj(file_reader_t, data);
 }
 
@@ -123,7 +139,10 @@ mp_lexer_t *mp_lexer_new_from_file(qstr name) {
     micropython_close_file();
     size_t length;
     const byte *path = qstr_data(name, &length);
-    int32_t error = HOST(open, path, length);
+    int32_t error;
+    do {
+        error = HOST(open, path, length, MICROPYTHON_OPEN_READ, &micropython_state.file);
+    } while (wait_for_host(error));
     if (error < 0) {
         mp_raise_OSError_with_filename(error_number(error), (const char *)path);
     }
@@ -139,7 +158,11 @@ mp_lexer_t *mp_lexer_new_from_file(qstr name) {
 }
 
 mp_import_stat_t mp_import_stat(const char *path) {
-    switch (HOST(path_kind, (const uint8_t *)path, strlen(path))) {
+    int32_t kind;
+    do {
+        kind = HOST(path_kind, (const uint8_t *)path, strlen(path));
+    } while (wait_for_host(kind));
+    switch (kind) {
         case MICROPYTHON_PATH_DIRECTORY:
             return MP_IMPORT_STAT_DIR;
         case MICROPYTHON_PATH_FILE:

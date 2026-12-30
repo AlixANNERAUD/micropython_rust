@@ -5,7 +5,9 @@
 
 use core::mem::MaybeUninit;
 
-use micropython::{ErrorNumber, Host, Interpreter, Limits, PathKind};
+use micropython::{
+    ErrorNumber, FileNumber, Files, Host, Interpreter, Limits, OpenMode, PathKind, Status,
+};
 
 use crate::platform;
 
@@ -34,34 +36,47 @@ print(module.report([20, 22, 19, 25]))"
 };
 
 /// The output goes to the emulator. The one file is `module.py`.
-struct Files {
+struct Script {
     module: &'static [u8],
     rest: &'static [u8],
 }
 
-impl Host for Files {
+impl Host for Script {
     fn write(&mut self, text: &[u8]) {
         platform::write(text);
     }
 
-    fn path_kind(&mut self, path: &str) -> PathKind {
-        if path == "module.py" {
-            PathKind::File
-        } else {
-            PathKind::Missing
+    fn files(&mut self) -> Option<&mut dyn Files> {
+        Some(self)
+    }
+}
+
+impl Files for Script {
+    fn status(&mut self, path: &str) -> Result<Status, ErrorNumber> {
+        if path != "module.py" {
+            return Err(ErrorNumber::NOT_FOUND);
         }
+        Ok(Status {
+            kind: PathKind::File,
+            size: self.module.len() as u64,
+            modified: None,
+        })
     }
 
-    fn open(&mut self, _: &str) -> Result<(), ErrorNumber> {
+    fn open(&mut self, _: &str, _: OpenMode) -> Result<FileNumber, ErrorNumber> {
         self.rest = self.module;
-        Ok(())
+        Ok(FileNumber(0))
     }
 
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+    fn read(&mut self, _: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
         let count = buffer.len().min(self.rest.len());
         buffer[..count].copy_from_slice(&self.rest[..count]);
         self.rest = &self.rest[count..];
         Ok(count)
+    }
+
+    fn close(&mut self, _: FileNumber) -> Result<(), ErrorNumber> {
+        Ok(())
     }
 }
 
@@ -82,6 +97,6 @@ pub fn run_script(
     let Ok(mut interpreter) = Interpreter::new(heap, limits) else {
         return false;
     };
-    let mut files = Files { module, rest: &[] };
-    interpreter.run(&mut files, |python| python.execute(script).is_ok())
+    let mut host = Script { module, rest: &[] };
+    interpreter.run(&mut host, |python| python.execute(script).is_ok())
 }

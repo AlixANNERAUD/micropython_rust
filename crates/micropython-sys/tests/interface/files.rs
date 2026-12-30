@@ -61,8 +61,9 @@ fn closes_the_file() {
     assert_eq!(host.opened, 2);
 
     // A read error at each position raises `OSError`. It does not cut the source.
-    for reads in 0..20 {
+    for (reads, too_many_bytes) in (0..20).flat_map(|reads| [(reads, false), (reads, true)]) {
         host.reads_before_error = Some(reads);
+        host.too_many_bytes = too_many_bytes;
         with(&mut host, || {
             assert!(kind(execute("import large"), OS_ERROR), "{reads}")
         });

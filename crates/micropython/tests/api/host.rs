@@ -33,7 +33,10 @@ fn defaults() {
         #[cfg(feature = "import")]
         {
             let error = python.run_file("missing.py", &[]).unwrap_err();
-            assert_eq!(error.to_string(), "OSError: (2, \"can't open missing.py\")");
+            assert_eq!(
+                error.to_string(),
+                "OSError: (95, \"can't open missing.py\")"
+            );
         }
         #[cfg(feature = "input")]
         {
@@ -227,19 +230,28 @@ impl Host for Enters {
         enter(&mut self.writes);
         self.host.write(text);
     }
-    fn open(&mut self, path: &str) -> Result<(), ErrorNumber> {
-        self.host.open(path)
-    }
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
-        enter(&mut self.reads);
-        self.host.read(buffer)
-    }
-    fn close(&mut self) {
-        self.host.close();
+    fn files(&mut self) -> Option<&mut dyn Files> {
+        Some(self)
     }
     fn poll(&mut self) -> ControlFlow<()> {
         enter(&mut self.polls);
         ControlFlow::Continue(())
+    }
+}
+
+impl Files for Enters {
+    fn status(&mut self, path: &str) -> Result<Status, ErrorNumber> {
+        self.host.status(path)
+    }
+    fn open(&mut self, path: &str, mode: OpenMode) -> Result<FileNumber, ErrorNumber> {
+        self.host.open(path, mode)
+    }
+    fn read(&mut self, file: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+        enter(&mut self.reads);
+        self.host.read(file, buffer)
+    }
+    fn close(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
+        self.host.close(file)
     }
 }
 

@@ -26,7 +26,9 @@ typedef struct {
     uint32_t poll_count;
     // An abort started, and the outermost entry from Rust has not returned yet.
     bool aborting;
+    // The parser reads the file with the number `file`.
     bool file_open;
+    uint32_t file;
     // The last byte of the input was `\r`.
     bool after_return;
     // MicroPython code runs, so `protect` refuses a call. This is false during `call` and `lookup`,

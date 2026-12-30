@@ -5,19 +5,9 @@ use core::ops::ControlFlow;
 
 use micropython_sys as sys;
 
+use crate::files::{Files, close, open, path_kind, read};
 use crate::module::{call, lookup};
 use crate::object::slice;
-
-/// What a path refers to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PathKind {
-    /// Nothing.
-    Missing,
-    /// A directory.
-    Directory,
-    /// A file.
-    File,
-}
 
 /// The number of an operating system error, as in the attribute `errno` of `OSError`.
 ///
@@ -31,9 +21,14 @@ impl ErrorNumber {
     pub const NOT_FOUND: Self = Self(2);
     /// `EIO`: input or output error.
     pub const INPUT_OUTPUT: Self = Self(5);
+    /// `EAGAIN`: the operation would wait. The interpreter calls [`Host::poll`], then it calls the
+    /// function again. A script never gets this error.
+    pub const NOT_READY: Self = Self(11);
+    /// `EOPNOTSUPP`: the program does not have this operation.
+    pub const NOT_SUPPORTED: Self = Self(95);
 
     /// The negative number that the C code expects.
-    fn negative(self) -> i32 {
+    pub(crate) fn negative(self) -> i32 {
         if self.0 > 0 {
             -self.0
         } else {
@@ -73,38 +68,14 @@ pub trait Host {
         None
     }
 
-    /// Tell what `path` refers to, for `import`.
-    ///
-    /// The default gives [`PathKind::Missing`].
-    fn path_kind(&mut self, path: &str) -> PathKind {
-        let _ = path;
-        PathKind::Missing
-    }
-
-    /// Open a file, to read it from its start. At most one file is open.
-    ///
-    /// The host owns the open file. If the program loses the interpreter while a file is open, the
-    /// host can still close it.
-    ///
-    /// The default gives [`ErrorNumber::NOT_FOUND`].
-    fn open(&mut self, path: &str) -> Result<(), ErrorNumber> {
-        let _ = path;
-        Err(ErrorNumber::NOT_FOUND)
-    }
-
-    /// Read the next bytes of the open file. The result is their number, and 0 at the end of the
+    /// Give the files that a script can use. The interpreter calls this function before each use of a
     /// file.
     ///
-    /// The default gives [`ErrorNumber::INPUT_OUTPUT`].
-    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
-        let _ = buffer;
-        Err(ErrorNumber::INPUT_OUTPUT)
+    /// The default gives `None`. Each operation on a file then raises `OSError`, and `import` finds no
+    /// file.
+    fn files(&mut self) -> Option<&mut dyn Files> {
+        None
     }
-
-    /// Close the open file.
-    ///
-    /// The default does nothing.
-    fn close(&mut self) {}
 
     /// Give the microseconds of a clock that never goes back, for the module `time`. The clock must
     /// also run during [`sleep`](Host::sleep). If it moves in long steps, `time.sleep` can end up to
@@ -165,22 +136,12 @@ pub(crate) static FUNCTIONS: sys::Functions = sys::Functions {
 ///
 /// `pointer` is the pointer that `run` gave to `micropython_enter`. Do not use the result after
 /// the call that received the pointer.
-unsafe fn host<'call>(pointer: *mut c_void) -> &'call mut (dyn Host + 'call) {
+pub(crate) unsafe fn host<'call>(pointer: *mut c_void) -> &'call mut (dyn Host + 'call) {
     // SAFETY: The pointer refers to the variable `host` of `run`, which stays until
     // `micropython_leave`. During a host function, the C code refuses each call that could run a
     // script, and `micropython_write_output` (`running` in `state.h`). It therefore calls no other
     // host function, and this is the only reference.
     unsafe { &mut **pointer.cast::<&mut dyn Host>() }
-}
-
-/// The path, if it is UTF-8. A script can ask for a name that is not.
-///
-/// # Safety
-///
-/// `data` refers to `length` bytes that stay valid during `'call`.
-unsafe fn path_text<'call>(data: *const u8, length: usize) -> Option<&'call str> {
-    // SAFETY: By the condition above.
-    core::str::from_utf8(unsafe { slice(data, length) }).ok()
 }
 
 extern "C" fn write(pointer: *mut c_void, text: *const u8, length: usize) {
@@ -193,46 +154,6 @@ extern "C" fn write(pointer: *mut c_void, text: *const u8, length: usize) {
 extern "C" fn read_input(pointer: *mut c_void) -> i32 {
     // SAFETY: The C code gives the pointer of `run`.
     unsafe { host(pointer) }.read_input().map_or(-1, i32::from)
-}
-
-extern "C" fn path_kind(pointer: *mut c_void, path: *const u8, length: usize) -> i32 {
-    // SAFETY: The C code gives the pointer of `run`, and a path that is valid during the call.
-    let (host, path) = unsafe { (host(pointer), path_text(path, length)) };
-    match path.map_or(PathKind::Missing, |path| host.path_kind(path)) {
-        PathKind::Missing => sys::PATH_MISSING,
-        PathKind::Directory => sys::PATH_DIRECTORY,
-        PathKind::File => sys::PATH_FILE,
-    }
-}
-
-extern "C" fn open(pointer: *mut c_void, path: *const u8, length: usize) -> i32 {
-    // SAFETY: The C code gives the pointer of `run`, and a path that is valid during the call.
-    let (host, path) = unsafe { (host(pointer), path_text(path, length)) };
-    match path.map_or(Err(ErrorNumber::NOT_FOUND), |path| host.open(path)) {
-        Ok(()) => 0,
-        Err(number) => number.negative(),
-    }
-}
-
-extern "C" fn read(pointer: *mut c_void, buffer: *mut u8, length: usize) -> i32 {
-    // SAFETY: The C code gives the pointer of `run`, and an initialized buffer that nothing else
-    // uses during the call.
-    let (host, buffer) = unsafe {
-        (
-            host(pointer),
-            core::slice::from_raw_parts_mut(buffer, length),
-        )
-    };
-    // The C code refuses a number that is larger than the buffer.
-    host.read(buffer)
-        .map_or_else(ErrorNumber::negative, |count| {
-            i32::try_from(count).unwrap_or(ErrorNumber::INPUT_OUTPUT.negative())
-        })
-}
-
-extern "C" fn close(pointer: *mut c_void) {
-    // SAFETY: The C code gives the pointer of `run`.
-    unsafe { host(pointer) }.close();
 }
 
 extern "C" fn monotonic(pointer: *mut c_void) -> u64 {

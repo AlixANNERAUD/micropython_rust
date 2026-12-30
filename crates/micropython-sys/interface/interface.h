@@ -28,7 +28,9 @@ enum { MICROPYTHON_NONE, MICROPYTHON_FALSE, MICROPYTHON_TRUE };
 enum { MICROPYTHON_LIST, MICROPYTHON_DICTIONARY };
 // PRINT_EXCEPTION is the type and the message.
 enum { MICROPYTHON_PRINT_STRING, MICROPYTHON_PRINT_REPRESENTATION, MICROPYTHON_PRINT_EXCEPTION, MICROPYTHON_PRINT_TRACEBACK };
-enum { MICROPYTHON_PATH_MISSING, MICROPYTHON_PATH_DIRECTORY, MICROPYTHON_PATH_FILE };
+enum { MICROPYTHON_PATH_DIRECTORY, MICROPYTHON_PATH_FILE };
+// The bits of the mode of `open`.
+enum { MICROPYTHON_OPEN_READ = 1 };
 enum {
     MICROPYTHON_BASE_EXCEPTION,
     MICROPYTHON_ATTRIBUTE_ERROR,
@@ -53,12 +55,16 @@ typedef struct {
     void (*write)(void *host, const uint8_t *text, size_t length);
     // The next byte of the input, or a negative number at the end.
     int32_t (*read_input)(void *host);
+    // The functions for files return a negative error number on failure. After `EAGAIN`, the interpreter
+    // calls `poll`, then it calls the function again.
+    //
+    // `path_kind` returns one of the `MICROPYTHON_PATH_*` constants.
     int32_t (*path_kind)(void *host, const uint8_t *path, size_t length);
-    // At most one file is open. `open` and `read` return a negative error number on failure.
+    // On success, `open` writes the number of the file.
+    int32_t (*open)(void *host, const uint8_t *path, size_t length, uint32_t mode, uint32_t *file);
     // `read` returns the number of bytes, and 0 at the end of the file.
-    int32_t (*open)(void *host, const uint8_t *path, size_t length);
-    int32_t (*read)(void *host, uint8_t *buffer, size_t length);
-    void (*close)(void *host);
+    int32_t (*read)(void *host, uint32_t file, uint8_t *buffer, size_t length);
+    int32_t (*close)(void *host, uint32_t file);
     // Microseconds of a clock that never goes back.
     uint64_t (*monotonic)(void *host);
     // Seconds since 1970, or a negative number if there is no wall clock.
