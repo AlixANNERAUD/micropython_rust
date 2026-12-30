@@ -2,3 +2,4 @@ target/
 /fuzz/corpus
 /fuzz/artifacts
 /coverage.lcov
+/webassembly/example/page/example.wasm

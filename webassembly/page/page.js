@@ -1,4 +1,5 @@
-// Run the tests in the page or in a worker, and send the results to `browser.mjs`.
+// Run the tests in the page or in a worker, or test the example. Send the results to `browser.mjs`.
+import { testExample } from "./example.js";
 import { runTests } from "./tests.js";
 
 if (typeof document === "object" && location.search === "?worker") {
@@ -6,7 +7,10 @@ if (typeof document === "object" && location.search === "?worker") {
 } else {
   let results;
   try {
-    results = await runTests(await WebAssembly.compileStreaming(fetch("/tests.wasm")));
+    results =
+      location.search === "?example"
+        ? await testExample()
+        : await runTests(await WebAssembly.compileStreaming(fetch("/tests.wasm")));
   } catch (error) {
     results = [`FAIL ${error}`];
   }

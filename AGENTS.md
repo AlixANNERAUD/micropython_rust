@@ -20,7 +20,7 @@ public. No publication of a crate or a release is approved: no workflow uses
 | `crates/micropython/` | The safe API. |
 | `emulation/` | The test program for QEMU, its own workspace. |
 | `fuzz/` | The `cargo-fuzz` targets, their own workspace. |
-| `webassembly/` | The tests for WebAssembly, in Node and in web browsers, their own workspace. |
+| `webassembly/` | The tests for WebAssembly, in Node and in web browsers, and an example page (`example/`), their own workspace. |
 | `tools/` | Scripts that the tasks call. |
 
 ## The MicroPython submodule
@@ -95,6 +95,7 @@ apply` for the C compilers and the emulators. `mise tasks` lists all tasks.
 | `mise run cross-<target>`, `cross-clang` | Cross builds: `thumbv6m`, `thumbv7em`, `thumbv8m`, `riscv32imac`, `riscv32imafc`. |
 | `mise run install-esp`, then `cross-esp32s3`, `cross-esp32` | Xtensa builds. |
 | `mise run test-webassembly`, `test-chrome`, `test-firefox` | Run the WebAssembly tests and the tests of the crates in Node and in each browser. |
+| `mise run serve-example` | Build the example page and serve it at `http://127.0.0.1:8000`. |
 | `mise run test-access` | Check each access of the WebAssembly code to the MicroPython heap. |
 | `mise run test-emulated` | Run the test program in QEMU: Cortex-M4F and RISC-V. |
 | `mise run install-esp`, then `test-emulated-xtensa` | Run the test program in the Espressif QEMU: ESP32-S3 and ESP32. |

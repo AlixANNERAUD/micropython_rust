@@ -1,5 +1,6 @@
 // Run the tests in a web browser without a window.
 //   node browser.mjs <chrome|firefox> <page|worker> <module>
+//   node browser.mjs <chrome|firefox> example
 // CHROME and FIREFOX can give the path of the program.
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -14,9 +15,13 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "applic
 const files = {
   "/index.html": "page/index.html",
   "/page.js": "page/page.js",
+  "/example.js": "page/example.js",
   "/suite.js": "page/suite.js",
   "/tests.js": "page/tests.js",
 };
+for (const name of ["index.html", "page.js", "worker.js", "example.wasm"]) {
+  files[`/example/${name}`] = `example/page/${name}`;
+}
 const profile = mkdtempSync(join(tmpdir(), "browser-"));
 
 const server = createServer((request, response) => {

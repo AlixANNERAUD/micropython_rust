@@ -6,6 +6,7 @@ publish = false
 
 # Its own workspace, because the target is WebAssembly only.
 [workspace]
+members = ["example"]
 
 [lib]
 crate-type = ["cdylib"]
