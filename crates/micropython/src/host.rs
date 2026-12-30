@@ -106,7 +106,9 @@ pub trait Host {
     /// The default does nothing.
     fn close(&mut self) {}
 
-    /// Give the microseconds of a clock that never goes back, for the module `time`.
+    /// Give the microseconds of a clock that never goes back, for the module `time`. The clock must
+    /// also run during [`sleep`](Host::sleep). If it moves in long steps, `time.sleep` can end up to
+    /// one step early.
     ///
     /// The default gives 0.
     fn monotonic(&mut self) -> u64 {
@@ -121,7 +123,9 @@ pub trait Host {
     }
 
     /// Wait. The interpreter divides a long sleep into calls of at most 10 milliseconds, and calls
-    /// [`poll`](Host::poll) after each of them.
+    /// [`poll`](Host::poll) after each of them. It measures the time with
+    /// [`monotonic`](Host::monotonic), so a call can return late or early. Until this clock moves,
+    /// the interpreter counts the requested time.
     ///
     /// The default returns immediately.
     fn sleep(&mut self, microseconds: u32) {

@@ -126,6 +126,66 @@ fn time() {
     assert_eq!(host.text(), "25000\n");
 }
 
+#[cfg(feature = "time")]
+type Function = fn(u64) -> u64;
+
+/// A host whose `sleep` returns late or early, or whose clock is not exact.
+#[cfg(feature = "time")]
+struct Clock {
+    now: u64,
+    /// The time that a sleep takes, from the time that the script asks for.
+    duration: Function,
+    /// The time that the clock shows, from the exact time.
+    shown: Function,
+    sleeps: usize,
+}
+
+#[cfg(feature = "time")]
+impl Host for Clock {
+    fn write(&mut self, _: &[u8]) {}
+    fn monotonic(&mut self) -> u64 {
+        (self.shown)(self.now)
+    }
+    fn sleep(&mut self, microseconds: u32) {
+        assert!(microseconds <= 10_000);
+        self.sleeps += 1;
+        self.now += (self.duration)(microseconds.into());
+    }
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn sleep_measures_the_time() {
+    let exact: Function = |time| time;
+    let cases: [(Function, Function, _, _); 7] = [
+        (exact, exact, 1_000_000, 100),
+        (|time| time + 1_000, exact, 1_001_000, 91),
+        (|time| time.div_ceil(2), exact, 1_000_000, 212),
+        // Clocks with long steps.
+        (exact, |now| now / 15_625 * 15_625, 1_000_000, 100),
+        (exact, |now| now / 100_000 * 100_000, 1_000_000, 100),
+        // A clock that does not move, and one that goes back: the requested time counts.
+        (exact, |_| 5, 1_000_000, 100),
+        (exact, |now| 2_000_000 - now, 1_000_000, 100),
+    ];
+    for (duration, shown, end, sleeps) in cases {
+        let mut host = Clock {
+            now: 5,
+            duration,
+            shown,
+            sleeps: 0,
+        };
+        let _lock = lock();
+        let mut heap = heap(65536);
+        Interpreter::new(&mut heap, LIMITS)
+            .unwrap()
+            .run(&mut host, |python| {
+                python.execute("import time\ntime.sleep(1)").unwrap();
+            });
+        assert_eq!((host.now - 5, host.sleeps), (end, sleeps));
+    }
+}
+
 thread_local! {
     static ENTER: Cell<Option<&'static dyn Fn()>> = const { Cell::new(None) };
 }
