@@ -1,6 +1,6 @@
 # Development tools and tasks. `mise install` sets up the toolchain, then
 # `mise run <task>` (or `mise tasks` to list them). Continuous integration runs
-# these tasks, including `RUSTFLAGS=-D warnings`.
+# these tasks, except `fuzz` (it runs `fuzz-quiet`), `measure` and `check`.
 min_version = "2026.9.2"
 
 [tools]

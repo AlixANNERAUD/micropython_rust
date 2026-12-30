@@ -86,4 +86,6 @@ apply` for the C compilers and the emulators. `mise tasks` lists all tasks.
 Cargo goes through mbx (a shared build cache). Do not run two builds in the same
 target directory at the same time.
 
-`.github/workflows/ci.yml` runs these tasks. No workflow publishes anything.
+`.github/workflows/ci.yml` runs these tasks, except `fuzz` (it runs
+`fuzz-quiet`), `measure`, `check` and `coverage` (`coverage.yml` runs it). No
+workflow publishes a crate or a release.
