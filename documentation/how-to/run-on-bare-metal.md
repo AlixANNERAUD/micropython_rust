@@ -10,7 +10,7 @@ The build compiles MicroPython with the [`cc`](https://docs.rs/cc) crate. No C l
 
 | Target | What to do |
 | --- | --- |
-| `thumbv7em-none-eabihf`, `thumbv8m.main-none-eabihf` | Install `arm-none-eabi-gcc`. `cc` finds it |
+| `thumbv6m-none-eabi`, `thumbv7em-none-eabihf`, `thumbv8m.main-none-eabihf` | Install `arm-none-eabi-gcc`. `cc` finds it |
 | `riscv32imac-unknown-none-elf`, `riscv32imafc-unknown-none-elf` | Install `riscv64-unknown-elf-gcc`. `cc` finds it |
 | `xtensa-esp32s3-none-elf`, `xtensa-esp32-none-elf` | Install the toolchain of Espressif with [`espup`](https://github.com/esp-rs/espup), and load its `export-esp.sh`. Build with `-Zbuild-std=core` |
 
@@ -19,10 +19,10 @@ Do not put `-flto` in `CFLAGS`: it is [not supported](../reference/limits.md#res
 ## 2. Write the host and run a script
 
 The interpreter gives the output of the script to `Host::write`. In this example, the program sends it to a function,
-for example the write function of a serial port. The error report goes to a second place, `log`.
+for example the write function of a serial port. `write_traceback` writes the traceback of an error to the same place:
+give it `&mut python`, which writes to `Host::write`. It needs no memory of the heap.
 
 ```rust,no_run
-use core::fmt::Write;
 use core::mem::MaybeUninit;
 
 use micropython::{Host, Interpreter, Limits, SetupError};
@@ -38,14 +38,13 @@ impl<Output: FnMut(&[u8])> Host for Serial<Output> {
 pub fn run_script(
     heap: &mut [MaybeUninit<u8>],
     send: impl FnMut(&[u8]),
-    log: &mut dyn Write,
     script: &str,
 ) -> Result<(), SetupError> {
     let mut interpreter = Interpreter::new(heap, Limits::default())?;
-    interpreter.run(&mut Serial(send), |python| {
+    interpreter.run(&mut Serial(send), |mut python| {
         if let Err(error) = python.execute(script) {
-            // A log that does not accept text must not stop the firmware.
-            let _ = error.write_traceback(log);
+            // This fails only in a function of the host.
+            let _ = error.write_traceback(&mut python);
         }
     });
     Ok(())

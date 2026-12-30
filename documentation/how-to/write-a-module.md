@@ -11,8 +11,8 @@ use core::cell::Cell;
 use core::mem::MaybeUninit;
 
 use micropython::{
-    Arguments, Error, ExceptionKind, Function, Host, Interpreter, Limits, Module, Object, Python,
-    Value,
+    Arguments, Callable, Error, ExceptionKind, Function, Host, Interpreter, Limits, Module, Object,
+    Python, Value,
 };
 
 /// `led.set(number, level)`
@@ -42,17 +42,6 @@ fn repeat<'python>(
     python.none()
 }
 
-/// Gives a closure the type that `Function` needs.
-fn closure<F>(function: F) -> F
-where
-    F: for<'python> Fn(
-        Python<'python>,
-        Arguments<'_, 'python>,
-    ) -> Result<Object<'python>, Error<'python>>,
-{
-    function
-}
-
 struct Console;
 
 impl Host for Console {
@@ -78,15 +67,15 @@ except ValueError as error:
 fn main() -> Result<(), micropython::SetupError> {
     // The state, the closure and the table live longer than the interpreter: declare them first.
     let presses = Cell::new(0);
-    let count_presses = closure(|python, _arguments| {
+    let count_presses: &Callable = &|python, _arguments| {
         presses.set(presses.get() + 1);
         python.object(presses.get())
-    });
+    };
     let entries = [
         ("COUNT", Value::Integer(4)),
         ("set", Value::Function(Function(&set))),
         ("repeat", Value::Function(Function(&repeat))),
-        ("count_presses", Value::Function(Function(&count_presses))),
+        ("count_presses", Value::Function(Function(count_presses))),
     ];
     let led = Module {
         name: "led",
@@ -96,9 +85,9 @@ fn main() -> Result<(), micropython::SetupError> {
     let mut heap = [MaybeUninit::uninit(); 32 * 1024];
     let mut interpreter = Interpreter::new(&mut heap, Limits::default())?;
     interpreter.register(&led)?;
-    interpreter.run(&mut Console, |python| {
+    interpreter.run(&mut Console, |mut python| {
         if let Err(error) = python.execute(SCRIPT) {
-            println!("{error}");
+            let _ = error.write_traceback(&mut python);
         }
     });
     assert_eq!(presses.get(), 3);
@@ -108,6 +97,7 @@ fn main() -> Result<(), micropython::SetupError> {
 
 ## Obey these rules
 
+- Give a closure the type `&Callable` at its `let`. Without it, the compiler does not find the lifetimes.
 - Declare the module, its table and its state **before** the interpreter. They must live longer than it.
 - A function is `Fn`, because a script can call it while it runs. Keep changing state in a `Cell` or a `RefCell`.
 - Do not hold a `RefCell` borrow while you call Python: the script can call the same function again.

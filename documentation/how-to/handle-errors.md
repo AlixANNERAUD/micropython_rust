@@ -43,7 +43,8 @@ fn run_script(
         if error.is(ExceptionKind::KeyError) {
             return Outcome::MissingKey;
         }
-        // The traceback, the type and the message.
+        // The traceback, the type and the message. To write them where the script prints, give
+        // `&mut python` to `write_traceback` instead.
         let _ = error.write_traceback(log);
         Outcome::Failed
     })
