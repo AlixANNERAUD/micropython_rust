@@ -18,6 +18,7 @@ public. No publication of a crate or a release is approved: no workflow uses
 | `crates/micropython-sys/` | The C sources, the build script and the C interface (`interface/interface.h`). |
 | `crates/micropython-sys/micropython/` | Git submodule: the official MicroPython repository at one release tag. Never edit its files. |
 | `crates/micropython/` | The safe API. |
+| `documentation/` | The pages for users, by kind (Diataxis), and [how to update MicroPython](documentation/contributing/update-micropython.md) for contributors. `cargo test` checks the Rust examples. |
 | `emulation/` | The test program for QEMU, its own workspace. |
 | `fuzz/` | The `cargo-fuzz` targets, their own workspace. |
 | `webassembly/` | The tests for WebAssembly, in Node and in web browsers, and an example page (`example/`), their own workspace. |
