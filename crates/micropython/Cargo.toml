@@ -29,7 +29,7 @@ extended-methods = ["micropython-sys/extended-methods"]
 
 [dependencies]
 # The exact version: the C interface is not stable, and both crates have the same version.
-micropython-sys = { path = "../micropython-sys", version = "=0.1.0" }
+micropython-sys = { path = "../micropython-sys", version = "=0.1.1" }
 
 # Not for the bare-metal targets, where `std` does not exist.
 [target.'cfg(unix)'.dev-dependencies]

@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-30
+
+### Changed
+
+- The path of an imported file can have 255 bytes on a 64-bit target. The limit was 127 bytes. It does not change on a
+  32-bit target.
+- The documentation of `Host::write` says how to collect the output of a script.
+
+### Fixed
+
+- `time.sleep` measures the time with `Host::monotonic`, so a late return of `Host::sleep` does not make it longer.
+- `input()` ends a line at `\n`, `\r` or `\r\n`. It kept the `\r`, and a `\r` alone did not end a line.
+- A UTF-8 byte order mark at the start of a file does not cause an error.
+- An import with a path that is too long raises `RuntimeError: path too long`. The exception had no text.
+
 ## [0.1.0] - 2026-12-30
 
 The first version.
