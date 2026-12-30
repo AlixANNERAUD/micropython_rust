@@ -13,6 +13,8 @@ mod host;
 mod language;
 mod lifecycle;
 mod memory;
+#[cfg(feature = "extended-methods")]
+mod methods;
 mod modules;
 #[cfg(unix)]
 mod panics;
