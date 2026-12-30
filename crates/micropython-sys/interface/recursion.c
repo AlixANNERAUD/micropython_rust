@@ -1,0 +1,59 @@
+// The functions that `recursion.h` puts in the place of functions of MicroPython.
+#include "py/cstack.h"
+#include "py/emit.h"
+#include "py/runtime.h"
+
+mp_obj_t micropython_checked_binary_op(mp_binary_op_t operation, mp_obj_t left, mp_obj_t right);
+mp_obj_t micropython_checked_call_function_1(mp_obj_t function, mp_obj_t argument);
+mp_obj_t micropython_checked_call_function_n_kw(
+    mp_obj_t function, size_t positional, size_t keywords, const mp_obj_t *arguments);
+mp_obj_t micropython_checked_call_method_n_kw(
+    size_t positional, size_t keywords, const mp_obj_t *arguments);
+mp_obj_t micropython_checked_call_method_self_n_kw(mp_obj_t method, mp_obj_t self,
+    size_t positional, size_t keywords, const mp_obj_t *arguments);
+bool micropython_checked_obj_equal(mp_obj_t left, mp_obj_t right);
+mp_obj_t micropython_checked_unary_op(mp_unary_op_t operation, mp_obj_t operand);
+void micropython_checked_emit_bc_set_source_line(emit_t *emit, mp_uint_t line);
+
+mp_obj_t micropython_checked_binary_op(mp_binary_op_t operation, mp_obj_t left, mp_obj_t right) {
+    mp_cstack_check();
+    return mp_binary_op(operation, left, right);
+}
+
+mp_obj_t micropython_checked_call_function_1(mp_obj_t function, mp_obj_t argument) {
+    mp_cstack_check();
+    return mp_call_function_1(function, argument);
+}
+
+mp_obj_t micropython_checked_call_function_n_kw(
+    mp_obj_t function, size_t positional, size_t keywords, const mp_obj_t *arguments) {
+    mp_cstack_check();
+    return mp_call_function_n_kw(function, positional, keywords, arguments);
+}
+
+mp_obj_t micropython_checked_call_method_n_kw(
+    size_t positional, size_t keywords, const mp_obj_t *arguments) {
+    mp_cstack_check();
+    return mp_call_method_n_kw(positional, keywords, arguments);
+}
+
+mp_obj_t micropython_checked_call_method_self_n_kw(mp_obj_t method, mp_obj_t self,
+    size_t positional, size_t keywords, const mp_obj_t *arguments) {
+    mp_cstack_check();
+    return mp_call_method_self_n_kw(method, self, positional, keywords, arguments);
+}
+
+bool micropython_checked_obj_equal(mp_obj_t left, mp_obj_t right) {
+    mp_cstack_check();
+    return mp_obj_equal(left, right);
+}
+
+mp_obj_t micropython_checked_unary_op(mp_unary_op_t operation, mp_obj_t operand) {
+    mp_cstack_check();
+    return mp_unary_op(operation, operand);
+}
+
+void micropython_checked_emit_bc_set_source_line(emit_t *emit, mp_uint_t line) {
+    mp_cstack_check();
+    mp_emit_bc_set_source_line(emit, line);
+}
