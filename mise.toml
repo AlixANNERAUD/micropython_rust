@@ -258,7 +258,7 @@ strip_components = 1
 
 [tasks.test-access]
 description = "Check in Node that no WebAssembly code reads or writes a free block of the MicroPython heap"
-tools = { node = "24.21.0", "github:WebAssembly/binaryen" = "133" }
+tools = { node = "24.21.0", "github:WebAssembly/binaryen" = { version = "133", version_prefix = "version_" } }
 dir = "{{config_root}}/webassembly"
 run = "./access.sh"
 
