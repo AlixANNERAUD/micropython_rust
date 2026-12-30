@@ -28,8 +28,8 @@ After a clone, run `git submodule update --init`. Do not use `--recursive` or
 `git clone --recurse-submodules`: they also fetch the 34 submodules of
 MicroPython, about 1.2 GB, and the build needs none of them.
 
-To move to another release, check out its tag in the submodule and change the
-version metadata of `micropython-sys`. Then run `mise run check-micropython`.
+To move to another release, run `tools/update-micropython.sh <tag>`. Then run
+`mise run check-micropython`.
 
 ## Rules
 
@@ -60,6 +60,9 @@ version metadata of `micropython-sys`. Then run `mise run check-micropython`.
 
 - Simplified Technical English: short active sentences, one idea each, the same
   term for the same concept.
+- Documentation follows [Diataxis](https://diataxis.fr): a page is a tutorial, a
+  how-to guide, a reference or an explanation, and does not mix them. It follows
+  ASD-STE100 Simplified Technical English.
 - Spell words out, also in identifiers and file names (`configuration`, not
   `config`), unless an external API imposes the short form.
 - No em dash and no en dash: `grep -rnP "[\x{2013}\x{2014}]"` on your files must
