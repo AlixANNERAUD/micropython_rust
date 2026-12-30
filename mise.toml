@@ -257,9 +257,12 @@ env.MBX_BUILD_SCRIPT_EXECUTION = "false"
 # Both crates have `publish = false`, so `cargo package --workspace` cannot
 # resolve one from the other. The patch points `micropython` at the unpacked
 # package of `micropython-sys`.
+# The patch changes Cargo.lock, so the task restores it on exit.
 run = """
 set -e
 rm -rf target/package
+cp Cargo.lock target/Cargo.lock.saved
+trap 'cp target/Cargo.lock.saved Cargo.lock' EXIT INT TERM
 cargo package -p micropython-sys
 sys="$(echo "$PWD"/target/package/micropython-sys-*/)"
 cargo package -p micropython --config "patch.crates-io.micropython-sys.path='$sys'"
