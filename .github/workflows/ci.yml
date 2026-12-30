@@ -18,6 +18,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # The jobs that compile C check out the MicroPython submodule with `submodules: true`, not
+  # `recursive`: MicroPython has 34 submodules of its own, about 1.2 GB, and the build needs none.
   fmt:
     name: Format
     runs-on: ubuntu-latest
@@ -31,6 +33,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: jdx/mise-action@v5
       - uses: jdx/mr-boxington-action@v1
         with:
@@ -76,6 +80,8 @@ jobs:
             command: mise run test-all-features
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: jdx/mise-action@v5
       - uses: jdx/mr-boxington-action@v1
         with:
@@ -87,6 +93,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: jdx/mise-action@v5
       - uses: jdx/mr-boxington-action@v1
         with:
@@ -98,6 +106,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: jdx/mise-action@v5
       - uses: jdx/mr-boxington-action@v1
         with:
@@ -118,6 +128,8 @@ jobs:
           - cross-clang
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: jdx/mise-action@v5
       # C compilers of `[bootstrap.packages]` in mise.toml.
       - run: sudo apt-get update && mise bootstrap packages apply --yes
@@ -135,6 +147,8 @@ jobs:
         task: [cross-esp32s3, cross-esp32]
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: jdx/mise-action@v5
       # The Xtensa Rust toolchain and the Espressif GCC, from espup.
       - run: mise run install-esp
@@ -151,6 +165,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: jdx/mise-action@v5
       # C compilers and emulators of `[bootstrap.packages]` in mise.toml.
       - run: sudo apt-get update && mise bootstrap packages apply --yes
@@ -164,6 +180,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: jdx/mise-action@v5
       # Logs are public: this task prints no input and no trace. Upload nothing from this job.
       - run: mise run fuzz-quiet
@@ -173,6 +191,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: jdx/mise-action@v5
       - uses: jdx/mr-boxington-action@v1
         with:
@@ -184,6 +204,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: jdx/mise-action@v5
       - run: mise run check-vendored
 
@@ -192,6 +214,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: jdx/mise-action@v5
       # C compilers and emulators of `[bootstrap.packages]` in mise.toml.
       - run: sudo apt-get update && mise bootstrap packages apply --yes
@@ -205,6 +229,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: jdx/mise-action@v5
       - uses: jdx/mr-boxington-action@v1
         with:
@@ -216,6 +242,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: jdx/mise-action@v5
       - uses: jdx/mr-boxington-action@v1
         with:

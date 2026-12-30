@@ -20,6 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        # The MicroPython submodule only, without its own submodules (see ci.yml).
+        with:
+          submodules: true
       - uses: jdx/mise-action@v5
       - uses: jdx/mr-boxington-action@v1
         with:
