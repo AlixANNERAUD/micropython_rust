@@ -85,6 +85,14 @@
 // For the tests: a collection before each allocation.
 #define MICROPY_GC_ALLOC_THRESHOLD (MICROPYTHON_FEATURE_COLLECT_ALWAYS)
 
+#if defined(__wasm__)
+// The largest stack limit on WebAssembly, in bytes. The engine has its own stack for the calls, and a
+// program cannot measure it. The build gives each C function at least 16 bytes of the stack in linear
+// memory (`-fstack-protector-all`), so this limit also limits the other stack. A recursion filled
+// the stack of a worker in Chromium 156, the smallest one, at 67 KB or more.
+#define MICROPYTHON_STACK_MAXIMUM (48 * 1024)
+#endif
+
 // The stack that C functions can use between two checks of the limit.
 #define MICROPY_STACK_CHECK_MARGIN (256 * sizeof(void *))
 

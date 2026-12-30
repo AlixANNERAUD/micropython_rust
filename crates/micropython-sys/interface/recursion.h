@@ -41,7 +41,13 @@
 #define compile_async_with_stmt_helper(compiler, count, nodes, body) \
     compile_async_with_stmt_helper(MICROPYTHON_CHECKED_##compiler, count, nodes, body)
 #define MICROPYTHON_CHECKED_compiler_t compiler_t
+#if defined(__wasm__)
+// These functions use only 16 bytes for each level in linear memory, but up to 350 bytes of the stack
+// of the engine. See `MICROPYTHON_STACK_MAXIMUM`. The check counts the used stack twice.
+#define MICROPYTHON_CHECKED_comp (micropython_check_stack(mp_cstack_usage()), comp)
+#else
 #define MICROPYTHON_CHECKED_comp (mp_cstack_check(), comp)
+#endif
 
 // UPSTREAM(#21): see `micropython_checked_obj_get_type`.
 // `objtuple.c` calls this function with `obj`. The definition in `objtype.c` starts with `mp_obj_t`.

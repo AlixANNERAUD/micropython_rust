@@ -157,6 +157,9 @@ void micropython_release(micropython_cell_t *cell) {
 // Start and stop.
 
 static void set_stack(void *stack_top, size_t stack_limit) {
+    #if defined(__wasm__)
+    stack_limit = MIN(stack_limit, MICROPYTHON_STACK_MAXIMUM);
+    #endif
     // The collector reads complete words below this address.
     MP_STATE_THREAD(stack_top) = (char *)((uintptr_t)stack_top & ~(sizeof(void *) - 1));
     MP_STATE_THREAD(stack_limit) = stack_limit > MICROPY_STACK_CHECK_MARGIN ? stack_limit - MICROPY_STACK_CHECK_MARGIN : 0;
@@ -170,6 +173,12 @@ static mp_obj_t start_body(const request_t *request) {
 
 int32_t micropython_start(void *heap, size_t length, void *stack_top, size_t stack_limit) {
     micropython_stop();
+    #if defined(__wasm__)
+    // An overflow of a stack below the static data is a trap. Another stack overwrites the data.
+    if ((uintptr_t)stack_top > (uintptr_t)&micropython_state) {
+        return MICROPYTHON_STACK;
+    }
+    #endif
     // The collector needs one byte of its table, one byte after it, and four aligned blocks.
     if (length < 6 * MICROPY_BYTES_PER_GC_BLOCK) {
         return MICROPYTHON_MEMORY;

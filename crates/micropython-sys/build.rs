@@ -40,7 +40,7 @@ const CHECKED_SOURCES: [&str; 9] = [
 struct Target {
     triple: String,
     architecture: String,
-    /// No operating system: the crate supplies the C headers and the math library.
+    /// No operating system, or WebAssembly: the crate supplies the C headers and the math library.
     bare_metal: bool,
 }
 
@@ -150,6 +150,14 @@ fn configure(manifest: &Path, output: &Path, target: &Target) -> cc::Build {
     if target.architecture == "xtensa" {
         select_xtensa_compiler(&mut build, target);
     }
+    if target.architecture == "wasm32" {
+        build
+            .flag("-mexception-handling")
+            .flag("-mllvm")
+            .flag("-wasm-enable-sjlj")
+            // `mpconfigport.h` has the reason, at `MICROPYTHON_STACK_MAXIMUM`.
+            .flag("-fstack-protector-all");
+    }
     let compiler = build.get_compiler();
     if compiler.is_like_clang() {
         // Only Clang reports the comparison in `MP_PARSE_NODE_IS_TOKEN_KIND`, which is correct.
@@ -169,7 +177,8 @@ fn configure(manifest: &Path, output: &Path, target: &Target) -> cc::Build {
             .flag("-Werror=implicit-function-declaration")
             .include(manifest.join("interface/freestanding"));
         // Only the headers of the compiler stay. Another header of a C library is an error.
-        if compiler.is_like_clang() {
+        // For WebAssembly, `compiles` reports a compiler that is not Clang or that does not run.
+        if compiler.is_like_clang() || target.architecture == "wasm32" {
             build.flag("-nostdlibinc");
         } else {
             let path = compiler
@@ -182,6 +191,16 @@ fn configure(manifest: &Path, output: &Path, target: &Target) -> cc::Build {
         }
     }
     build
+}
+
+/// Whether the C compiler can compile an empty file with the options of the build.
+fn compiles(build: &cc::Build, output: &Path) -> bool {
+    let source = output.join("empty.c");
+    write(&source, "");
+    let mut command = build.get_compiler().to_command();
+    command.arg("-c").arg(&source).arg("-o");
+    command.arg(output.join("empty.o"));
+    command.output().is_ok_and(|result| result.status.success())
 }
 
 /// Runs the preprocessor of the C compiler on each file, on `NUM_JOBS` threads.
@@ -299,10 +318,11 @@ fn main() {
     }
     let manifest = PathBuf::from(variable("CARGO_MANIFEST_DIR"));
     let output = PathBuf::from(variable("OUT_DIR"));
+    let architecture = variable("CARGO_CFG_TARGET_ARCH");
     let target = Target {
         triple: variable("TARGET"),
-        architecture: variable("CARGO_CFG_TARGET_ARCH"),
-        bare_metal: variable("CARGO_CFG_TARGET_OS") == "none",
+        bare_metal: variable("CARGO_CFG_TARGET_OS") == "none" || architecture == "wasm32",
+        architecture,
     };
     // `py/nlrx64.c` does not save `xmm6` to `xmm15`, which Windows x64 keeps across a call. UEFI on
     // x86_64 has the same calling convention.
@@ -328,6 +348,25 @@ fn main() {
 
     let mut build = configure(&manifest, &output, &target);
     build.flag("-Wno-unused-parameter").flag("-Wpointer-arith");
+    if target.architecture == "wasm32" {
+        if !compiles(&build, &output) {
+            println!(
+                "cargo::error=The C compiler `{}` does not compile for WebAssembly. Install Clang 19 or later with its WebAssembly target, and write its path in the environment variable CC_{}",
+                build.get_compiler().path().display(),
+                target.triple.replace('-', "_")
+            );
+            return;
+        }
+        // Without the options of the other files. The file has the reason. With `-flto`, the linker
+        // reads the tag as a function.
+        for object in cc::Build::new()
+            .flag("-fno-lto")
+            .file(manifest.join("interface/webassembly/tag.c"))
+            .compile_intermediates()
+        {
+            build.object(object);
+        }
+    }
     generate(&build, &manifest, &output, &sources);
 
     let (checked_sources, mut others): (Vec<_>, Vec<_>) = sources

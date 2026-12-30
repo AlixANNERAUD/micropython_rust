@@ -77,7 +77,9 @@ typedef struct {
 // status is OK, MEMORY if the heap is too small, or STACK. Only one interpreter can exist.
 //
 // `stack_top` is an address in the frame of a caller. The stack must have `stack_limit` bytes
-// below it, and also the stack that the functions of `micropython_functions_t` need.
+// below it, and also the stack that the functions of `micropython_functions_t` need. On WebAssembly,
+// the limit is at most 48 KB (`MICROPYTHON_STACK_MAXIMUM`), and the stack must be below the static
+// data, as the linker of Rust puts it. The status is STACK for another stack.
 int32_t micropython_start(void *heap, size_t length, void *stack_top, size_t stack_limit);
 void micropython_stop(void);
 // Set the functions and the stack for the calls until `micropython_leave`. The interpreter
