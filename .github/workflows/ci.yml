@@ -236,8 +236,7 @@ jobs:
           submodules: true
       # Also Node, the browsers and `wasm-opt`: each task names its tools.
       - uses: jdx/mise-action@v5
-      # Clang, of `[bootstrap.packages]` in mise.toml.
-      - run: sudo apt-get update && mise bootstrap packages apply --yes
+      - run: tools/install-packages.sh clang
       - uses: jdx/mr-boxington-action@v1
         with:
           cache-key-suffix: ${{ matrix.task }}
