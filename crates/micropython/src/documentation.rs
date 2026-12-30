@@ -1,0 +1,31 @@
+//! `cargo test` compiles each Rust example of the documentation pages, and runs it if the page does
+//! not say `no_run`. The module exists only for the documentation tests.
+
+#[doc = include_str!("../../../README.md")]
+struct Readme;
+
+#[doc = include_str!("../../../documentation/tutorials/first-script.md")]
+struct FirstScript;
+
+#[doc = include_str!("../../../documentation/how-to/run-on-bare-metal.md")]
+struct RunOnBareMetal;
+
+// The example runs a file, and imports a file of the same directory.
+#[cfg(all(feature = "import", feature = "sys"))]
+#[doc = include_str!("../../../documentation/how-to/import-files.md")]
+struct ImportFiles;
+
+#[doc = include_str!("../../../documentation/how-to/write-a-module.md")]
+struct WriteAModule;
+
+#[doc = include_str!("../../../documentation/how-to/handle-errors.md")]
+struct HandleErrors;
+
+#[doc = include_str!("../../../documentation/how-to/stop-a-script.md")]
+struct StopAScript;
+
+#[doc = include_str!("../../../documentation/how-to/choose-heap-and-stack.md")]
+struct ChooseHeapAndStack;
+
+#[doc = include_str!("../../../documentation/how-to/recover-a-lost-interpreter.md")]
+struct RecoverALostInterpreter;
