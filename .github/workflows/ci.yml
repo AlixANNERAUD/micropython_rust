@@ -222,6 +222,30 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  webassembly:
+    name: WebAssembly (${{ matrix.task }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [test-webassembly, test-chrome, test-firefox, test-access]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      # Also Node, the browsers and `wasm-opt`: each task names its tools.
+      - uses: jdx/mise-action@v5
+      # Clang, of `[bootstrap.packages]` in mise.toml.
+      - run: sudo apt-get update && mise bootstrap packages apply --yes
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: ${{ matrix.task }}
+      - run: mise run ${{ matrix.task }}
+        env:
+          # `test-access` gets `wasm-opt` from a release on GitHub.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   tables:
     name: Generated tables
     runs-on: ubuntu-latest
@@ -304,7 +328,7 @@ jobs:
   required:
     name: Required checks
     if: always()
-    needs: [fmt, clippy, test, stress, compile-fail, sanitizers, cross, xtensa, emulated, emulated-xtensa, tables, micropython, msrv, docs, package, deny]
+    needs: [fmt, clippy, test, stress, compile-fail, sanitizers, cross, xtensa, emulated, emulated-xtensa, webassembly, tables, micropython, msrv, docs, package, deny]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

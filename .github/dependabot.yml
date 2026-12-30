@@ -1,8 +1,9 @@
 version: 2
 updates:
-  # The library workspace, the fuzzer and the emulation firmware each have their own lockfile.
+  # The library workspace, the fuzzer, the emulation firmware and the WebAssembly tests each have
+  # their own lockfile.
   - package-ecosystem: cargo
-    directories: ["/", "/fuzz", "/emulation"]
+    directories: ["/", "/fuzz", "/emulation", "/webassembly"]
     schedule:
       interval: weekly
     commit-message:
