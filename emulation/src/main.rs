@@ -2,11 +2,16 @@
 //!
 //! Each test prints one line that starts with `pass` or `FAIL`. The exit code of the emulator is 0
 //! if all tests passed. A panic also gives a `FAIL` line, and the code 2. On Arm and RISC-V, a
-//! processor fault gives a `FAIL` line and the code 3.
+//! processor fault gives a `FAIL` line and the code 3. On Xtensa, the startup of the toolchain
+//! prints `PANIC:` for a fault, and gives the code 1.
 
 #![no_std]
 #![no_main]
+// Only for the startup of Xtensa, whose toolchain is not a stable release.
+#![cfg_attr(target_arch = "xtensa", feature(asm_experimental_arch))]
 
+#[cfg(target_arch = "xtensa")]
+mod jump;
 mod platform;
 mod text;
 
@@ -423,6 +428,13 @@ def twice(n):
     })
 }
 
+/// Python code does not show if the jump of the C interface restores `a4` to `a7`.
+#[cfg(target_arch = "xtensa")]
+fn jump_restores_registers(_: &mut Heap) -> Check {
+    check!(jump::registers_after_jump() == 0x0405_0607);
+    Ok(())
+}
+
 fn recursion_gives_an_error(heap: &mut Heap) -> Check {
     with(heap, &mut Console::new(), |python| {
         for source in [
@@ -474,6 +486,8 @@ fn program() -> i32 {
             "jumps keep the registers at many depths",
             jumps_keep_registers,
         ),
+        #[cfg(target_arch = "xtensa")]
+        ("a jump restores a4 to a7", jump_restores_registers),
         ("deep recursion gives an error", recursion_gives_an_error),
         ("start, stop, start", start_stop_start),
     ];

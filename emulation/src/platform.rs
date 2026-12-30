@@ -1,4 +1,5 @@
-//! Startup, output and exit of each emulated machine. This is the only `unsafe` code.
+//! Startup, output and exit of each emulated machine. With the test in `jump.rs`, this is the only
+//! `unsafe` code.
 //!
 //! The program has a function `crate::program`. Its result is the exit code of the emulator.
 
@@ -159,6 +160,9 @@ mod startup {
 
     #[unsafe(no_mangle)]
     extern "C" fn main() -> i32 {
+        // SAFETY: This sets only the register `ATOMCTL`, which permits the instruction `s32c1i`
+        // on the RAM. The boot ROM of a chip does this, and the startup of the simulator does not.
+        unsafe { core::arch::asm!("movi a8, 0x15", "wsr.atomctl a8", "rsync", out("a8") _) };
         super::run()
     }
 }

@@ -49,7 +49,7 @@ lto = true
 codegen-units = 1
 
 [lints.rust]
-# The startup in `src/platform.rs` is the only exception.
+# The exceptions are the startup in `src/platform.rs` and the test in `src/jump.rs`.
 unsafe_code = "deny"
 unsafe_op_in_unsafe_fn = "warn"
 
