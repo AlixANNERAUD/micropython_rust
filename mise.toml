@@ -1,0 +1,273 @@
+# Development tools and tasks. `mise install` sets up the toolchain, then
+# `mise run <task>` (or `mise tasks` to list them). Continuous integration runs
+# these tasks, including `RUSTFLAGS=-D warnings`.
+min_version = "2026.9.2"
+
+[tools]
+# `targets` are the cross targets of the `cross-*` tasks. `mr_boxington` routes
+# Cargo through mbx, a shared build cache: C objects and build script outputs
+# are restored instead of recompiled.
+rust = { version = "stable", components = "rustfmt,clippy,llvm-tools", targets = "thumbv7em-none-eabihf,thumbv8m.main-none-eabihf,riscv32imac-unknown-none-elf,riscv32imafc-unknown-none-elf", mr_boxington = true }
+mr-boxington = "latest"
+
+# C compilers and emulators (`mise bootstrap packages apply`), for Debian 13 or
+# Ubuntu 25.04 and later: older releases have no `qemu-system-riscv` package. The list has no
+# C library for the targets, because the crate has its own headers. A new system
+# header is a compile error in the RISC-V builds and in `cross-clang` only:
+# `gcc-arm-none-eabi` recommends newlib, so apt installs it with the compiler.
+[bootstrap.packages]
+"apt:gcc-arm-none-eabi" = { os = "linux" }
+"apt:gcc-riscv64-unknown-elf" = { os = "linux" }
+"apt:clang" = { os = "linux" }
+"apt:qemu-system-arm" = { os = "linux" }
+"apt:qemu-system-riscv" = { os = "linux" }
+
+# How `cc` finds the RISC-V compiler. It finds `arm-none-eabi-gcc` for the Arm
+# targets without help. A variable here wins over the `env` of a task and over a
+# variable of the command line, so `cross-clang` needs none for thumbv7em.
+[env]
+CC_riscv32imac_unknown_none_elf = "riscv64-unknown-elf-gcc"
+AR_riscv32imac_unknown_none_elf = "riscv64-unknown-elf-ar"
+CC_riscv32imafc_unknown_none_elf = "riscv64-unknown-elf-gcc"
+AR_riscv32imafc_unknown_none_elf = "riscv64-unknown-elf-ar"
+
+[vars]
+# Each feature of the crates, without `collect-always`, which is for tests only
+# and makes each allocation collect. Do not use `--all-features` for tests.
+features = "import,float,big-integers,json,math,time,sys,input"
+
+[tasks.fmt]
+description = "Check the format of the workspace, the emulation firmware and the fuzz targets"
+run = [
+  "cargo fmt --all --check",
+  # Their own workspaces.
+  "cargo fmt --check --manifest-path emulation/Cargo.toml",
+  "cargo fmt --check --manifest-path fuzz/Cargo.toml",
+]
+
+[tasks.clippy]
+description = "Run clippy on the workspace, with no feature and with all features"
+env.RUSTFLAGS = "-D warnings"
+run = [
+  "cargo clippy --workspace --all-targets",
+  "cargo clippy --workspace --all-targets --all-features",
+]
+
+[tasks.test]
+description = "Run the host tests; arguments go to `cargo test` (`mise run test -- --features import`)"
+env.RUSTFLAGS = "-D warnings"
+run = "cargo test --workspace"
+
+[tasks.test-all-features]
+description = "Run the host tests with all features"
+env.RUSTFLAGS = "-D warnings"
+run = "cargo test --workspace --features {{vars.features}}"
+
+[tasks.test-stress]
+description = "Run the host tests with a collection at each allocation"
+env.RUSTFLAGS = "-D warnings"
+run = "cargo test --workspace --features {{vars.features}},micropython-sys/collect-always"
+
+[tasks.test-sanitizers]
+description = "Run the host tests with AddressSanitizer and UndefinedBehaviorSanitizer on the C and Rust code (nightly Rust and clang)"
+tools = { rust = { version = "nightly" } }
+env.CC = "clang"
+env.CFLAGS = "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer"
+# The AddressSanitizer runtime of rustc also has the handlers of
+# UndefinedBehaviorSanitizer: link no other sanitizer runtime.
+env.RUSTFLAGS = "-Zsanitizer=address"
+# rustdoc does not read RUSTFLAGS: without this, documentation tests do not link.
+env.RUSTDOCFLAGS = "-Zsanitizer=address"
+# The garbage collector scans the C stack. With detection of use after return,
+# AddressSanitizer moves local variables away from that stack.
+env.ASAN_OPTIONS = "detect_stack_use_after_return=0"
+env.CARGO_TARGET_DIR = "target/sanitizers"
+# An explicit --target keeps the build scripts without instrumentation.
+run = "cargo test --workspace --features {{vars.features}} --target \"$(rustc -vV | sed -n 's/^host: //p')\""
+
+[tasks.cross-thumbv7em]
+description = "Build the crates for Cortex-M4F and M7 (thumbv7em-none-eabihf), with no feature and with all features"
+env.RUSTFLAGS = "-D warnings"
+run = [
+  "cargo build -p micropython --target thumbv7em-none-eabihf",
+  "cargo build -p micropython --target thumbv7em-none-eabihf --features {{vars.features}}",
+]
+
+[tasks.cross-thumbv8m]
+description = "Build the crates for Cortex-M33 (thumbv8m.main-none-eabihf), with no feature and with all features"
+env.RUSTFLAGS = "-D warnings"
+run = [
+  "cargo build -p micropython --target thumbv8m.main-none-eabihf",
+  "cargo build -p micropython --target thumbv8m.main-none-eabihf --features {{vars.features}}",
+]
+
+[tasks.cross-riscv32imac]
+description = "Build the crates for riscv32imac-unknown-none-elf, with no feature and with all features"
+env.RUSTFLAGS = "-D warnings"
+run = [
+  "cargo build -p micropython --target riscv32imac-unknown-none-elf",
+  "cargo build -p micropython --target riscv32imac-unknown-none-elf --features {{vars.features}}",
+]
+
+[tasks.cross-riscv32imafc]
+description = "Build the crates for riscv32imafc-unknown-none-elf, with no feature and with all features"
+env.RUSTFLAGS = "-D warnings"
+run = [
+  "cargo build -p micropython --target riscv32imafc-unknown-none-elf",
+  "cargo build -p micropython --target riscv32imafc-unknown-none-elf --features {{vars.features}}",
+]
+
+[tasks.cross-clang]
+description = "Build the crates for thumbv7em-none-eabihf with Clang and without C library headers"
+env.RUSTFLAGS = "-D warnings"
+env.CC_thumbv7em_none_eabihf = "clang"
+env.CFLAGS_thumbv7em_none_eabihf = "-nostdlibinc"
+env.CARGO_TARGET_DIR = "target/cross-clang"
+run = [
+  "cargo build -p micropython --target thumbv7em-none-eabihf",
+  "cargo build -p micropython --target thumbv7em-none-eabihf --features {{vars.features}}",
+]
+
+[tasks.install-esp]
+description = "Install the Xtensa Rust toolchain (`esp`) and the Espressif GCC with espup, for `cross-esp32s3` and `cross-esp32`"
+tools = { "github:esp-rs/espup" = "0.19.0" }
+# The version is at least the `rust-version` of the workspace.
+run = "espup install --targets esp32,esp32s3 --toolchain-version 1.100.0.0"
+
+# Both Xtensa tasks need `mise run install-esp` first: it writes
+# `$HOME/export-esp.sh` (`ESP_EXPORT` overrides the path). `ESP_TOOLCHAIN`
+# names another rustup toolchain. They call mbx directly: the `cargo` wrapper of
+# mise probes the workspace with the stable toolchain, which refuses `-Z` flags.
+[tasks.cross-esp32s3]
+description = "Build the crates for the ESP32-S3 (xtensa-esp32s3-none-elf), with no feature and with all features"
+env.RUSTFLAGS = "-D warnings"
+env.CARGO_TARGET_DIR = "target/esp"
+run = """
+set -e
+. "${ESP_EXPORT:-$HOME/export-esp.sh}"
+export RUSTUP_TOOLCHAIN="${ESP_TOOLCHAIN:-esp}"
+export CC_xtensa_esp32s3_none_elf=xtensa-esp32s3-elf-gcc AR_xtensa_esp32s3_none_elf=xtensa-esp32s3-elf-ar
+mbx build -p micropython --target xtensa-esp32s3-none-elf -Zbuild-std=core
+mbx build -p micropython --target xtensa-esp32s3-none-elf -Zbuild-std=core --features {{vars.features}}
+"""
+
+[tasks.cross-esp32]
+description = "Build the crates for the ESP32 (xtensa-esp32-none-elf), with no feature and with all features"
+env.RUSTFLAGS = "-D warnings"
+env.CARGO_TARGET_DIR = "target/esp"
+run = """
+set -e
+. "${ESP_EXPORT:-$HOME/export-esp.sh}"
+export RUSTUP_TOOLCHAIN="${ESP_TOOLCHAIN:-esp}"
+export CC_xtensa_esp32_none_elf=xtensa-esp32-elf-gcc AR_xtensa_esp32_none_elf=xtensa-esp32-elf-ar
+mbx build -p micropython --target xtensa-esp32-none-elf -Zbuild-std=core
+mbx build -p micropython --target xtensa-esp32-none-elf -Zbuild-std=core --features {{vars.features}}
+"""
+
+[tasks.test-emulated]
+description = "Run the test program of emulation/ in QEMU: Cortex-M4F, riscv32imac and riscv32imafc"
+# Its own Cargo workspace. The QEMU runner of each target is in
+# emulation/.cargo/config.toml; the link arguments come from its build script,
+# because `RUSTFLAGS` replaces the flags of that file.
+dir = "{{config_root}}/emulation"
+env.RUSTFLAGS = "-D warnings"
+run = [
+  "cargo run --release --target thumbv7em-none-eabihf",
+  "cargo run --release --target riscv32imac-unknown-none-elf",
+  "cargo run --release --target riscv32imafc-unknown-none-elf",
+]
+
+[tasks.fuzz]
+description = "Fuzz the interpreter with random source text for one minute (MICROPYTHON_FUZZ_SECONDS sets the duration)"
+# clang builds the C code with AddressSanitizer and the coverage
+# instrumentation of libFuzzer (`cc` reads CC and CFLAGS).
+tools = { rust = { version = "nightly" }, "cargo:cargo-fuzz" = "latest" }
+env.CC = "clang"
+env.CFLAGS = "-fsanitize=address,fuzzer-no-link"
+env.ASAN_OPTIONS = "detect_stack_use_after_return=0"
+run = [
+  "mkdir -p fuzz/corpus/script",
+  "cargo fuzz run script -- -max_total_time=${MICROPYTHON_FUZZ_SECONDS:-60} -timeout=20",
+]
+
+[tasks.measure]
+description = "Measure flash, static RAM, smallest heap and stack of a small script, and the flash cost of each feature"
+run = "tools/measure.sh"
+
+[tasks.compare-tables]
+description = "Compare the generated headers with the output of the Python scripts of MicroPython (needs Python and the network)"
+run = "tools/compare-tables.sh"
+
+[tasks.check-vendored]
+description = "Check that the vendored MicroPython files are those of the release in their VERSION file (needs the network)"
+run = "tools/update-micropython.sh --check \"$(head -n 1 crates/micropython-sys/micropython/VERSION)\""
+
+[tasks.deny]
+description = "Check licenses, security advisories, bans and sources of the dependencies (cargo-deny)"
+tools = { "aqua:EmbarkStudios/cargo-deny" = "latest" }
+run = "cargo deny check"
+
+[tasks.msrv]
+description = "Check the libraries with the minimum Rust version and the latest dependency releases"
+# Keep in sync with `rust-version` in the root Cargo.toml.
+tools = { rust = { version = "1.100", targets = "thumbv7em-none-eabihf" } }
+env.RUSTFLAGS = "-D warnings"
+# A separate target directory: another compiler version invalidates the
+# regular build.
+env.CARGO_TARGET_DIR = "target/msrv"
+# `cargo update` selects the latest dependency releases, so the task fails when
+# one of them needs a newer Rust. The task restores Cargo.lock on exit. No tests
+# or examples: the minimum Rust version does not cover the dev-dependencies.
+run = """
+set -e
+mkdir -p target/msrv
+cp Cargo.lock target/msrv/Cargo.lock.saved
+trap 'cp target/msrv/Cargo.lock.saved Cargo.lock' EXIT INT TERM
+rustc --version
+cargo update
+cargo check --workspace --lib
+cargo check --workspace --lib --all-features
+cargo check -p micropython --target thumbv7em-none-eabihf --features {{vars.features}}
+"""
+
+[tasks.doc]
+description = "Build the documentation as docs.rs does"
+env = { DOCS_RS = "1", RUSTDOCFLAGS = "-D warnings" }
+run = "cargo doc --no-deps --workspace --all-features"
+
+[tasks.package]
+description = "Package both crates as crates.io would, and build each one from its package (publishes nothing)"
+# mbx's build script cache could replay the output of another source tree.
+env.MBX_BUILD_SCRIPT_EXECUTION = "false"
+# Both crates have `publish = false`, so `cargo package --workspace` cannot
+# resolve one from the other. The patch points `micropython` at the unpacked
+# package of `micropython-sys`.
+run = """
+set -e
+rm -rf target/package
+cargo package -p micropython-sys
+sys="$(echo "$PWD"/target/package/micropython-sys-*/)"
+cargo package -p micropython --config "patch.crates-io.micropython-sys.path='$sys'"
+"""
+
+[tasks.coverage]
+description = "Coverage of the Rust code of the workspace, written to coverage.lcov"
+tools = { "aqua:taiki-e/cargo-llvm-cov" = "latest" }
+# llvm-cov reads every binary of the target directory and cannot parse the build
+# script wrapper of mbx.
+env.MBX_BUILD_SCRIPT_EXECUTION = "false"
+run = "cargo llvm-cov --workspace --features {{vars.features}} --lcov --output-path coverage.lcov"
+
+[tasks.check]
+description = "Checks to run before pushing"
+# Sequential: concurrent builds in the same target directory race under mbx.
+run = [
+  { task = "fmt" },
+  { task = "clippy" },
+  { task = "test" },
+  { task = "test-all-features" },
+  { task = "test-stress" },
+  { task = "cross-thumbv7em" },
+  { task = "cross-riscv32imac" },
+  { task = "check-vendored" },
+]

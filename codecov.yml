@@ -1,0 +1,14 @@
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 0.5%
+    patch:
+      default:
+        target: auto
+        threshold: 1%
+ignore:
+  # The vendored C code is not instrumented.
+  - "crates/micropython-sys/micropython"
+  - "tools"
