@@ -80,7 +80,7 @@ fn reserved_registers(target: &Target) -> Vec<String> {
     match target.architecture.as_str() {
         // MicroPython saves `d8`-`d10`, which are `s16`-`s21`.
         "arm" if target.triple.ends_with("eabihf") => range("s", 22, 31),
-        // Not `d15`. UPSTREAM(gcc-fixed-d15): at `-O2`, GCC 14.1 to 16.2 ignore `-ffixed-d15`.
+        // Not `d15`. UPSTREAM(#12): at `-O2`, GCC 14.1 to 16.2 ignore `-ffixed-d15`.
         // They use the register and then do not save it. Add `d15` when no such GCC is in use.
         "aarch64" => range("d", 8, 14),
         "riscv32" | "riscv64" if riscv_extensions(target).contains(['f', 'g']) => {
@@ -90,7 +90,7 @@ fn reserved_registers(target: &Target) -> Vec<String> {
     }
 }
 
-/// UPSTREAM(cc-xtensa): `cc` selects `xtensa-esp-elf-gcc`, which compiles for a generic core:
+/// UPSTREAM(#14): `cc` selects `xtensa-esp-elf-gcc`, which compiles for a generic core:
 /// big-endian, with no floating-point unit. The compiler of the core of the target gives the code
 /// that fits the Rust code. A compiler that the program selects stays. Remove this function when
 /// `cc` selects the compiler of the core.
@@ -127,7 +127,7 @@ fn configure(manifest: &Path, output: &Path, target: &Target) -> cc::Build {
     if target.bare_metal || variable("PROFILE") == "release" {
         build.define("NDEBUG", None);
     }
-    // UPSTREAM(link-time-optimisation): `nlr_push` returns twice, and its declaration does not say
+    // UPSTREAM(#9): `nlr_push` returns twice, and its declaration does not say
     // so. When Clang puts a function that calls it into a function of another file, the code after
     // an exception can be wrong. `cc` adds `-flto` when Rust uses `-Clinker-plugin-lto`. The later
     // flag wins, but `CFLAGS` comes after this one: `-flto` in `CFLAGS` is not supported.
@@ -136,7 +136,7 @@ fn configure(manifest: &Path, output: &Path, target: &Target) -> cc::Build {
     if matches!(variable("OPT_LEVEL").as_str(), "s" | "z") {
         build.opt_level_str("s");
     }
-    // UPSTREAM(cc-riscv32imafc): `cc` selects `ilp32` for a target with `f` and without `d`. Rust
+    // UPSTREAM(#13): `cc` selects `ilp32` for a target with `f` and without `d`. Rust
     // uses `ilp32f`, and the linker refuses the mix. The later flag wins. Remove this block when
     // `cc` selects `ilp32f`.
     if target.architecture == "riscv32" && riscv_extensions(target).contains('f') {

@@ -111,7 +111,7 @@ static void file_close(void *data) {
 // The parser reads the complete file and closes it before the script runs, so one open file
 // is sufficient.
 //
-// UPSTREAM(reader-not-closed): `mp_lexer_new` can raise before the parser owns the reader, and then
+// UPSTREAM(#10): `mp_lexer_new` can raise before the parser owns the reader, and then
 // nothing closes the reader. `file_open` tells that the file is still open: the next call of this
 // function closes it, or the outermost entry. Remove `file_open` when MicroPython closes the
 // reader after each exception.

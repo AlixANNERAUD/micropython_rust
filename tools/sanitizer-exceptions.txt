@@ -2,7 +2,7 @@
 # (`-fsanitize-ignorelist`). Each entry is for one check. All other code, and all code of this
 # repository, keeps all checks.
 #
-# UPSTREAM(sanitizer-reports): remove an entry when MicroPython corrects the code.
+# UPSTREAM(#11): remove an entry when MicroPython corrects the code.
 
 # These functions call a function through a pointer of another type. Only the types that the pointer
 # parameters point to are different, so the machine code of the call is the same.

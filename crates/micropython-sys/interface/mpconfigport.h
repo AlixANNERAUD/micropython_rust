@@ -58,7 +58,7 @@
 #define MICROPY_PY_TIME_TIME_TIME_NS (MICROPYTHON_FEATURE_TIME && MICROPYTHON_FEATURE_BIG_INTEGERS)
 #define MICROPY_PY_TIME_CUSTOM_SLEEP (1)
 #define MICROPY_EPOCH_IS_1970 (1)
-// UPSTREAM(star-import-type): without `MICROPY_CPYTHON_COMPAT`, `from name import *` reads the
+// UPSTREAM(#6): without `MICROPY_CPYTHON_COMPAT`, `from name import *` reads the
 // loaded object as a module and does not check its type. With `sys.modules`, a script can put
 // another object there. Do not set this to 1 before MicroPython checks the type.
 #define MICROPY_PY_SYS_MODULES (0)
@@ -94,7 +94,7 @@ void micropython_poll(void);
 
 typedef long mp_off_t;
 
-// UPSTREAM(unchecked-alloca): when the heap is full, MicroPython puts the arguments of a bound
+// UPSTREAM(#4): when the heap is full, MicroPython puts the arguments of a bound
 // method or the state of a function on the stack. It does not compare the size with the stack
 // limit, so a script can write below the stack. The check raises `RuntimeError`. Use
 // `__builtin_alloca` alone when MicroPython has this check.

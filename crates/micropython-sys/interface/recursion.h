@@ -2,7 +2,7 @@
 // no stack check: `sequence.c`, `objdict.c`, `objtuple.c`, `objtype.c` and `compile.c`. For
 // `objmap.c`, see `micropython_checked_call_function_n_kw`.
 //
-// UPSTREAM(unchecked-recursion): MicroPython checks the stack when it calls a function of the
+// UPSTREAM(#3): MicroPython checks the stack when it calls a function of the
 // script, but not when it compares nested lists, hashes nested tuples, calls an instance through
 // another instance or compiles nested expressions. A short script then writes below the stack.
 // Remove this header, `recursion.c` and `CHECKED_SOURCES` when MicroPython has these checks.

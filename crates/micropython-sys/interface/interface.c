@@ -28,7 +28,7 @@ MP_REGISTER_ROOT_POINTER(struct _micropython_cell_t *micropython_cells);
 
 #define MAIN_DICTIONARY (&MP_STATE_VM(dict_main))
 
-// UPSTREAM(float-registers-after-jump): MicroPython's jump code does not restore all
+// UPSTREAM(#8): MicroPython's jump code does not restore all
 // floating-point registers that a function must preserve, and Rust can use the others. This makes
 // the compiler save them at the start of the function, and restore them at the end. GCC ignores
 // the registers that the build reserves (`-ffixed-*`), so the C code must not change those.
@@ -355,7 +355,7 @@ static mp_obj_t table_call(mp_obj_t self, size_t count, size_t keyword_count, co
 
 static MP_DEFINE_CONST_OBJ_TYPE(table_type, MP_QSTR_function, MP_TYPE_FLAG_NONE, call, table_call);
 
-// UPSTREAM(import-after-memory-error): `mp_obj_new_module` adds the name to the loaded modules
+// UPSTREAM(#2): `mp_obj_new_module` adds the name to the loaded modules
 // before it allocates the module. If the allocation raises, the name stays with a null value, and
 // the next `import` of the name uses the null pointer. This function removes such names. Remove it
 // and `micropython_import` when MicroPython adds only a complete module.

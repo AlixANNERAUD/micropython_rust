@@ -55,6 +55,8 @@ To move to another release, run `tools/update-micropython.sh <tag>`. Then run
   <https://github.com/AlixANNERAUD/micropython_rust/security/advisories/new>.
   The owner reproduces it and decides when an issue with the label `upstream`
   describes it, with our workaround.
+- Mark each workaround in the code with `UPSTREAM(#number)`, the number of its
+  issue. When the project corrects the fault, remove the workaround.
 
 ## Text
 
