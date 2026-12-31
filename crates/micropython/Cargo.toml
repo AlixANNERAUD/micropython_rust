@@ -33,7 +33,7 @@ dynamic-modules = ["micropython-sys/dynamic-modules"]
 
 [dependencies]
 # The exact version: the C interface is not stable, and both crates have the same version.
-micropython-sys = { path = "../micropython-sys", version = "=0.1.1" }
+micropython-sys = { path = "../micropython-sys", version = "=0.2.0" }
 
 # Only for the example `desktop`.
 [target.'cfg(any(unix, windows))'.dev-dependencies]
