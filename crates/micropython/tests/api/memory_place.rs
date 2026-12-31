@@ -12,31 +12,38 @@ def fill():
   while True: full = (full,)
 ";
 
-/// The same, and the memory is free after the function.
+/// The same, and the memory is free after the function. An old word on the stack can keep one block, and
+/// each block to which this one refers. No block here refers to many others, so almost all are free.
 const FILL_AND_FREE: &str = "\
-def fill():
-
-  a = None
-  while True: a = (a,)
+full = [None] * 2000
+def fill(i=0):
+  try:
+    while True: full[i] = (i,); i += 1
+  finally:
+    while i: i -= 1; full[i] = None
 ";
 
-/// As `FILL`, and the script continues. `a` and `b` exist before the heap is full.
+/// As `FILL`, and the script continues. `empty` makes the memory free, as `FILL_AND_FREE` does. `a` and
+/// `b` exist before the heap is full.
 const FILL_AND_CATCH: &str = "\
 a = MemoryError('a')
 b = MemoryError('b')
+full, count = [None] * 2000, 0
 def fill():
-  global full
-  full = None
+  global count
   try:
-    while True: full = (full,)
+    while True: full[count] = (count,); count += 1
   except MemoryError: pass
+def empty():
+  global count
+  while count: count -= 1; full[count] = None
 ";
 
 /// A function that raises `error` in its line 6, without a free block. An old word on the stack can keep a block
 /// that is free later. The function thus fills the heap immediately before it raises.
 fn raise_with_full_heap(name: &str, error: &str) -> String {
     format!(
-        "def {name}():\n  global full\n  try:\n    while True: full = (full,)\n  \
+        "def {name}():\n  global count\n  try:\n    while True: full[count] = (count,); count += 1\n  \
          except MemoryError: pass\n  raise {error}\n"
     )
 }
@@ -73,6 +80,7 @@ fn in_script<'a>(line: usize, function: &'a str) -> Place<'a> {
 fn fail<'python>(python: Python<'python>, script: &str) -> Error<'python> {
     let error = python.execute(script).unwrap_err();
     assert!(matches!(error, Error::Memory(_)), "{error}");
+    assert!(!error.is(ExceptionKind::BaseException));
     error
 }
 
@@ -138,14 +146,11 @@ fn caught_memory_error() {
     };
     // The heap can have a free block again: the error then has a traceback, but not this place. The text
     // of an error that is not a `MemoryError` needs a block, so the script makes the memory free.
-    run(
-        "pass\ntry: raise ValueError\nfinally: full = None",
-        &|error| {
-            let text = traceback(error);
-            assert!(text.ends_with("ValueError: \n"), "{text}");
-            assert!(!text.contains("in f"), "{text}");
-        },
-    );
+    run("pass\ntry: raise ValueError\nfinally: empty()", &|error| {
+        let text = traceback(error);
+        assert!(text.ends_with("ValueError: \n"), "{text}");
+        assert!(!text.contains("in f"), "{text}");
+    });
     run("pass\nraise MemoryError", &|error| {
         assert_eq!(place(error), in_script(4, "<module>"));
     });
@@ -187,7 +192,7 @@ fn raised_again() {
         )],
     };
     const FUNCTIONS: &str = "def first():\n  raise a\ndef second():\n  raise a";
-    for script in ["first()", "fill()\ntry: first()\nfinally: full = None"] {
+    for script in ["first()", "fill()\ntry: first()\nfinally: empty()"] {
         with_heap(32 * 1024, |python| {
             python.execute(FILL_AND_CATCH).unwrap();
             python.execute(FUNCTIONS).unwrap();
@@ -235,7 +240,6 @@ fn removed_traceback() {
     for (functions, line) in [(full.as_str(), 12), (free, 3)] {
         with_heap(32 * 1024, |python| {
             python.execute(FILL_AND_CATCH).unwrap();
-            python.execute("full = None").unwrap();
             python.execute(functions).unwrap();
             let error = fail(
                 python,
@@ -306,6 +310,8 @@ fn memory_error_of_rust() {
         ],
     };
     assert_eq!(place(&Error::Memory(MemoryPlace::default())), UNKNOWN);
+    // These errors have no place and no traceback.
+    assert_eq!(traceback(&Error::Abort), "the program stopped the script\n");
     with_module(&mut TestHost::default(), &MODULE, |python| {
         let error = fail(python, "import host\n\nhost.fail()");
         assert_eq!(place(&error), in_script(3, "<module>"));
@@ -341,9 +347,10 @@ fn printed_by_the_script() {
     let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
     interpreter.run(&mut host, |python| {
         python.execute(FILL_AND_CATCH).unwrap();
-        python
-            .execute("import sys\ndef f():\n  raise a\ndef g():\n  raise b")
-            .unwrap();
+        python.execute("import sys").unwrap();
+        for (name, error) in [("f", "a"), ("g", "b")] {
+            python.execute(&raise_with_full_heap(name, error)).unwrap();
+        }
         python
             .execute(
                 "fill()\ntry: f()\nexcept MemoryError: sys.print_exception(a)\n\
@@ -354,8 +361,8 @@ fn printed_by_the_script() {
     // The exception `b` took the place of `a`. The last text then has no place, and not a wrong one.
     assert_eq!(
         host.text(),
-        "Traceback (most recent call last):\n  File \"<string>\", line 3, in f\nMemoryError: a\n\
-         Traceback (most recent call last):\n  File \"<string>\", line 5, in g\nMemoryError: b\n\
+        "Traceback (most recent call last):\n  File \"<string>\", line 6, in f\nMemoryError: a\n\
+         Traceback (most recent call last):\n  File \"<string>\", line 6, in g\nMemoryError: b\n\
          MemoryError: a\n"
     );
 }

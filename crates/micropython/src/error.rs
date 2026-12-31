@@ -83,20 +83,17 @@ impl MemoryPlace<'_> {
         self.name(true)
     }
 
-    /// Write the lines before `MemoryError`, as MicroPython writes them for an exception. This needs no
-    /// memory of the heap.
+    /// Write the traceback, as MicroPython writes it for an exception. This needs no memory of the heap.
     fn write_traceback(&self, output: &mut dyn fmt::Write) -> fmt::Result {
         let (Some(file), Some(line)) = (self.file(), self.line()) else {
-            return Ok(());
+            return output.write_str("MemoryError\n");
         };
-        write!(
+        let (separator, function) = self.function().map_or(("", ""), |name| (", in ", name));
+        writeln!(
             output,
-            "Traceback (most recent call last):\n  File \"{file}\", line {line}"
-        )?;
-        if let Some(function) = self.function() {
-            write!(output, ", in {function}")?;
-        }
-        output.write_str("\n")
+            "Traceback (most recent call last):\n  \
+             File \"{file}\", line {line}{separator}{function}\nMemoryError"
+        )
     }
 
     fn name(&self, function: bool) -> Option<&str> {
@@ -104,12 +101,10 @@ impl MemoryPlace<'_> {
         let mut length = 0;
         // SAFETY: As in `line`.
         let name = unsafe { sys::micropython_place_name(place, function, &mut length) };
-        if name.is_null() {
-            return None;
-        }
         // SAFETY: A name does not change. It stays valid until the interpreter stops, and the
         // lifetime `'python` of this value ends before that.
-        core::str::from_utf8(unsafe { slice(name, length) }).ok()
+        let name = (!name.is_null()).then(|| unsafe { slice(name, length) })?;
+        core::str::from_utf8(name).ok()
     }
 }
 
@@ -302,12 +297,8 @@ impl<'python> Error<'python> {
             Self::Exception(exception) | Self::Exit(exception) => {
                 exception.print(sys::PRINT_TRACEBACK, output)
             }
-            _ => {
-                if let Self::Memory(place) = self {
-                    place.write_traceback(output)?;
-                }
-                writeln!(output, "{self}")
-            }
+            Self::Memory(place) => place.write_traceback(output),
+            Self::Stack | Self::Abort => writeln!(output, "{self}"),
         }
     }
 }
