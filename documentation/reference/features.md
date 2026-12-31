@@ -17,8 +17,8 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | `time` | The module `time`. `time.time()` also needs `big-integers` | 1,762 |
 | `sys` | The module `sys` | 856 |
 | `input` | The function `input()` | 176 |
-| `random` | The module `random` and `os.urandom`, with the numbers of `Host::random`. It also needs 13 bytes of static RAM | 1,116 |
-| `environment` | `os.getenv`, with the variables of `Host::environment_variable` | 296 |
+| `random` | The module `random` and `os.urandom`, with the numbers of `Host::random`. It also needs 13 bytes of static RAM | 1,096 |
+| `environment` | `os.getenv`, with the variables of `Host::environment_variable` | 292 |
 
 ## Sizes of a program with no feature
 
