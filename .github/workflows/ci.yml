@@ -223,7 +223,8 @@ jobs:
   emulated:
     name: Emulated (Cortex-M4F, riscv32imac, riscv32imafc)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The packages are 169 MB, and a package server can be slow.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
