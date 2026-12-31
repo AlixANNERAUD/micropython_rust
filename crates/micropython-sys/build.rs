@@ -30,6 +30,7 @@ const FEATURES: [&str; 20] = [
     "COLLECTIONS",
     "ASYNCIO",
     "ARRAY",
+    "BINASCII",
     "COLLECT_ALWAYS",
 ];
 
@@ -351,6 +352,7 @@ fn main() {
     }
 
     let mut sources = files(&micropython.join("py"), "c");
+    sources.push(micropython.join("extmod/modbinascii.c"));
     sources.push(micropython.join("extmod/modjson.c"));
     sources.push(micropython.join("extmod/modtime.c"));
     // `interface/deque.c` includes this file and replaces its type.

@@ -1,4 +1,4 @@
-//! The modules `struct`, `collections`, `array`, and the faults of `bytearray`.
+//! The modules `struct`, `collections`, `array` and `binascii`, and the faults of `bytearray`.
 
 use crate::common::*;
 
@@ -992,5 +992,73 @@ print(bytes(memoryview(a))[:8], len(a), all(bytes(k) == b'........' for k in kee
         })
         .unwrap();
         assert_eq!(host.text(), "b'01234567' 108 True\n");
+    }
+}
+
+#[cfg(feature = "binascii")]
+mod binascii {
+    use super::*;
+
+    #[test]
+    fn functions() {
+        let output = run(r"
+from binascii import *
+data = b'\x00\x01\xfe\xff?'
+print(hexlify(data), hexlify(data, ':'), unhexlify('00 01feFF3f') == data)
+print(b2a_base64(data), b2a_base64(b'', newline=False), a2b_base64('AAH+/z8=\n') == data)
+print(crc32(b''), crc32(b'123456789'), crc32(b'6789', crc32(b'12345')))
+")
+        .unwrap();
+        assert_eq!(
+            output,
+            "b'0001feff3f' b'00:01:fe:ff:3f' True\n\
+             b'AAH+/z8=\\n' b'' True\n\
+             0 3421780262 3421780262\n"
+        );
+        raises(
+            "from binascii import *",
+            "ValueError",
+            &["unhexlify('a')", "unhexlify('0g')", "a2b_base64('a')"],
+        );
+        raises(
+            "from binascii import *",
+            "TypeError",
+            &["hexlify(1)", "crc32([1])", "a2b_base64(None)"],
+        );
+    }
+
+    /// `crc32` gets the buffer before `__int__` moves it.
+    #[cfg(feature = "extended-language")]
+    #[test]
+    fn crc_of_a_buffer_that_moves() {
+        let output = run(r"
+import binascii
+data = bytearray(b'123456789')
+keep = [bytearray(1)]
+class Start:
+    def __int__(self):
+        data.extend(bytes(100))
+        for i in range(200):
+            keep.append(bytearray(b'?' * 9))
+        return 0
+print(binascii.crc32(data, Start()), len(data))
+")
+        .unwrap();
+        assert_eq!(output, "3421780262 109\n");
+    }
+
+    /// The methods that the feature adds.
+    #[cfg(feature = "extended-language")]
+    #[test]
+    fn hex_methods() {
+        let output = run(r"
+class Bytes(bytearray):
+    pass
+b = Bytes.fromhex('6162')
+b.append(99)
+print(b, b.hex(), bytearray.fromhex('00').hex())
+")
+        .unwrap();
+        assert_eq!(output, "bytearray(b'abc') 616263 00\n");
     }
 }

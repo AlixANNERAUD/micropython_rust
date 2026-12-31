@@ -14,6 +14,7 @@ mod coroutines;
     feature = "struct",
     feature = "collections",
     feature = "array",
+    feature = "binascii",
     feature = "extended-language"
 ))]
 mod data;
