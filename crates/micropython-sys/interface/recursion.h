@@ -156,4 +156,23 @@ void micropython_checked_stream_write_adaptor(void *stream, const char *text, si
 #define mp_emit_bc_unpack_ex micropython_checked_emit_bc_unpack_ex
 #define mp_emit_bc_unwind_jump micropython_checked_emit_bc_unwind_jump
 
+// UPSTREAM(#97): in the `else` block of `async for`, the iterable is still on the value
+// stack. A `break` or a `continue` there jumps to the loop around it and does not remove the iterable.
+// Without the labels of this loop, the compiler gives the error of a jump outside a loop. The first
+// argument is `comp` in the call and `compiler_t *comp` in the definition, so the prefix gives the call
+// and the definition different names.
+#define compile_async_for_stmt(compiler, node) MICROPYTHON_ASYNC_FOR_##compiler, node)
+#define MICROPYTHON_ASYNC_FOR_comp compile_async_for_stmt_alone(comp
+#define MICROPYTHON_ASYNC_FOR_compiler_t \
+    unchecked_async_for_stmt(compiler_t *comp, mp_parse_node_struct_t *pns); \
+    static void compile_async_for_stmt_alone(compiler_t *comp, mp_parse_node_struct_t *pns) { \
+        uint16_t break_label = comp->break_label; \
+        uint16_t continue_label = comp->continue_label; \
+        comp->break_label = comp->continue_label = INVALID_LABEL; \
+        unchecked_async_for_stmt(comp, pns); \
+        comp->break_label = break_label; \
+        comp->continue_label = continue_label; \
+    } \
+    static void unchecked_async_for_stmt(compiler_t
+
 #endif
