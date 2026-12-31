@@ -19,22 +19,19 @@
 #include "py/binary.h"
 #include "py/objtype.h"
 #include "py/runtime.h"
+#include "py/smallint.h"
 
-static inline size_t micropython_heap_size(void) {
-    return MP_STATE_MEM(area).gc_pool_end - MP_STATE_MEM(area).gc_pool_start;
-}
-
-// A format whose bytes or values do not fit in the heap is of no use, so it is refused. This also
-// limits the loops of `calc_size_items`, which `poll` cannot stop.
+// A format whose bytes do not fit in the heap is of no use, so it is refused. This also limits the
+// loops of `calc_size_items`, which `poll` cannot stop. The result of `calcsize` is a small integer.
 static inline const char *micropython_struct_format(mp_obj_t object) {
     const char *format = mp_obj_str_get_str(object);
     // As `get_fmt_type`.
     const char *next = format;
     char order = *next != '\0' && strchr("!@=<>", *next) != NULL ? *next++ : '@';
     order = order == '!' ? '>' : order;
-    size_t heap = micropython_heap_size();
+    size_t heap = MP_STATE_MEM(area).gc_pool_end - MP_STATE_MEM(area).gc_pool_start;
+    heap = MIN(heap, (size_t)MP_SMALL_INT_MAX);
     size_t size = 0;
-    size_t values = 0;
     for (; *next != '\0'; next++) {
         size_t count = 1;
         if (unichar_isdigit(*next)) {
@@ -54,10 +51,9 @@ static inline const char *micropython_struct_format(mp_obj_t object) {
                 mp_raise_ValueError(MP_ERROR_TEXT("bad typecode"));
             }
             width = mp_binary_get_size(order, *next, &align);
-            values += count;
         }
         size = (size + align - 1) & ~(align - 1);
-        if (size > heap || count > (heap - size) / width || values > heap / sizeof(mp_obj_t)) {
+        if (size > heap || count > (heap - size) / width) {
             goto too_large;
         }
         size += count * width;
@@ -73,11 +69,14 @@ static inline void micropython_struct_number(mp_obj_t object) {
     }
 }
 
-static inline mp_int_t micropython_struct_offset(mp_obj_t object) {
+static inline mp_int_t micropython_struct_offset(mp_obj_t buffer, mp_obj_t object) {
     micropython_struct_number(object);
     mp_int_t offset = mp_obj_get_int(object);
-    // No buffer is larger than the heap, so the address cannot wrap.
-    if (offset > (mp_int_t)micropython_heap_size()) {
+    mp_buffer_info_t information;
+    mp_get_buffer_raise(buffer, &information, MP_BUFFER_READ);
+    // Without this check, the address can wrap. No test finds this: it needs a 32-bit target with
+    // the buffer above the address 2^31.
+    if (offset > (mp_int_t)information.len) {
         mp_raise_ValueError(MP_ERROR_TEXT("buffer too small"));
     }
     return offset;
@@ -91,7 +90,7 @@ static inline void micropython_struct_set(
 
 // The functions above are before these lines, so only the calls of `modstruct.c` change.
 #define mp_obj_str_get_str micropython_struct_format
-#define mp_obj_get_int micropython_struct_offset
+#define mp_obj_get_int(object) micropython_struct_offset(args[1], object)
 #define mp_binary_set_val micropython_struct_set
 // The value of `s` can be the buffer that `pack_into` writes.
 #define memcpy memmove
