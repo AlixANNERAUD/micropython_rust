@@ -10,7 +10,6 @@
 
 use core::fmt::{self, Write};
 use core::mem::MaybeUninit;
-use core::ops::ControlFlow;
 use std::collections::HashMap;
 
 use libfuzzer_sys::fuzz_target;
@@ -41,10 +40,12 @@ struct Script<'input> {
 impl Host for Script<'_> {
     fn write(&mut self, _: &[u8]) {}
 
-    fn read_input(&mut self) -> Option<u8> {
-        let (&byte, rest) = self.input.split_first()?;
+    fn read_input(&mut self) -> Input {
+        let Some((&byte, rest)) = self.input.split_first() else {
+            return Input::End;
+        };
         self.input = rest;
-        Some(byte)
+        Input::Byte(byte)
     }
 
     fn files(&mut self) -> Option<&mut dyn Files> {
@@ -76,13 +77,13 @@ impl Host for Script<'_> {
         self.clock += u64::from(microseconds);
     }
 
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         match self.polls.checked_sub(1) {
             Some(polls) => {
                 self.polls = polls;
-                ControlFlow::Continue(())
+                Control::Continue
             }
-            None => ControlFlow::Break(()),
+            None => Control::Stop,
         }
     }
 }

@@ -1,6 +1,5 @@
 //! Start, stop and start again.
 
-use std::ops::ControlFlow;
 #[cfg(panic = "unwind")]
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -46,9 +45,9 @@ fn no_second_interpreter_during_a_script() {
             assert_active();
             self.0 += 1;
         }
-        fn poll(&mut self) -> ControlFlow<()> {
+        fn poll(&mut self) -> Control {
             assert_active();
-            ControlFlow::Continue(())
+            Control::Continue
         }
     }
     const MODULE: Module = Module {
