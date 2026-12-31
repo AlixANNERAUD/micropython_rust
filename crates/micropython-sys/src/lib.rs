@@ -75,6 +75,13 @@ pub const OPEN_CREATE_NEW: u32 = 16;
 /// Mode of `open`: remove the content of the file.
 pub const OPEN_TRUNCATE: u32 = 32;
 
+/// Result of `poll`: the script continues.
+pub const CONTINUE: i32 = 0;
+/// Result of `poll`: raise `KeyboardInterrupt` in the script.
+pub const INTERRUPT: i32 = 1;
+/// Result of `poll`: stop the script.
+pub const STOP: i32 = 2;
+
 /// Exception type: `BaseException`.
 pub const BASE_EXCEPTION: i32 = 0;
 /// Exception type: `AttributeError`.
@@ -125,7 +132,8 @@ pub struct Status {
 pub struct Functions {
     /// Write output.
     pub write: extern "C" fn(host: *mut c_void, text: *const u8, length: usize),
-    /// Give the next byte of the input, or a negative number at the end.
+    /// Give the next byte of the input, `-1` at the end, or `-11` (`EAGAIN`) if the interpreter must
+    /// call `poll` and then call this function again.
     pub read_input: extern "C" fn(host: *mut c_void) -> i32,
     /// Give one of the `PATH_*` constants, or a negative error number, and write `status` if it is not
     /// null. The functions for files give `-11` (`EAGAIN`) if the interpreter must call `poll` and then
@@ -193,8 +201,8 @@ pub struct Functions {
     pub wall_clock: extern "C" fn(host: *mut c_void) -> i64,
     /// Wait.
     pub sleep: extern "C" fn(host: *mut c_void, microseconds: u32),
-    /// Give true to stop the script.
-    pub poll: extern "C" fn(host: *mut c_void) -> bool,
+    /// Give [`CONTINUE`], [`INTERRUPT`] or [`STOP`].
+    pub poll: extern "C" fn(host: *mut c_void) -> i32,
     /// Call a Rust function. It gives a status and writes the result.
     pub call: extern "C" fn(
         function: *const c_void,

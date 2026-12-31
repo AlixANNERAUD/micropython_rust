@@ -17,7 +17,6 @@ mod text;
 
 use core::hint::black_box;
 use core::mem::MaybeUninit;
-use core::ops::ControlFlow;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use micropython::*;
@@ -79,13 +78,13 @@ impl Host for Console {
         (name == "BOARD").then_some("emulated")
     }
 
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         match self.polls_left.checked_sub(1) {
             Some(left) => {
                 self.polls_left = left;
-                ControlFlow::Continue(())
+                Control::Continue
             }
-            None => ControlFlow::Break(()),
+            None => Control::Stop,
         }
     }
 }

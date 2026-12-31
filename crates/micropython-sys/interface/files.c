@@ -49,7 +49,7 @@ static mp_uint_t file_read(mp_obj_t object, void *buffer, mp_uint_t size, int *e
     int32_t length;
     do {
         length = HOST(read, self->file, buffer, size);
-    } while (micropython_wait_for_host(length));
+    } while (micropython_wait_in_script(length));
     micropython_poll();
     if (length > 0 && (mp_uint_t)length > size) {
         length = -MP_EIO;
@@ -66,7 +66,7 @@ static mp_uint_t file_write(mp_obj_t object, const void *data, mp_uint_t size, i
     int32_t length;
     do {
         length = HOST(write_file, self->file, data, size);
-    } while (micropython_wait_for_host(length));
+    } while (micropython_wait_in_script(length));
     micropython_poll();
     // `stream.c` calls this function only with data. After 0, it stops and raises no exception.
     if (length == 0 || (length > 0 && (mp_uint_t)length > size)) {
@@ -80,7 +80,7 @@ static int32_t seek(const file_object_t *self, struct mp_stream_seek_t *seek) {
     int32_t result;
     do {
         result = HOST(seek, self->file, seek->offset, seek->whence, &position);
-    } while (micropython_wait_for_host(result));
+    } while (micropython_wait_in_script(result));
     if (result < 0) {
         return result;
     }
@@ -99,14 +99,19 @@ static mp_uint_t file_control(mp_obj_t object, mp_uint_t request, uintptr_t argu
     }
     int32_t result = -MP_EINVAL;
     if (request == MP_STREAM_CLOSE) {
-        do {
-            result = HOST(close, self->file);
-        } while (micropython_wait_for_host(result));
+        // An interrupt waits until the host closed the file.
+        bool waited = false;
+        while (micropython_wait_for_host(result = HOST(close, self->file))) {
+            waited = true;
+        }
         self->mode = 0;
+        if (waited) {
+            micropython_raise_interrupt();
+        }
     } else if (request == MP_STREAM_FLUSH) {
         do {
             result = HOST(flush, self->file);
-        } while (micropython_wait_for_host(result));
+        } while (micropython_wait_in_script(result));
     } else if (request == MP_STREAM_SEEK) {
         struct mp_stream_seek_t *arguments = (struct mp_stream_seek_t *)argument;
         if (arguments->whence >= MP_SEEK_SET && arguments->whence <= MP_SEEK_END) {
@@ -259,7 +264,7 @@ mp_obj_t mp_builtin_open(size_t count, const mp_obj_t *arguments, mp_map_t *keyw
     int32_t result;
     do {
         result = HOST(open, (const uint8_t *)path, length, mode, &self->file);
-    } while (micropython_wait_for_host(result));
+    } while (micropython_wait_in_script(result));
     if (result < 0) {
         mp_raise_OSError_with_filename(micropython_error_number(result), path);
     }

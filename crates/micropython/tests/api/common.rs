@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::mem::MaybeUninit;
-use std::ops::ControlFlow;
+use std::ops::Range;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use micropython::*;
@@ -30,7 +30,8 @@ pub struct TestHost {
     pub opened: u32,
     /// The name of each function of `Files` that the interpreter called.
     pub file_calls: Vec<&'static str>,
-    /// The functions of `Files` that wait, and how many times each call gives `NOT_READY` first.
+    /// The functions that wait (those of `Files` and `read_input`), and how many times each call gives
+    /// `NOT_READY` first.
     pub not_ready: (Vec<&'static str>, usize),
     /// The number of times that the present call gave `NOT_READY`.
     pub waited: usize,
@@ -46,6 +47,8 @@ pub struct TestHost {
     pub polls: usize,
     /// `poll` stops the script after this number of calls.
     pub polls_before_stop: Option<usize>,
+    /// `poll` gives `Interrupt` after these numbers of calls.
+    pub interrupts: Range<usize>,
 }
 
 impl TestHost {
@@ -87,8 +90,14 @@ impl Host for TestHost {
     fn write(&mut self, text: &[u8]) {
         self.output.extend_from_slice(text);
     }
-    fn read_input(&mut self) -> Option<u8> {
-        (!self.input.is_empty()).then(|| self.input.remove(0))
+    fn read_input(&mut self) -> Input {
+        if self.call("read_input").is_err() {
+            Input::NotReady
+        } else if self.input.is_empty() {
+            Input::End
+        } else {
+            Input::Byte(self.input.remove(0))
+        }
     }
     fn files(&mut self) -> Option<&mut dyn Files> {
         Some(self)
@@ -102,11 +111,12 @@ impl Host for TestHost {
     fn sleep(&mut self, microseconds: u32) {
         self.slept += u64::from(microseconds);
     }
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         self.polls += 1;
         match self.polls_before_stop {
-            Some(count) if self.polls > count => ControlFlow::Break(()),
-            _ => ControlFlow::Continue(()),
+            Some(count) if self.polls > count => Control::Stop,
+            _ if self.interrupts.contains(&(self.polls - 1)) => Control::Interrupt,
+            _ => Control::Continue,
         }
     }
 }

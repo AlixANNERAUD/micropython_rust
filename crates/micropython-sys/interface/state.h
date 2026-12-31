@@ -26,6 +26,8 @@ typedef struct {
     uint32_t poll_count;
     // An abort started, and the outermost entry from Rust has not returned yet.
     bool aborting;
+    // `poll` asked for a `KeyboardInterrupt`, and nothing raised it yet.
+    bool keyboard_interrupt;
     #if MICROPYTHON_FEATURE_FILES
     // The number of calls of `micropython_enter`.
     uint32_t run;
@@ -77,10 +79,18 @@ extern micropython_state_t micropython_state;
 
 // True if the result of the host is `-EAGAIN` and the program did not stop the script. Then call the host again.
 bool micropython_wait_for_host(int32_t result);
+// The same, and raise `KeyboardInterrupt` if `poll` asked for it.
+bool micropython_wait_in_script(int32_t result);
 // The error number in a negative result of the host.
 int32_t micropython_error_number(int32_t result);
+// Call `poll` of the host, but not each time.
+void micropython_poll(void);
 // Stop the script. The jump goes to the innermost entry from Rust.
 MP_NORETURN void micropython_abort(void);
+// Raise `KeyboardInterrupt` if `poll` asked for it. Call this only where the caller can raise any other
+// exception: a loop that waits in a function of a script. `print` and the parser hold a state, so they only
+// call `poll`.
+void micropython_raise_interrupt(void);
 // Close the file that the parser did not close, or the directory that `os` did not close, if there is one.
 void micropython_close_file(void);
 // Remove the modules that MicroPython did not make completely.

@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::ffi::c_void;
 use std::hint::black_box;
 use std::mem::MaybeUninit;
+use std::ops::Range;
 use std::ptr::{null, null_mut};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -37,6 +38,8 @@ pub struct Host {
     pub poll_interval: Option<u32>,
     /// `poll` stops the script after this number of calls.
     pub polls_before_stop: Option<usize>,
+    /// `poll` gives `INTERRUPT` after these numbers of calls.
+    pub interrupts: Range<usize>,
     pub input: Vec<u8>,
     pub slept: Vec<u32>,
     pub wall_clock: Option<i64>,
@@ -177,12 +180,15 @@ extern "C" fn wall_clock(pointer: *mut c_void) -> i64 {
 extern "C" fn sleep(pointer: *mut c_void, microseconds: u32) {
     host(pointer).slept.push(microseconds);
 }
-extern "C" fn poll(pointer: *mut c_void) -> bool {
+extern "C" fn poll(pointer: *mut c_void) -> i32 {
     enter(pointer);
     let host = host(pointer);
     host.polls += 1;
-    host.polls_before_stop
-        .is_some_and(|count| host.polls > count)
+    match host.polls_before_stop {
+        Some(count) if host.polls > count => STOP,
+        _ if host.interrupts.contains(&(host.polls - 1)) => INTERRUPT,
+        _ => CONTINUE,
+    }
 }
 
 /// A failure, with the exception if there is one.

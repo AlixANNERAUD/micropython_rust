@@ -73,7 +73,7 @@ static mp_obj_t os_stat(mp_obj_t path_in) {
     int32_t kind;
     do {
         kind = HOST(status, (const uint8_t *)path, length, &status);
-    } while (micropython_wait_for_host(kind));
+    } while (micropython_wait_in_script(kind));
     check(kind);
     uint64_t modified = status.modified < 0 ? 0 : status.modified;
     #if MICROPY_LONGINT_IMPL == MICROPY_LONGINT_IMPL_NONE
@@ -91,6 +91,7 @@ static mp_obj_t os_stat(mp_obj_t path_in) {
 static MP_DEFINE_CONST_FUN_OBJ_1(os_stat_obj, os_stat);
 
 // A stop ends the wait, and the directory then stays in `file_open` for the outermost entry.
+// An interrupt waits until the host closed the directory.
 static int32_t close_directory(void) {
     int32_t result;
     do {
@@ -115,7 +116,7 @@ static mp_obj_t list_directory(size_t count, const mp_obj_t *arguments, bool det
     int32_t result;
     do {
         result = HOST(open_directory, (const uint8_t *)path, path_length, &micropython_state.file);
-    } while (micropython_wait_for_host(result));
+    } while (micropython_wait_in_script(result));
     check(result);
     micropython_state.file_open = true;
     nlr_buf_t nlr;
@@ -128,9 +129,10 @@ static mp_obj_t list_directory(size_t count, const mp_obj_t *arguments, bool det
         int32_t kind = 0;
         do {
             result = HOST(next_entry, micropython_state.file, name, sizeof(name), &kind);
-        } while (micropython_wait_for_host(result));
+        } while (micropython_wait_in_script(result));
         // A directory can have no end, and no bytecode runs here.
         micropython_poll();
+        micropython_raise_interrupt();
         if (result == 0) {
             break;
         }
@@ -144,6 +146,7 @@ static mp_obj_t list_directory(size_t count, const mp_obj_t *arguments, bool det
     }
     result = close_directory();
     nlr_pop();
+    micropython_raise_interrupt();
     check(result);
     return list;
 }
@@ -170,7 +173,7 @@ static mp_obj_t change_path(int32_t operation, mp_obj_t path_in, mp_obj_t other_
     int32_t result;
     do {
         result = HOST(change_path, operation, (const uint8_t *)path, length, (const uint8_t *)other, other_length);
-    } while (micropython_wait_for_host(result));
+    } while (micropython_wait_in_script(result));
     check(result);
     return mp_const_none;
 }

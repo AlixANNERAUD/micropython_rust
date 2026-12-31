@@ -12,7 +12,8 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
 use micropython::{
-    ErrorNumber, FileNumber, Files, Host, Interpreter, Limits, OpenMode, PathKind, SeekFrom, Status,
+    ErrorNumber, FileNumber, Files, Host, Input, Interpreter, Limits, OpenMode, PathKind, SeekFrom,
+    Status,
 };
 
 /// The connection to the operating system.
@@ -43,10 +44,12 @@ impl Host for Desktop {
         let _ = output.write_all(text).and_then(|()| output.flush());
     }
 
-    fn read_input(&mut self) -> Option<u8> {
+    fn read_input(&mut self) -> Input {
         let mut byte = [0];
-        std::io::stdin().read_exact(&mut byte).ok()?;
-        Some(byte[0])
+        match std::io::stdin().read_exact(&mut byte) {
+            Ok(()) => Input::Byte(byte[0]),
+            Err(_) => Input::End,
+        }
     }
 
     fn files(&mut self) -> Option<&mut dyn Files> {

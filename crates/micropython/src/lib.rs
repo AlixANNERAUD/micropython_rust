@@ -121,7 +121,7 @@ mod python;
 pub use convert::{FromObject, ToObject};
 pub use error::{Error, ExceptionKind, MemoryPlace};
 pub use files::{FileNumber, Files, OpenMode, PathKind, SeekFrom, Status};
-pub use host::{ErrorNumber, Host};
+pub use host::{Control, ErrorNumber, Host, Input};
 pub use interpreter::{Interpreter, Limits, SetupError};
 pub use module::{Arguments, Callable, Function, Module, Value};
 pub use object::{Items, Object};

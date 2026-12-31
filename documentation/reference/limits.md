@@ -83,6 +83,19 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
 
   To set `__traceback__` has no effect for an instance of a subclass of `MemoryError`.
 - **Time.** There is no time limit. Use [`Host::poll`](../how-to/stop-a-script.md).
+- **Interrupts.** `Control::Interrupt` has an effect only at the next turn of a loop, at the next start of a function, or
+  in a sleep, an `input()`, or an operation on a file or `random` that waits. An interrupt before the end of the
+  operation of Rust, with none of these places after it, has no effect. In `sum(g())`, where `g` contains
+  `yield from range(1000)`, it waits for the end of `sum`.
+- **Clean-up after an interrupt.** An interrupt can also come in a `finally` block, in `__exit__` or in `__aexit__`. A
+  loop, a sleep, an `input()`, a file or `random` that waits, or a call of a Python function in this clean-up can then
+  skip the rest of it. The start of `__exit__` and `__aexit__` does not raise the exception.
+- **Generators after an exception.** After an interrupt or another exception in the body of `for x in g():`, the generator
+  stays suspended. Its `finally` and `with` blocks never run, because MicroPython does not close it.
+- **Exceptions in a class or a dictionary.** After an exception in the body of a `class` statement, the names that the
+  module defines go into the unfinished class, and a function does not find them. This stays until the end of the
+  operation of Rust. If `__hash__` raises an exception while a dictionary or a set grows, the container loses entries. An
+  interrupt can cause both.
 
 ## Restrictions of the build
 

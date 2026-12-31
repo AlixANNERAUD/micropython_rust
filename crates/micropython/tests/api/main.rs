@@ -12,6 +12,7 @@ mod errors;
 mod files;
 mod handles;
 mod host;
+mod interrupt;
 #[cfg(feature = "extended-language")]
 mod language;
 mod lifecycle;

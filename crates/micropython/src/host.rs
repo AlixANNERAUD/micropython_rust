@@ -1,7 +1,6 @@
 //! The functions that the program supplies.
 
 use core::ffi::c_void;
-use core::ops::ControlFlow;
 
 use micropython_sys as sys;
 
@@ -41,6 +40,44 @@ impl ErrorNumber {
     }
 }
 
+/// What the interpreter does after a call of [`Host::poll`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Control {
+    /// The script continues.
+    Continue,
+    /// Raise `KeyboardInterrupt` in the script, as Control+C does. The script can catch it. If nothing
+    /// catches it, the operation gives [`Error::Exception`](crate::Error::Exception) with a traceback.
+    ///
+    /// The exception comes when a loop starts its next turn, at the next start of a function, or in a
+    /// sleep, an `input()`, or an operation on a file or `random` that waits. If the operation of Rust
+    /// that started the script ends first, the interrupt has no effect. While the interpreter reads the
+    /// file of an `import`, only `Stop` ends the script.
+    ///
+    /// Each `finally` block that is active, and each `__exit__` and `__aexit__`, then runs. An interrupt
+    /// can also come during such a clean-up, and it then skips the rest of it. This occurs if the
+    /// clean-up contains one of the places above, for example a loop or a call of a Python function. The
+    /// start of `__exit__` and `__aexit__` is not such a place.
+    ///
+    /// All interrupts use one exception object. A second interrupt changes the traceback of an earlier
+    /// `KeyboardInterrupt` that the program still holds as an [`Error`](crate::Error).
+    Interrupt,
+    /// Stop the script. It ends with [`Error::Abort`](crate::Error::Abort). It cannot catch this, and
+    /// its `finally` blocks do not run.
+    Stop,
+}
+
+/// The result of [`Host::read_input`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Input {
+    /// The next byte.
+    Byte(u8),
+    /// The end of the input. `input()` gives the line before it, or raises `EOFError`.
+    End,
+    /// No byte is there yet. The interpreter calls [`Host::poll`], then it calls
+    /// [`Host::read_input`] again.
+    NotReady,
+}
+
 /// The connection of the interpreter to its environment.
 ///
 /// Only [`write`](Host::write) is required. Each other function has a default.
@@ -53,7 +90,7 @@ impl ErrorNumber {
 ///
 /// A panic in a function of this trait stops the process. The same is true for each other unwinding
 /// of the stack, for example when the program drops a coroutine on which the interpreter is
-/// suspended. Let the script come to its end: give [`ControlFlow::Break`] in [`poll`](Host::poll).
+/// suspended. Let the script come to its end: give [`Control::Stop`] in [`poll`](Host::poll).
 pub trait Host {
     /// Write the output of the script. The text can end in the middle of a UTF-8 character.
     ///
@@ -63,13 +100,16 @@ pub trait Host {
     /// [`Interpreter::run`](crate::Interpreter::run).
     fn write(&mut self, text: &[u8]);
 
-    /// Give the next byte of the input, for the function `input()`. `None` is the end of the input.
+    /// Give the next byte of the input, for the function `input()`.
     ///
     /// A line ends with `\n`, `\r` or `\r\n`. The line that the script gets does not contain them.
     ///
-    /// The default gives `None`.
-    fn read_input(&mut self) -> Option<u8> {
-        None
+    /// If no byte is there, wait for a short time, then give [`Input::NotReady`]. A function that
+    /// waits for the byte itself prevents each call of [`poll`](Host::poll), and thus also a stop.
+    ///
+    /// The default gives [`Input::End`].
+    fn read_input(&mut self) -> Input {
+        Input::End
     }
 
     /// Give the files that a script can use. The interpreter calls this function before each use of a
@@ -134,12 +174,11 @@ pub trait Host {
     /// The interpreter calls this function often. See
     /// [`Limits::poll_interval`](crate::Limits::poll_interval).
     ///
-    /// [`ControlFlow::Break`] stops the script: it ends with
-    /// [`Error::Abort`](crate::Error::Abort), and it cannot catch this.
+    /// The result can stop the script, or raise `KeyboardInterrupt` in it: see [`Control`].
     ///
-    /// The default continues.
-    fn poll(&mut self) -> ControlFlow<()> {
-        ControlFlow::Continue(())
+    /// The default gives [`Control::Continue`].
+    fn poll(&mut self) -> Control {
+        Control::Continue
     }
 }
 
@@ -189,7 +228,11 @@ extern "C" fn write(pointer: *mut c_void, text: *const u8, length: usize) {
 
 extern "C" fn read_input(pointer: *mut c_void) -> i32 {
     // SAFETY: The C code gives the pointer of `run`.
-    unsafe { host(pointer) }.read_input().map_or(-1, i32::from)
+    match unsafe { host(pointer) }.read_input() {
+        Input::Byte(byte) => byte.into(),
+        Input::End => -1,
+        Input::NotReady => ErrorNumber::NOT_READY.negative(),
+    }
 }
 
 extern "C" fn monotonic(pointer: *mut c_void) -> u64 {
@@ -208,9 +251,13 @@ extern "C" fn sleep(pointer: *mut c_void, microseconds: u32) {
     unsafe { host(pointer) }.sleep(microseconds);
 }
 
-extern "C" fn poll(pointer: *mut c_void) -> bool {
+extern "C" fn poll(pointer: *mut c_void) -> i32 {
     // SAFETY: The C code gives the pointer of `run`.
-    unsafe { host(pointer) }.poll().is_break()
+    match unsafe { host(pointer) }.poll() {
+        Control::Continue => sys::CONTINUE,
+        Control::Interrupt => sys::INTERRUPT,
+        Control::Stop => sys::STOP,
+    }
 }
 
 // Without the feature `random` or `environment`, only a program that turns it on for `micropython-sys`

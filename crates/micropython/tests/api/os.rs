@@ -1,7 +1,6 @@
 //! The functions of the module `os` for paths and directories.
 
 use std::collections::{BTreeMap, HashMap};
-use std::ops::ControlFlow;
 
 use micropython::*;
 
@@ -30,6 +29,8 @@ struct Tree {
     was_late: bool,
     polls: usize,
     polls_before_stop: Option<usize>,
+    /// This call of `poll` asks for an interrupt.
+    interrupt: Option<usize>,
 }
 
 impl Tree {
@@ -89,11 +90,12 @@ impl Host for Tree {
     fn files(&mut self) -> Option<&mut dyn Files> {
         Some(self)
     }
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         self.polls += 1;
         match self.polls_before_stop {
-            Some(count) if self.polls > count => ControlFlow::Break(()),
-            _ => ControlFlow::Continue(()),
+            Some(count) if self.polls > count => Control::Stop,
+            _ if self.interrupt == Some(self.polls) => Control::Interrupt,
+            _ => Control::Continue,
         }
     }
 }
@@ -475,6 +477,73 @@ fn stop_while_a_path_waits() {
         };
         assert_eq!(host.count("close"), closes, "{name}");
     }
+}
+
+#[test]
+fn interrupt_while_a_path_waits() {
+    for (name, call) in [
+        ("status", "stat('a.txt')"),
+        ("open_directory", "listdir()"),
+        ("next_entry", "listdir()"),
+        ("create_directory", "mkdir('a')"),
+        ("remove_file", "remove('a')"),
+        ("remove_directory", "rmdir('a')"),
+        ("rename", "rename('a', 'b')"),
+    ] {
+        let mut host = Tree {
+            waits: Some(name),
+            interrupt: Some(10),
+            polls_before_stop: Some(40),
+            ..Tree::new()
+        };
+        let script = format!("try: os.{call}\nexcept KeyboardInterrupt: print('caught')");
+        assert_eq!(run(&mut host, &script), "", "{name}");
+        assert_eq!(host.output, "caught\n", "{name}");
+        assert_eq!(
+            host.count("close"),
+            usize::from(name == "next_entry"),
+            "{name}"
+        );
+        assert!(host.open.is_empty(), "{name}");
+    }
+}
+
+/// A directory with no end, and a host that is always ready.
+#[test]
+fn interrupt_in_a_long_directory() {
+    let mut host = Tree {
+        entry: Some((b"x", 1)),
+        interrupt: Some(10),
+        polls_before_stop: Some(40),
+        ..Tree::new()
+    };
+    let script = "try: os.listdir()\nexcept KeyboardInterrupt: print('caught')";
+    assert_eq!(run(&mut host, script), "");
+    assert_eq!((host.output.as_str(), host.count("close")), ("caught\n", 1));
+    assert!(host.open.is_empty());
+}
+
+/// The interpreter closes the directory, also if `close` waits when the interrupt comes.
+#[test]
+fn interrupt_at_each_poll() {
+    let mut host = Tree {
+        late: true,
+        ..Tree::new()
+    };
+    let script = "try: os.listdir()\nexcept KeyboardInterrupt: print('caught')";
+    assert_eq!(run(&mut host, script), "");
+    let mut caught = 0;
+    for poll in 1..=host.polls {
+        let mut host = Tree {
+            late: true,
+            interrupt: Some(poll),
+            ..Tree::new()
+        };
+        run(&mut host, script);
+        caught += usize::from(host.output == "caught\n");
+        assert!(host.open.is_empty(), "{poll}");
+    }
+    assert!(caught > 5, "{caught}");
 }
 
 /// The host gets no directory that the interpreter does not close, and no file of an `import`.
