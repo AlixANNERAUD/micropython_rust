@@ -545,13 +545,24 @@ static mp_obj_t new_rust_object(const mp_obj_type_t *type, const void *pointer) 
     return MP_OBJ_FROM_PTR(object);
 }
 
+// The Rust code can suspend its coroutine, and the program can then start another call of the interface. If
+// that call has not ended when the coroutine continues, the state is that of the other call: a jump would go
+// to its frames. No correct jump is possible. This test is sufficient, because each other function of the
+// host runs with `running` = true, and no call can start then.
+static void continue_script(nlr_buf_t *jump, uint8_t running) {
+    if (MP_STATE_THREAD(nlr_top) != jump || micropython_state.running != running) {
+        __builtin_trap();
+    }
+    micropython_state.running = true;
+}
+
 // The start and the end of a call of a Rust function, which can call the interface.
 #if defined(__wasm__)
 #define START_CALL() micropython_activation_t activation; micropython_activate(&activation); micropython_state.running = false
-#define END_CALL() micropython_state.running = true; micropython_deactivate()
+#define END_CALL() continue_script(jump, false); micropython_deactivate()
 #else
 #define START_CALL() micropython_state.running = false
-#define END_CALL() micropython_state.running = true
+#define END_CALL() continue_script(jump, false)
 #endif
 
 // The Rust function has returned, so a jump is possible.
@@ -582,6 +593,7 @@ static mp_obj_t function_call(mp_obj_t self, size_t count, size_t keyword_count,
     mp_arg_check_num(count, keyword_count, 0, MP_OBJ_FUN_ARGS_MAX, false);
     const rust_object_t *function = MP_OBJ_TO_PTR(self);
     micropython_cell_t *result = NULL;
+    nlr_buf_t *jump = MP_STATE_THREAD(nlr_top);
     START_CALL();
     int32_t status = micropython_state.functions->call(function->pointer, arguments, count, &result);
     END_CALL();
@@ -601,6 +613,7 @@ static mp_obj_t table_call(mp_obj_t self, size_t count, size_t keyword_count, co
     const byte *text = qstr_data(name, &length);
     const rust_object_t *table = MP_OBJ_TO_PTR(self);
     micropython_cell_t *result = NULL;
+    nlr_buf_t *jump = MP_STATE_THREAD(nlr_top);
     START_CALL();
     int32_t status = micropython_state.functions->lookup(table->pointer, text, length, &result);
     END_CALL();
@@ -992,9 +1005,10 @@ int32_t micropython_next(const micropython_cell_t *iterator, micropython_cell_t 
 
 static void print_text(void *data, const char *text, size_t length) {
     const request_t *request = data;
+    nlr_buf_t *jump = MP_STATE_THREAD(nlr_top);
     micropython_state.running = FORMATTING;
     bool success = request->write(request->output, (const uint8_t *)text, length);
-    micropython_state.running = true;
+    continue_script(jump, FORMATTING);
     if (!success) {
         mp_raise_OSError(MP_EIO);
     }
