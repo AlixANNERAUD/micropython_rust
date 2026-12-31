@@ -384,6 +384,11 @@ run = "tools/compare-tables.sh crates/micropython-sys/micropython"
 description = "Check that the MicroPython submodule is at the commit of the release that the version of the crates names"
 run = "tools/update-micropython.sh --check"
 
+[tasks.check-bytecode]
+description = "Check that the compiled files of the bytecode tests are the output of `mpy-cross` for their sources"
+tools = { uv = "0.13.6" }
+run = "tools/compile-bytecode.sh --check"
+
 [tasks.deny]
 description = "Check licenses, security advisories, bans and sources of the dependencies (cargo-deny)"
 tools = { "aqua:EmbarkStudios/cargo-deny" = "latest" }
