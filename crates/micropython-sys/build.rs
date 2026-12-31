@@ -495,6 +495,7 @@ fn main() {
             "objstringio.c",
             "closed_string.h",
         ),
+        (true, "mpprint.c", "print_width.h"),
         (true, "vstr.c", "vstr_checks.h"),
         (feature("STRUCT"), "modstruct.c", "struct_checks.h"),
         (feature("COLLECTIONS"), "objnamedtuple.c", "field_names.h"),
