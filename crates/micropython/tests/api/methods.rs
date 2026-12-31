@@ -329,3 +329,23 @@ fn recursion() {
         python.execute("1 + 1").unwrap();
     });
 }
+
+/// The dictionary of a built-in module is constant. A copy is an ordinary dictionary.
+#[test]
+fn copy_of_a_constant_dictionary() {
+    let mut host = TestHost::default();
+    with(&mut host, |python| {
+        let script = "
+import builtins
+names = builtins.__dict__.copy()
+count = len(names)
+for i in range(20): names['new', i] = i
+names.update(other=1)
+length = names.pop('len')
+print(length is len, 'len' in names, names['new', 19], names['sum'] is sum, len(names) - count)
+builtins.__dict__.copy().clear()
+";
+        python.execute(script).unwrap();
+    });
+    assert_eq!(host.text(), "True False 19 True 20\n");
+}

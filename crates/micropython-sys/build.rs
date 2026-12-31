@@ -428,7 +428,8 @@ fn main() {
         }
     }
 
-    // `interface/port.c` has the functions that add a name. They check its number, and call these functions.
+    // `interface/port.c` has the functions that add a name. They check its number, and
+    // call these functions.
     let names = micropython.join("py/qstr.c");
     sources.retain(|path| *path != names);
     let mut named = build.clone();
@@ -459,21 +460,21 @@ fn main() {
         }
     }
 
-    let (checked_sources, mut others): (Vec<_>, Vec<_>) = sources
-        .iter()
-        .partition(|path| CHECKED_SOURCES.iter().any(|name| path.ends_with(name)));
-    let mut checked = build.clone();
-    checked
-        .flag("-include")
-        .flag(manifest.join("interface/recursion.h"))
-        .files(checked_sources);
-    for object in checked.compile_intermediates() {
-        build.object(object);
-    }
+    // Include a header of `interface/` before each file.
+    let include = |build: &mut cc::Build, header: &str| {
+        build
+            .flag("-include")
+            .flag(manifest.join("interface").join(header));
+    };
     // Each of these files needs its header of `interface/`, with this feature or always.
-    // `MICROPY_CPYTHON_COMPAT`, which `extended-methods` sets, adds a fault to two of them.
+    // `MICROPY_CPYTHON_COMPAT`, which `extended-methods` sets, adds a fault to three of them.
     for (needed, source, header) in [
         (true, "map.c", "set_growth.h"),
+        (
+            feature("EXTENDED_METHODS"),
+            "objdict.c",
+            "dictionary_copy.h",
+        ),
         (feature("EXTENDED_METHODS"), "runtime.c", "star_import.h"),
         (
             feature("EXTENDED_METHODS"),
@@ -483,16 +484,26 @@ fn main() {
         (feature("IMPORT"), "vstr.c", "path_error.h"),
     ] {
         if needed {
-            others.retain(|path| !path.ends_with(source));
+            sources.retain(|path| !path.ends_with(source));
             let mut corrected = build.clone();
-            corrected
-                .flag("-include")
-                .flag(manifest.join("interface").join(header))
-                .file(micropython.join("py").join(source));
+            if CHECKED_SOURCES.contains(&source) {
+                include(&mut corrected, "recursion.h");
+            }
+            include(&mut corrected, header);
+            corrected.file(micropython.join("py").join(source));
             for object in corrected.compile_intermediates() {
                 build.object(object);
             }
         }
+    }
+    let (checked_sources, others): (Vec<_>, Vec<_>) = sources
+        .iter()
+        .partition(|path| CHECKED_SOURCES.iter().any(|name| path.ends_with(name)));
+    let mut checked = build.clone();
+    include(&mut checked, "recursion.h");
+    checked.files(checked_sources);
+    for object in checked.compile_intermediates() {
+        build.object(object);
     }
     build.files(others);
     let assembly = manifest.join("interface/xtensa.S");
