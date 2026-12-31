@@ -19,6 +19,7 @@ The API reference is on [docs.rs](https://docs.rs/micropython). These pages add 
 - [Run a module as bytecode](how-to/run-bytecode.md)
 - [Stop or interrupt a script, or run other tasks](how-to/stop-a-script.md)
 - [Run several tasks in a script](how-to/run-several-tasks.md)
+- [Use network connections in tasks](how-to/use-connections-in-tasks.md)
 - [Offer a Python prompt](how-to/offer-a-prompt.md)
 - [Handle errors](how-to/handle-errors.md)
 - [Choose the heap and the stack](how-to/choose-heap-and-stack.md)
