@@ -9,11 +9,10 @@
 
 use std::cell::Cell;
 use std::mem::MaybeUninit;
-use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
 use corosensei::{Coroutine, CoroutineResult, Yielder};
-use micropython::{Error, Host, Interpreter, Limits};
+use micropython::{Control, Error, Host, Interpreter, Limits};
 
 const SCRIPT: &str = "
 import time
@@ -49,12 +48,12 @@ impl Host for Task<'_> {
         }
     }
 
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         self.yielder.suspend(());
         if self.stop.get() {
-            ControlFlow::Break(())
+            Control::Stop
         } else {
-            ControlFlow::Continue(())
+            Control::Continue
         }
     }
 }

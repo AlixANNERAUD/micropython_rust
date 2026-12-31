@@ -40,6 +40,8 @@ enum {
     MICROPYTHON_OPEN_CREATE_NEW = 16,
     MICROPYTHON_OPEN_TRUNCATE = 32,
 };
+// The results of `poll`.
+enum { MICROPYTHON_CONTINUE, MICROPYTHON_INTERRUPT, MICROPYTHON_STOP };
 enum {
     MICROPYTHON_BASE_EXCEPTION,
     MICROPYTHON_ATTRIBUTE_ERROR,
@@ -62,7 +64,8 @@ enum {
 // a script could free.
 typedef struct {
     void (*write)(void *host, const uint8_t *text, size_t length);
-    // The next byte of the input, or a negative number at the end.
+    // The next byte of the input, or -1 at the end. After `-EAGAIN`, the interpreter calls `poll`, then it
+    // calls the function again.
     int32_t (*read_input)(void *host);
     // The functions for files return a negative error number on failure. After `EAGAIN`, the interpreter
     // calls `poll`, then it calls the function again.
@@ -87,8 +90,11 @@ typedef struct {
     // Seconds since 1970, or a negative number if there is no wall clock.
     int64_t (*wall_clock)(void *host);
     void (*sleep)(void *host, uint32_t microseconds);
-    // True to stop the script.
-    bool (*poll)(void *host);
+    // One of the constants above. STOP ends the script. INTERRUPT raises `KeyboardInterrupt` in it, at
+    // the next jump of a loop, at the next start of a function, or in a sleep, an `input()`, or an
+    // operation on a file or `random` that waits. If the outermost call of this interface ends first, the
+    // interrupt has no effect.
+    int32_t (*poll)(void *host);
     // Call a Rust function. It returns a status and writes `*result`, as the functions of this
     // interface do. The caller releases the cell. `*result` is NULL before the call.
     int32_t (*call)(const void *function, const void *arguments, size_t count, micropython_cell_t **result);

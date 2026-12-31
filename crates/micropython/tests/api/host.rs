@@ -2,7 +2,6 @@
 
 use std::cell::Cell;
 use std::fmt::Write;
-use std::ops::ControlFlow;
 
 use micropython::*;
 
@@ -69,6 +68,33 @@ fn input() {
             .to_string()
     });
     assert_eq!(host.text(), "? ['first', 'second']\n");
+}
+
+/// The interpreter calls `poll` after each `NotReady`, so a program can stop a script that waits.
+#[cfg(feature = "input")]
+#[test]
+fn input_that_is_not_ready() {
+    let mut host = TestHost {
+        input: b"one\n".to_vec(),
+        not_ready: (vec!["read_input"], 3),
+        ..TestHost::default()
+    };
+    with(&mut host, |python| {
+        python.execute("print(input())").unwrap();
+    });
+    assert_eq!(host.text(), "one\n");
+    assert!(host.polls > 4 * 3);
+
+    let mut host = TestHost {
+        not_ready: (vec!["read_input"], usize::MAX),
+        polls_before_stop: Some(5),
+        ..TestHost::default()
+    };
+    with(&mut host, |python| {
+        let error = python.execute("input()").unwrap_err();
+        assert!(matches!(error, Error::Abort), "{error}");
+    });
+    assert_eq!(host.polls, 6);
 }
 
 /// A terminal can send each of the three line ends.
@@ -233,9 +259,9 @@ impl Host for Enters {
     fn files(&mut self) -> Option<&mut dyn Files> {
         Some(self)
     }
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         enter(&mut self.polls);
-        ControlFlow::Continue(())
+        Control::Continue
     }
 }
 

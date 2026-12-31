@@ -1,7 +1,6 @@
 //! `open` and the file object of a script.
 
 use std::collections::HashMap;
-use std::ops::ControlFlow;
 
 use micropython::*;
 
@@ -63,11 +62,11 @@ impl Host for Disk {
     fn files(&mut self) -> Option<&mut dyn Files> {
         Some(self)
     }
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         self.polls += 1;
         match self.polls_before_stop {
-            Some(count) if self.polls > count => ControlFlow::Break(()),
-            _ => ControlFlow::Continue(()),
+            Some(count) if self.polls > count => Control::Stop,
+            _ => Control::Continue,
         }
     }
 }

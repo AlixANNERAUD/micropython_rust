@@ -1,6 +1,7 @@
 // The configuration of MicroPython. The build script defines each MICROPYTHON_FEATURE_*
 // macro as 0 or 1, from the Cargo features.
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -105,11 +106,27 @@ void micropython_write(const char *text, size_t length);
 // This function removes incomplete modules, then calls the function of MicroPython.
 #define mp_builtin___import__ micropython_import
 
-// `poll` runs at each jump of the bytecode, at the start of each function and after each exception
-// that a function catches. A recursion can have no jump and no return: each call can end with an
-// exception.
-void micropython_poll(void);
-#define MICROPY_VM_HOOK_INIT micropython_poll();
+// `poll` runs at each jump of the bytecode, at the start of each function, when a generator continues and
+// after each exception that a function catches. A recursion can have no jump and no return: each call
+// can end with an exception.
+//
+// The virtual machine calls the hooks with no name for the place. `KeyboardInterrupt` can come only here:
+//
+// - In the first hook, if the value stack of the frame is empty. This is the start of a function, or the end
+//   of a `for` loop whose iterator raised `StopIteration`. The stack is not empty at the start of an `except`
+//   or `finally` block, in a `finally` block, between `__aenter__` and the block that calls `__aexit__`, and
+//   in a generator that continues. A generator that waits for another one must first let that one run.
+//   The start of `__exit__` and of `__aexit__` does not raise: the interrupt waits for the next place.
+// - At a jump that goes back: `ip` is the next instruction, and `code_state->ip` is the one that jumps. Each
+//   loop has such a jump, and the compiler makes no other. A jump that goes forward can be the `if` of a
+//   `finally` block, or a part of the code that calls `__aexit__`.
+//
+// These places can still cut a clean-up: a loop in a `finally` block, in `__exit__` or in `__aexit__`, and
+// the start of a function that one of them calls.
+struct _mp_obj_fun_bc_t;
+void micropython_poll_start(const struct _mp_obj_fun_bc_t *function);
+void micropython_poll_jump(bool back);
+#define MICROPY_VM_HOOK_INIT micropython_poll_start(sp < code_state->state ? code_state->fun_bc : NULL);
 #if defined(__wasm__)
 // The collector runs only at safe points. `webassembly.c` has the reason. It counts the new blocks,
 // and it has a function around the virtual machine.
@@ -120,9 +137,10 @@ void micropython_safe_point(void);
 // If a mark stack is full, a collection reads the table of the complete heap again. A list with more
 // objects than this fills it. There are many collections, and 16 KB is little memory here.
 #define MICROPY_ALLOC_GC_STACK_SIZE (4096)
-#define MICROPY_VM_HOOK_LOOP micropython_poll(); micropython_safe_point();
+// The safe point is first: an interrupt at each jump must not prevent each collection.
+#define MICROPY_VM_HOOK_LOOP micropython_safe_point(); micropython_poll_jump(ip <= code_state->ip);
 #else
-#define MICROPY_VM_HOOK_LOOP micropython_poll();
+#define MICROPY_VM_HOOK_LOOP micropython_poll_jump(ip <= code_state->ip);
 #endif
 
 // The jump code of MicroPython for Xtensa does not support register windows. AddressSanitizer

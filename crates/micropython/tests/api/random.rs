@@ -1,7 +1,5 @@
 //! The module `random` and `os.urandom`.
 
-use std::ops::ControlFlow;
-
 use micropython::*;
 
 use crate::common::*;
@@ -55,11 +53,11 @@ impl Host for Numbers {
         }
         Ok(())
     }
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         self.polls += 1;
         match self.polls_before_stop {
-            Some(count) if self.polls > count => ControlFlow::Break(()),
-            _ => ControlFlow::Continue(()),
+            Some(count) if self.polls > count => Control::Stop,
+            _ => Control::Continue,
         }
     }
 }

@@ -221,6 +221,7 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
     #endif
     if (outer_abort == NULL) {
         micropython_state.aborting = false;
+        micropython_state.keyboard_interrupt = false;
         #if MICROPY_ENABLE_EXTERNAL_IMPORT
         micropython_close_file();
         #endif
@@ -345,6 +346,8 @@ void micropython_leave(void) {
     micropython_state.entered |= micropython_state.running || micropython_state.activation != &micropython_state.program;
     #endif
     MP_STATE_VM(micropython_cells) = NULL;
+    // This keeps no garbage alive until the next interrupt.
+    MP_STATE_VM(micropython_keyboard_interrupt).traceback_data = NULL;
     // A later call without `micropython_enter` returns STACK.
     set_stack(NULL, 0);
 }
