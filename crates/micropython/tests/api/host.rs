@@ -218,11 +218,11 @@ impl Host for Clock {
         self.sleeps.push(microseconds);
         self.now += (self.duration)(microseconds.into());
     }
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         if self.stop && !self.sleeps.is_empty() {
-            ControlFlow::Break(())
+            Control::Stop
         } else {
-            ControlFlow::Continue(())
+            Control::Continue
         }
     }
 }

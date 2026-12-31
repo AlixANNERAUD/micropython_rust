@@ -384,6 +384,168 @@ fn in_a_generator() {
     }
 }
 
+/// The parser and the import continue. The files are closed, and the names are those of the script.
+#[cfg(feature = "import")]
+#[test]
+fn during_an_import() {
+    // More than two blocks of a file.
+    const HELPER: &str =
+        "'''The parser asks for this file in several blocks, and it calls `poll` after
+each one. An interrupt then waits: the parser holds objects and has an open file.'''
+VALUE = 'helper'
+def f(): return VALUE
+def g(): yield VALUE";
+    let files = [
+        (
+            "main.py",
+            "VALUE = 'main'\ntry:\n  import helper\n  helper.f()\n  for value in helper.g(): value\n\
+             except KeyboardInterrupt: print('caught')\nprint(VALUE)",
+        ),
+        ("helper.py", HELPER),
+    ];
+    let mut host = TestHost::with_files(&files);
+    let mut results = [0, 0, 0];
+    for polls in 1.. {
+        host.interrupts = polls..polls + 1;
+        host.polls = 0;
+        host.output.clear();
+        let mut caught = false;
+        with(&mut host, |python| {
+            let result = python.run_file("main.py", &[]).map_err(traceback);
+            // During the parse of `main.py`, the interrupt waits for the start of the script. It can
+            // also come at the jump that leaves the `try` block.
+            caught = result.is_ok();
+            if let Err(text) = result {
+                assert!(text.ends_with("KeyboardInterrupt: \n"), "{text}");
+            }
+            // The module is complete, or the next `import` loads it. The interrupt can also come here.
+            let check = "import helper\nassert (helper.f(), next(helper.g())) == ('helper',) * 2";
+            if let Err(error) = python.execute(check) {
+                assert_eq!(error.to_string(), "KeyboardInterrupt: ");
+                python.execute(check).unwrap();
+            }
+        });
+        assert!(host.open.is_none());
+        match host.text() {
+            "" if !caught => {}
+            "caught\nmain\n" => results[0] += 1,
+            "main\n" => results[1] += 1,
+            other => panic!("{other}"),
+        }
+        if host.polls <= polls {
+            break;
+        }
+        results[2] += 1;
+    }
+    assert!(results.iter().all(|&count| count > 0), "{results:?}");
+}
+
+/// A Rust function gets the exception as each other one. It can give it to the script or hide it.
+#[test]
+fn in_python_that_rust_called() {
+    const MODULE: Module = Module {
+        name: "host",
+        entries: &[
+            (
+                "call",
+                Value::Function(Function(&|_, arguments| arguments.get(0)?.call(&[]))),
+            ),
+            (
+                "hide",
+                Value::Function(Function(&|python, arguments| {
+                    let error = arguments.get(0)?.call(&[]).unwrap_err();
+                    assert_eq!(error.to_string(), "KeyboardInterrupt: ");
+                    python.none()
+                })),
+            ),
+        ],
+    };
+    let mut host = interrupt_after(50);
+    with_module(&mut host, &MODULE, |python| {
+        python
+            .execute(
+                "import host\ndef loop():\n  try:\n    while True: pass\n  finally: print('inner')\n\
+                 try: host.call(loop)\nexcept KeyboardInterrupt: print('caught')",
+            )
+            .unwrap();
+    });
+    (host.polls, host.interrupts) = (0, 50..51);
+    with_module(&mut host, &MODULE, |python| {
+        python
+            .execute("import host\ndef loop():\n  while True: pass\nhost.hide(loop)\nprint('end')")
+            .unwrap();
+    });
+    assert_eq!(host.text(), "inner\ncaught\nend\n");
+}
+
+#[test]
+fn with_a_full_heap() {
+    const SOURCE: &str = "
+keep = []
+def fill():
+    size = 1024
+    while size:
+        try:
+            while True: keep.append(bytes(size))
+        except MemoryError: size //= 2
+try:
+    fill()
+    while True: pass
+except KeyboardInterrupt:
+    keep.clear()
+    print('caught')
+";
+    let _lock = lock();
+    for polls in (1..600).step_by(3) {
+        let mut heap = heap(12 * 1024);
+        let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+        let mut host = interrupt_after(polls);
+        interpreter.run(&mut host, |python| {
+            let result = python.execute(SOURCE).map_err(traceback);
+            assert_eq!(result, Ok(()), "{polls}");
+        });
+        assert_eq!(host.text(), "caught\n", "{polls}");
+    }
+}
+
+/// The exception is a static object, and its traceback is in the heap.
+#[test]
+fn the_traceback_stays_and_ends() {
+    const CHURN: &str = "for i in range(3000): [i] * 9";
+    let _lock = lock();
+    let mut heap = heap(16 * 1024);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    let mut host = interrupt_after(9);
+    interpreter.run(&mut host, |python| {
+        let error = python
+            .execute("def f():\n  while True: pass\nf()")
+            .unwrap_err();
+        // The collector runs, and new objects get the memory that it makes free.
+        python.execute(CHURN).unwrap();
+        assert_eq!(
+            traceback(error),
+            "Traceback (most recent call last):\n  File \"<string>\", line 3, in <module>\n  \
+             File \"<string>\", line 2, in f\nKeyboardInterrupt: \n"
+        );
+    });
+    (host.polls, host.interrupts) = (0, 9..10);
+    interpreter.run(&mut host, |python| {
+        python
+            .execute("try:\n  while True: pass\nexcept KeyboardInterrupt as e: saved = e")
+            .unwrap();
+    });
+    // The script keeps the exception. It has no traceback in the next call of `run`.
+    interpreter.run(&mut host, |python| {
+        python.execute(CHURN).unwrap();
+        let error = python.execute("\n\nraise saved").unwrap_err();
+        assert_eq!(
+            traceback(error),
+            "Traceback (most recent call last):\n  File \"<string>\", line 3, in <module>\n\
+             KeyboardInterrupt: \n"
+        );
+    });
+}
+
 #[test]
 fn not_in_the_next_operation() {
     let _lock = lock();

@@ -53,6 +53,8 @@ struct Console {
     output: Text,
     /// `poll` stops the script after this number of calls.
     polls_left: u32,
+    /// `poll` gives `Interrupt` when this number of calls is left.
+    interrupt: Option<u32>,
 }
 
 impl Console {
@@ -60,6 +62,7 @@ impl Console {
         Self {
             output: Text::new(),
             polls_left: u32::MAX,
+            interrupt: None,
         }
     }
 }
@@ -82,7 +85,11 @@ impl Host for Console {
         match self.polls_left.checked_sub(1) {
             Some(left) => {
                 self.polls_left = left;
-                Control::Continue
+                if self.interrupt == Some(left) {
+                    Control::Interrupt
+                } else {
+                    Control::Continue
+                }
             }
             None => Control::Stop,
         }
@@ -314,6 +321,33 @@ nest.call(middle)",
         check!(ok!(value.extract::<i32>()) == 42);
         Ok(())
     })
+}
+
+fn interrupt_runs_finally(heap: &mut Heap) -> Check {
+    for polls in 1..20 {
+        let mut console = Console::new();
+        console.polls_left = 100;
+        console.interrupt = Some(100 - polls);
+        with(heap, &mut console, |python| {
+            let result = python.execute(
+                "import nest
+def spin():
+    try:
+        while True:
+            pass
+    finally:
+        print('finally')
+try:
+    nest.call(spin)
+except KeyboardInterrupt:
+    print('caught')",
+            );
+            ok!(result);
+            Ok(())
+        })?;
+        check!(console.output.bytes() == b"finally\ncaught\n");
+    }
+    Ok(())
 }
 
 /// Much garbage. A heap of this test does not hold it, so the collector runs.
@@ -697,6 +731,10 @@ fn program() -> i32 {
         (
             "poll stops nested Rust and Python calls",
             poll_stops_nested_calls,
+        ),
+        (
+            "an interrupt runs each finally block",
+            interrupt_runs_finally,
         ),
         ("objects that Rust holds stay alive", objects_stay_alive),
         ("arguments that C holds stay alive", arguments_stay_alive),

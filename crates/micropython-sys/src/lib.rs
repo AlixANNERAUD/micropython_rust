@@ -118,7 +118,9 @@ pub struct Functions {
     /// call `poll` and then call this function again.
     pub read_input: extern "C" fn(host: *mut c_void) -> i32,
     /// Give one of the `PATH_*` constants, or a negative error number. The functions for files give
-    /// `-11` (`EAGAIN`) if the interpreter must call `poll` and then call them again.
+    /// `-11` (`EAGAIN`) if the interpreter must call `poll` and then call them again. After an interrupt
+    /// or a stop, it does not repeat the call, and the next call can have other arguments.
+    /// It repeats `close` and the calls of an `import` after an interrupt.
     pub path_kind: extern "C" fn(host: *mut c_void, path: *const u8, length: usize) -> i32,
     /// Open a file, and write its number. A negative result is a negative error number.
     pub open: extern "C" fn(

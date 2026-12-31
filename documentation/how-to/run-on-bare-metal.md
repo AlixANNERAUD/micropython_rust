@@ -76,7 +76,9 @@ fn main() -> ! {
 ## 4. Give the clock and the input, if scripts need them
 
 A firmware has no clock that the crate can find. With the feature `time`, implement `Host::monotonic` and
-`Host::sleep`. With the feature `input`, implement `Host::read_input`.
+`Host::sleep`. With the feature `input`, implement `Host::read_input`. Give `Input::NotReady` if the serial port has no
+byte: the interpreter then calls `Host::poll`, which can
+[stop or interrupt the script](stop-a-script.md).
 
 ## 5. Link
 
