@@ -35,6 +35,7 @@ include = [
     "!/micropython/py/pystack.c",
     "!/micropython/py/repl.c",
     "!/micropython/py/showbc.c",
+    "/micropython/extmod/modbinascii.c",
     "/micropython/extmod/modjson.c",
     "/micropython/extmod/modplatform.h",
     "/micropython/extmod/modrandom.c",
@@ -71,6 +72,8 @@ bytecode = ["dynamic-modules"]
 struct = []
 collections = []
 asyncio = ["bytecode", "extended-language", "time"]
+array = []
+binascii = []
 # For the tests only: a garbage collection at each allocation, and a small limit of names.
 collect-always = []
 

@@ -109,6 +109,12 @@ jobs:
           - name: asyncio
             key: asyncio
             command: mise run test -- --features asyncio
+          - name: array
+            key: array
+            command: mise run test -- --features array
+          - name: binascii
+            key: binascii
+            command: mise run test -- --features binascii
           - name: all features
             key: all-features
             command: mise run test-all-features

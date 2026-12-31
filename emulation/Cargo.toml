@@ -31,6 +31,8 @@ all = [
     "struct",
     "collections",
     "asyncio",
+    "array",
+    "binascii",
 ]
 import = ["micropython/import"]
 files = ["micropython/files"]
@@ -50,6 +52,8 @@ bytecode = ["dynamic-modules", "micropython/bytecode"]
 struct = ["micropython/struct"]
 collections = ["micropython/collections"]
 asyncio = ["bytecode", "extended-language", "time", "micropython/asyncio"]
+array = ["micropython/array"]
+binascii = ["micropython/binascii"]
 
 [dependencies]
 micropython = { path = "../crates/micropython" }

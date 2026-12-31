@@ -21,7 +21,7 @@ fun:mp_setup_code_state_helper
 fun:mp_execute_bytecode
 
 # A call of a bound method without arguments copies 0 bytes from a null pointer. The other functions
-# do it for an empty `bytearray`.
+# do it for an empty array.
 [nonnull-attribute]
 fun:mp_call_method_self_n_kw
 fun:array_binary_op
