@@ -5,8 +5,8 @@ set -eu
 cd "$(dirname "$0")"
 tests=../crates/micropython-sys/micropython/tests
 mkdir -p corpus/script
-# The scripts that use the module in Rust and the host.
-cp seeds/*.py corpus/script/
+# The scripts that use the module in Rust and the host. After the null byte, `interrupt.txt` is not Python.
+cp seeds/* corpus/script/
 # Language and built-in functions, then the modules that the crates have.
 find "$tests/basics" "$tests/float" "$tests"/extmod/json*.py "$tests"/extmod/time*.py \
     "$tests"/extmod/random*.py \
