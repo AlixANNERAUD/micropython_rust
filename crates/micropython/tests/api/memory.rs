@@ -363,3 +363,37 @@ for position in 1 << 32, (1 << 32) + 100, 1 << 33:
 ",
     );
 }
+
+/// UPSTREAM(size-wrap): MicroPython multiplies and adds lengths with no check. It then allocates
+/// the wrapped size and writes all items.
+#[test]
+fn size_of_a_sequence_that_wraps() {
+    let bits = usize::BITS;
+    // `5 * fifth` is the largest number of the target.
+    let fifth = format!("0x{}", "3".repeat(bits as usize / 4));
+    // With 2 items, the size of the tuple wraps to 0 bytes.
+    let pairs = (usize::MAX / size_of::<usize>() - 1) / 2;
+    run_refused(&format!(
+        "
+for sequence in 'abcdefghijklmnop', b'abcdefghijklmnop', [0] * 16, (0,) * 16:
+    refused(lambda: sequence * (1 << ({bits} - 4)))
+refused(lambda: 'abcde' * {fifth})
+refused(lambda: (0, 0) * {pairs})
+"
+    ));
+    // Each result has 2^32 bytes.
+    run_refused(
+        "
+long = 'x' * 65536
+refused(lambda: long.join([''] * 65537))
+refused(lambda: ''.join([long] * 65536))
+refused(lambda: long.replace('x', long))
+refused(lambda: bytes(65536).replace(b'\\0', bytes(65536)))
+assert long.join(['a', 'b']) == 'a' + long + 'b'
+assert 'aaa'.replace('a', 'bb') == 'bbbbbb'
+assert 'ab'.replace('', '-') == '-a-b-'
+assert 'aaa'.replace('aa', '') == 'a'
+assert [1, 2] * 3 == [1, 2, 1, 2, 1, 2]
+",
+    );
+}

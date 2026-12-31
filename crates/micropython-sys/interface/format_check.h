@@ -1,4 +1,4 @@
-// The build script includes this header before `objstr.c`.
+// `string_size.h`, which the build script includes before `objstr.c`, includes this header.
 //
 // UPSTREAM(#86): `format` of a `bytearray` keeps an address inside the items while `__str__` of
 // an argument runs. If the array grows there, the collector does not see such an address and frees the
