@@ -96,3 +96,11 @@ extmod/asyncio/ of MicroPython (item 5).
    License: MIT. The permission notice is the same as in LICENSE-MIT.
 
    Copyright (c) 2019-2022 Damien P. George
+
+
+6. crates/micropython-sys/interface/arguments.c follows the function
+   mp_call_prepare_args_n_kw_var of py/runtime.c of MicroPython (item 1).
+
+   License: MIT. The permission notice is the same as in LICENSE-MIT.
+
+   Copyright (c) 2013-2026 Damien P. George and contributors.

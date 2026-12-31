@@ -488,7 +488,8 @@ fn main() {
             "objdict.c",
             "dictionary_copy.h",
         ),
-        (feature("EXTENDED_METHODS"), "runtime.c", "star_import.h"),
+        // With `extended-methods`, it includes `star_import.h`.
+        (true, "runtime.c", "arguments.h"),
         (
             feature("EXTENDED_METHODS"),
             "objstringio.c",

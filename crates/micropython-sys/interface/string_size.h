@@ -1,6 +1,6 @@
 // The build script includes this header before `objstr.c`.
 //
-// UPSTREAM(size-wrap): `join` and `replace` add lengths with no check. On a 32-bit target, the sum
+// UPSTREAM(#90): `join` and `replace` add lengths with no check. On a 32-bit target, the sum
 // can wrap with less than 1 MB of text. Both then copy all the text into a small buffer. Remove this
 // header when `str_join` and `str_replace` check the sum.
 #ifndef MICROPYTHON_INTERFACE_STRING_SIZE_H

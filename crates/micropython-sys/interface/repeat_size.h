@@ -1,6 +1,6 @@
 // The build script includes this header before `sequence.c`.
 //
-// UPSTREAM(size-wrap): `str`, `bytes`, `list` and `tuple` times a number multiply the length with
+// UPSTREAM(#90): `str`, `bytes`, `list` and `tuple` times a number multiply the length with
 // no check, and then allocate the wrapped size. `mp_seq_multiply` writes all items. Remove this
 // header when the callers check the product.
 #ifndef MICROPYTHON_INTERFACE_REPEAT_SIZE_H

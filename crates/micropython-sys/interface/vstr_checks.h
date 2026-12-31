@@ -1,6 +1,6 @@
 // The build script includes this header before `vstr.c`.
 //
-// UPSTREAM(far-seek): `vstr_ensure_extra` cuts the size of the new buffer to 32 bits, and its sum
+// UPSTREAM(#89): `vstr_ensure_extra` cuts the size of the new buffer to 32 bits, and its sum
 // can wrap on a 32-bit target. `gc_realloc` cannot round up the largest sizes: it then frees the
 // block. `write` after a far `seek` of a `StringIO` or a `BytesIO` asks for such sizes, and then
 // writes outside the buffer. Remove this part when `vstr.c` checks the size.

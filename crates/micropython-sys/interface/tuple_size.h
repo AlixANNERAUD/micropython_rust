@@ -1,6 +1,6 @@
 // The build script includes this header before `objtuple.c`.
 //
-// UPSTREAM(size-wrap): the size in bytes of a tuple can wrap. For a size of 0 bytes, `m_malloc`
+// UPSTREAM(#90): the size in bytes of a tuple can wrap. For a size of 0 bytes, `m_malloc`
 // gives no block and no error, and `mp_obj_new_tuple` then writes at the address 0. Remove this
 // header when the multiplication of a tuple checks the product.
 #ifndef MICROPYTHON_INTERFACE_TUPLE_SIZE_H
