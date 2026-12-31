@@ -8,7 +8,6 @@ mod lifecycle;
 #[cfg(feature = "collect-always")]
 mod names;
 mod ports;
-mod real;
 mod recursion;
 mod status;
 mod values;
