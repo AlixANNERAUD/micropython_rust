@@ -304,3 +304,213 @@ assert len(items) == count
         python.execute(script).unwrap();
     });
 }
+
+/// A function for a script: the operation must raise `MemoryError`.
+const REFUSED: &str = "
+def refused(operation):
+    try:
+        operation()
+    except MemoryError:
+        return
+    raise AssertionError
+";
+
+/// Run a script that has the function `refused`, with a heap of 2 MB.
+fn run_refused(script: &str) {
+    let _lock = lock();
+    let mut heap = heap(2 * 1024 * 1024);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    interpreter.run(&mut TestHost::default(), |python| {
+        python.execute(REFUSED).unwrap();
+        if let Err(error) = python.execute(script) {
+            let mut traceback = String::new();
+            error.write_traceback(&mut traceback).unwrap();
+            panic!("{traceback}");
+        }
+    });
+}
+
+/// UPSTREAM(#89): `vstr` cuts the size of its new buffer to 32 bits, and the sum can wrap. A
+/// write after a far `seek` then clears memory outside the buffer.
+#[cfg(any(feature = "files", feature = "json"))]
+#[test]
+fn write_after_a_far_seek() {
+    // 4 times `0x3fffffff` is 2^32 - 4. A small integer of a 32-bit target cannot have 2^32.
+    let script = "
+import io
+for stream, text in (io.BytesIO(), b'x'), (io.StringIO(), 'x'), (io.BytesIO(b'ab'), b'x'):
+    for below in 40, 24, 20, 17, 8, 5:
+        stream.seek(0)
+        for step in 0x3fffffff, 0x3fffffff, 0x3fffffff, 0x3fffffff, 4 - below:
+            # Without big integers, a 32-bit target cannot give the new position as a result.
+            try:
+                stream.seek(step, 1)
+            except OverflowError:
+                pass
+        refused(lambda: stream.write(text))
+    stream.seek(0)
+    stream.write(text)
+    stream.seek(0)
+    assert stream.read(1) == text
+";
+    run_refused(script);
+    #[cfg(target_pointer_width = "64")]
+    run_refused(
+        "
+import io
+for position in 1 << 32, (1 << 32) + 100, 1 << 33:
+    stream = io.BytesIO()
+    stream.seek(position)
+    refused(lambda: stream.write(b'x'))
+",
+    );
+}
+
+/// UPSTREAM(#90): MicroPython multiplies and adds lengths with no check. It then allocates
+/// the wrapped size and writes all items.
+#[test]
+fn size_of_a_sequence_that_wraps() {
+    let bits = usize::BITS;
+    // `5 * fifth` is the largest number of the target.
+    let fifth = format!("0x{}", "3".repeat(bits as usize / 4));
+    // With 2 items, the size of the tuple wraps to 0 bytes.
+    let pairs = (usize::MAX / size_of::<usize>() - 1) / 2;
+    run_refused(&format!(
+        "
+for sequence in 'abcdefghijklmnop', b'abcdefghijklmnop', [0] * 16, (0,) * 16:
+    refused(lambda: sequence * (1 << ({bits} - 4)))
+# Without the correction, this does not end on a 64-bit target.
+for empty in '', b'', [], ():
+    assert empty * (1 << ({bits} - 4)) == empty
+refused(lambda: 'abcde' * {fifth})
+refused(lambda: (0, 0) * {pairs})
+"
+    ));
+    // Each result has 2^32 bytes.
+    run_refused(
+        "
+long = 'x' * 65536
+refused(lambda: long.join([''] * 65537))
+refused(lambda: ''.join([long] * 65536))
+refused(lambda: long.replace('x', long))
+refused(lambda: bytes(65536).replace(b'\\0', bytes(65536)))
+assert long.join(['a', 'b']) == 'a' + long + 'b'
+assert 'aaa'.replace('a', 'bb') == 'bbbbbb'
+assert 'ab'.replace('', '-') == '-a-b-'
+assert 'aaa'.replace('aa', '') == 'a'
+assert [1, 2] * 3 == [1, 2, 1, 2, 1, 2]
+",
+    );
+}
+
+/// UPSTREAM(#92): a width of 2^31 or more can become negative. MicroPython then reads after a table
+/// of padding, and adds padding until the heap is full.
+#[test]
+fn width_of_a_format_that_wraps() {
+    run_refused(
+        "
+assert '{:<02147483648_}'.format(1) == '1'
+assert '{:02147483648,}'.format(-1234) == '-1,234'
+assert '{:<02147483649,}'.format(1) == '1'
+assert '{:09,}'.format(1234) == '0,001,234' and '{:_}'.format(12345) == '12_345'
+",
+    );
+}
+
+/// UPSTREAM(#91): MicroPython reads lengths, then copies the arguments of a call with no
+/// check of the room.
+#[test]
+fn arguments_of_a_call() {
+    // The compiler accepts a `*` only in the first arguments.
+    let tail = "(0, 1), ".repeat(100);
+    // The largest length of a `range`. In an array of objects, its size in bytes wraps.
+    let many = usize::MAX >> 2;
+    run_refused(&format!(
+        "
+def positional(*arguments):
+    return arguments
+
+def named(**arguments):
+    return arguments
+
+assert positional(*(9,), {tail}) == (9, {tail})
+
+# A length that is not true.
+class Lying:
+    def __init__(self, length):
+        self.length = length
+    def __len__(self):
+        return self.length
+    def __iter__(self):
+        return iter(())
+
+items = tuple(range(4000))
+for length in -3999, -1, {many}:
+    assert positional(*Lying(length), *items) == items
+
+# A list that grows after the call starts.
+grown = [0]
+def grow_list():
+    grown.extend(items)
+    yield 1
+assert positional(*grow_list(), *grown, 2) == (1, 0) + items + (2,)
+
+# A dictionary that grows, from a generator and from `keys`.
+more = {{'k' + str(i): i for i in range(500)}}
+def grow_dictionary():
+    d.update(more)
+    yield 1
+class Grow:
+    def keys(self):
+        d.update(more)
+        return []
+d = {{'a': 0}}
+def both(*first, **arguments):
+    return arguments
+assert both(*grow_dictionary(), **d, z=1) == dict(list(more.items()) + [('a', 0), ('z', 1)])
+d = {{'a': 0}}
+assert named(**Grow(), **d, z=1) == dict(list(more.items()) + [('a', 0), ('z', 1)])
+
+# Keywords after a mapping that is not a dictionary.
+class Mapping:
+    def __init__(self, count):
+        self.count = count
+    def keys(self):
+        return ['k' + str(i) for i in range(self.count)]
+    def __getitem__(self, key):
+        return key
+for count in 2, 11, 43:
+    result = named(**Mapping(count), a=1, b=2, c=3, d=4, e=5, f=6, g=7, h=8, i=9, j=10, l=11, m=12, n=13, o=14, p=15, q=16, r=17, s=18, t=19, u=20)
+    assert len(result) == count + 20 and result['u'] == 20 and result['a'] == 1
+    assert all([result[key] == key for key in Mapping(count).keys()])
+
+# A dictionary whose length is too small, from `__eq__` that removes a key two times.
+class Key:
+    armed = False
+    def __init__(self, other):
+        self.other = other
+    def __hash__(self):
+        return 1
+    def __eq__(self, x):
+        if Key.armed and type(x) is Key:
+            Key.armed = False
+            del d[x.other]
+        return True
+d = {{'k' + str(i): i for i in range(500)}}
+for i in range(490):
+    stored = Key(None)
+    d[stored] = 0
+    Key.armed = True
+    try:
+        del d[Key(stored)]
+    except KeyError:
+        pass
+assert len(d) < 20 < len(list(d))
+assert len(named(**d)) == len(list(d))
+
+# More arguments than the heap can hold.
+refused(lambda: positional(*range({many})))
+refused(lambda: positional(*range({many}), *range({many})))
+"
+    ));
+}

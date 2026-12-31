@@ -480,19 +480,24 @@ fn main() {
     for (needed, source, header) in [
         (true, "map.c", "table_growth.h"),
         (true, "objarray.c", "array_checks.h"),
-        (feature("EXTENDED_LANGUAGE"), "objstr.c", "format_check.h"),
+        // With `extended-language`, it includes `format_check.h`.
+        (true, "objstr.c", "string_size.h"),
+        (true, "objtuple.c", "tuple_size.h"),
+        (true, "sequence.c", "repeat_size.h"),
         (
             feature("EXTENDED_METHODS"),
             "objdict.c",
             "dictionary_copy.h",
         ),
-        (feature("EXTENDED_METHODS"), "runtime.c", "star_import.h"),
+        // With `extended-methods`, it includes `star_import.h`.
+        (true, "runtime.c", "arguments.h"),
         (
             feature("EXTENDED_METHODS"),
             "objstringio.c",
             "closed_string.h",
         ),
-        (feature("IMPORT"), "vstr.c", "path_error.h"),
+        (true, "mpprint.c", "print_width.h"),
+        (true, "vstr.c", "vstr_checks.h"),
         (feature("STRUCT"), "modstruct.c", "struct_checks.h"),
         (feature("COLLECTIONS"), "objnamedtuple.c", "field_names.h"),
     ] {

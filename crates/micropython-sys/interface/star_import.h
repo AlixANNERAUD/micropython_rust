@@ -1,4 +1,4 @@
-// The build script includes this header before `runtime.c`.
+// `arguments.h`, which the build script includes before `runtime.c`, includes this header.
 //
 // UPSTREAM(#17): with `MICROPY_CPYTHON_COMPAT`, `from name import *` reads the
 // `__dict__` of a module and does not check its type. A script can give a module another
