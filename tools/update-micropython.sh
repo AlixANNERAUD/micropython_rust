@@ -5,7 +5,7 @@
 # tools/update-micropython.sh --check
 # fails if the submodule is not at the commit of the release that the version of the crates
 # names, if the submodule has local changes, or if a file changed that the collector for WebAssembly
-# depends on. It needs the network if the tag is not there.
+# or the loader of bytecode depends on. It needs the network if the tag is not there.
 set -eu
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -80,6 +80,20 @@ Then compare them with the new text: the order of the search, each call of \`mp_
 and of \`mp_load_method_maybe\`, and their arguments. Then write the new hash in $0."
 }
 
+# With the feature `bytecode`, `build.rs` compiles `py/persistentcode.c` with its own options, and gives new
+# names to two functions that it calls. The collector has a hash of `py/vm.c` too, for another reason. After
+# you read a change, write the new hashes here: git hash-object py/vm.c
+check_bytecode() {
+  [ "$(cd "$submodule" && git hash-object py/persistentcode.c py/vm.c | tr '\n' ' ')" = \
+    "5a22287c6d9ee4d335a580f068b681503cc313c4 ed0ddd693309e39140aa9dbfdcdce344830b4ca2 " ] ||
+    fail "py/persistentcode.c or py/vm.c is not the version for which the feature \`bytecode\` was read.
+Read crates/micropython-sys/interface/bytecode.c. Then look in the new text of the loader for a function
+that calls itself without a check of the stack, for a call that runs Python code or the program, and for
+a new use of \`MICROPY_VFS_ROM\`. \`mpy-cross\` makes each opcode: look in the virtual machine for an
+opcode, or a part of one, that an option removes. If this option is off without a feature, add it to
+\`traced\` in build.rs. Then write the new hashes in $0."
+}
+
 [ $# -eq 1 ] || fail "usage: $0 <tag> | --check"
 [ -e "$submodule/.git" ] || fail "no submodule. Run: git submodule update --init"
 [ -z "$(git -C "$submodule" status --porcelain)" ] || fail "the submodule has local changes"
@@ -104,6 +118,7 @@ if [ "$1" = "--check" ]; then
   check_collector
   check_tracebacks
   check_modules
+  check_bytecode
 else
   tag="$1"
   case "$tag" in
@@ -121,4 +136,5 @@ else
   git -C "$root" add "$path"
   echo "Updated to $tag. Compare interface/mpconfigport.h with the release notes, compare the"
   echo "file list of Cargo.toml with py/, then run: mise run check"
+  echo "Write the version of mpy-cross in tools/compile-bytecode.sh, and run it."
 fi

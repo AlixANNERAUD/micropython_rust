@@ -30,6 +30,7 @@ features = [
     "random",
     "environment",
     "dynamic-modules",
+    "bytecode",
 ]
 
 [[bin]]
