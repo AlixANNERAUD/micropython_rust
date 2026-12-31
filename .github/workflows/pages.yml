@@ -1,0 +1,43 @@
+name: Pages
+
+# Publish the example page of `webassembly/example` with GitHub Pages. `ci.yml` tests this page.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/pages.yml
+      - crates/**
+      - mise.toml
+      - webassembly/**
+  workflow_dispatch:
+
+concurrency: pages
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish the example page
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      pages: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: jdx/mise-action@v5
+      - run: tools/install-packages.sh clang
+      - run: mise run build-example
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: webassembly/example/page
+      - id: deployment
+        uses: actions/deploy-pages@v5
