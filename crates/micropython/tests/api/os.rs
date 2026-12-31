@@ -31,6 +31,8 @@ struct Tree {
     polls_before_stop: Option<usize>,
     /// This call of `poll` asks for an interrupt.
     interrupt: Option<usize>,
+    /// The number of open files and directories at the last output.
+    open_at_output: usize,
 }
 
 impl Tree {
@@ -86,6 +88,7 @@ impl Tree {
 impl Host for Tree {
     fn write(&mut self, text: &[u8]) {
         self.output.push_str(std::str::from_utf8(text).unwrap());
+        self.open_at_output = self.open.len();
     }
     fn files(&mut self) -> Option<&mut dyn Files> {
         Some(self)
@@ -523,27 +526,30 @@ fn interrupt_in_a_long_directory() {
     assert!(host.open.is_empty());
 }
 
-/// The interpreter closes the directory, also if `close` waits when the interrupt comes.
+/// The interpreter closes the directory before the script continues, also if `close` waits when the
+/// interrupt comes.
 #[test]
 fn interrupt_at_each_poll() {
-    let mut host = Tree {
-        late: true,
-        ..Tree::new()
-    };
-    let script = "try: os.listdir()\nexcept KeyboardInterrupt: print('caught')";
-    assert_eq!(run(&mut host, script), "");
-    let mut caught = 0;
-    for poll in 1..=host.polls {
-        let mut host = Tree {
+    for (fails, expected) in [(None, 10), (Some("next_entry"), 3)] {
+        let host = |interrupt| Tree {
             late: true,
-            interrupt: Some(poll),
+            fails,
+            interrupt,
             ..Tree::new()
         };
-        run(&mut host, script);
-        caught += usize::from(host.output == "caught\n");
-        assert!(host.open.is_empty(), "{poll}");
+        let script = "try: os.listdir()\nexcept OSError: print('error')\n\
+                      except KeyboardInterrupt: print('caught')";
+        let mut first = host(None);
+        assert_eq!(run(&mut first, script), "");
+        let mut caught = 0;
+        for poll in 1..=first.polls {
+            let mut host = host(Some(poll));
+            run(&mut host, script);
+            caught += usize::from(host.output == "caught\n");
+            assert_eq!((host.open.len(), host.open_at_output), (0, 0), "{poll}");
+        }
+        assert_eq!(caught, expected, "{fails:?}");
     }
-    assert!(caught > 5, "{caught}");
 }
 
 /// The host gets no directory that the interpreter does not close, and no file of an `import`.

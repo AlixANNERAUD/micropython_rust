@@ -87,11 +87,11 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
   To set `__traceback__` has no effect for an instance of a subclass of `MemoryError`.
 - **Time.** There is no time limit. Use [`Host::poll`](../how-to/stop-a-script.md).
 - **Interrupts.** `Control::Interrupt` has an effect only at the next turn of a loop, at the next start of a function, or
-  in a sleep, an `input()`, or an operation on a file or `random` that waits. An interrupt before the end of the
+  in a sleep, an `input()`, `os.listdir`, `os.ilistdir`, or an operation on a file or `random` that waits. An interrupt before the end of the
   operation of Rust, with none of these places after it, has no effect. In `sum(g())`, where `g` contains
   `yield from range(1000)`, it waits for the end of `sum`.
 - **Clean-up after an interrupt.** An interrupt can also come in a `finally` block, in `__exit__` or in `__aexit__`. A
-  loop, a sleep, an `input()`, a file or `random` that waits, or a call of a Python function in this clean-up can then
+  loop, a sleep, an `input()`, a file or `random` that waits, `os.listdir`, or a call of a Python function in this clean-up can then
   skip the rest of it. The start of a function with the name `__exit__` or `__aexit__` does not raise the exception. The
   wrapper of a decorator, a `lambda` and `__exit__ = release` have another name, so their start raises it.
 - **Generators after an exception.** After an interrupt or another exception in the body of `for x in g():`, the generator
