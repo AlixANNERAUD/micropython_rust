@@ -5,6 +5,28 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0+micropython.1.29.0](https://github.com/AlixANNERAUD/micropython_rust/compare/v0.1.1...v0.2.0+micropython.1.29.0) - 2026-12-31
+
+### Added
+
+- [**breaking**] give the files of a host in a trait of their own ([#42](https://github.com/AlixANNERAUD/micropython_rust/pull/42))
+- let a script open files ([#43](https://github.com/AlixANNERAUD/micropython_rust/pull/43))
+- add random numbers and environment variables ([#47](https://github.com/AlixANNERAUD/micropython_rust/pull/47))
+- [**breaking**] give the file and the line of a MemoryError ([#48](https://github.com/AlixANNERAUD/micropython_rust/pull/48))
+- [**breaking**] raise KeyboardInterrupt in a script ([#49](https://github.com/AlixANNERAUD/micropython_rust/pull/49))
+- [**breaking**] let a program select the longest call of sleep ([#44](https://github.com/AlixANNERAUD/micropython_rust/pull/44))
+- add the functions of os for files and directories ([#54](https://github.com/AlixANNERAUD/micropython_rust/pull/54))
+
+### Documentation
+
+- say how to let a script open files ([#46](https://github.com/AlixANNERAUD/micropython_rust/pull/46))
+- say how to interrupt a script ([#50](https://github.com/AlixANNERAUD/micropython_rust/pull/50))
+- say how to move from version 0.1 to 0.2 ([#56](https://github.com/AlixANNERAUD/micropython_rust/pull/56))
+
+### Fixed
+
+- free the memory after a script catches a MemoryError ([#53](https://github.com/AlixANNERAUD/micropython_rust/pull/53))
+
 ## [0.1.1] - 2026-12-30
 
 ### Changed
