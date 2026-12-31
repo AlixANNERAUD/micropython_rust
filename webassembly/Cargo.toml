@@ -41,6 +41,7 @@ features = [
     "array",
     "binascii",
     "interactive",
+    "socket",
 ]
 
 [profile.release]

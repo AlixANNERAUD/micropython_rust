@@ -24,7 +24,8 @@ impl ErrorNumber {
     /// `EIO`: input or output error.
     pub const INPUT_OUTPUT: Self = Self(5);
     /// `EAGAIN`: the operation would wait. The interpreter calls [`Host::poll`], then it calls the
-    /// function again. A script never gets this error.
+    /// function again. A script gets this error only from a socket that does not block: see
+    /// [`Sockets`].
     pub const NOT_READY: Self = Self(11);
     /// `EROFS`: the files cannot change.
     pub const READ_ONLY: Self = Self(30);
@@ -50,7 +51,7 @@ pub enum Control {
     /// catches it, the operation gives [`Error::Exception`](crate::Error::Exception) with a traceback.
     ///
     /// The exception comes when a loop starts its next turn, at the next start of a function, or in a
-    /// sleep, an `input()`, or an operation on a file or `random` that waits. `os.listdir` and
+    /// sleep, an `input()`, or an operation on a file, a socket or `random` that waits. `os.listdir` and
     /// `os.ilistdir` can also raise it when they do not wait. If the operation of Rust that started the
     /// script ends first, the interrupt has no effect. While the interpreter reads the file of an
     /// `import`, only `Stop` ends the script.
@@ -156,9 +157,9 @@ pub trait Host {
         None
     }
 
-    /// Give the microseconds of a clock that never goes back, for the module `time`. The clock must
-    /// also run during [`sleep`](Host::sleep). If it moves in long steps, `time.sleep` can end up to
-    /// one step early.
+    /// Give the microseconds of a clock that never goes back, for the module `time` and for the
+    /// timeout of a socket. The clock must also run during [`sleep`](Host::sleep). If it moves in
+    /// long steps, `time.sleep` can end up to one step early.
     ///
     /// The default gives 0.
     fn monotonic(&mut self) -> u64 {

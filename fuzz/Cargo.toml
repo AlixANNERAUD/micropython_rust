@@ -37,6 +37,7 @@ features = [
     "array",
     "binascii",
     "interactive",
+    "socket",
 ]
 
 [[bin]]

@@ -50,6 +50,8 @@ mod printing;
 mod random;
 mod recursion;
 #[cfg(feature = "socket")]
+mod socket_safety;
+#[cfg(feature = "socket")]
 mod sockets;
 mod stop;
 mod threads;

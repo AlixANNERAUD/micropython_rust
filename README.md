@@ -80,7 +80,7 @@ fn main() -> Result<(), SetupError> {
 | Safety | Python objects cannot leave the scope of the interpreter: the compiler refuses it. A Python exception is a Rust `Error` |
 | Memory | One buffer that you supply, and a part of the stack that you limit. No global allocator |
 | Build | Cargo and a C compiler for your target. No Python, `make`, `bindgen` or network |
-| Input and output | Only through your `Host` implementation: text, files, clocks and sleep |
+| Input and output | Only through your `Host` implementation: text, files, network, clocks and sleep |
 | Control | The interpreter calls your `poll` function while a script runs. It can stop the script or raise `KeyboardInterrupt` in it, but not in the middle of one long operation in C, such as a sort of a large list |
 | Targets | Cortex-M, RISC-V, Xtensa (ESP32), WebAssembly and Linux. Microcontrollers are tested in emulation only, not on real hardware. Cortex-M0+ and Cortex-M33 are only built. Safari is not tested. A program for a web page needs `unsafe` to declare its imports and exports. See [the status of each target](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/reference/targets.md) |
 
@@ -97,6 +97,7 @@ project puts a safe Rust API in front of it.
 - **Python modules as bytecode.** With the feature `bytecode`, a module that you compile on your computer stays in flash. This needs one `unsafe` promise: that the file is the output of `mpy-cross`.
 - **Tasks in a script.** With the feature `asyncio`, a script runs several tasks with `async` and `await`.
 - **A Python prompt.** With the feature `interactive`, your program offers `>>>` on a serial port or on a web page.
+- **A network for scripts.** With the feature `socket`, a script uses `socket`, and your program decides each connection.
 - **You keep control.** Stop a script, or yield to other tasks, from one function.
 - **It adapts to your program.** The crates depend on no operating system, async runtime or hardware crate.
 - **You pay for what you use.** All [Cargo features](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/reference/features.md) are off by default.

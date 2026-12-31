@@ -98,6 +98,7 @@
 //! | `array` | Module `array` and `memoryview` |
 //! | `binascii` | Module `binascii` |
 //! | `interactive` | `Python::needs_more_lines` and `Python::execute_interactive`, for a Python prompt |
+//! | `socket` | Module `socket`, with the network of [`Host::sockets`] |
 //!
 //! # Guides
 //!

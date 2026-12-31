@@ -66,7 +66,8 @@ pub struct Limits {
     /// - a jump in the script;
     /// - the start of a function;
     /// - an exception that a function catches;
-    /// - an output, a byte of input, a block of a file or an entry of a directory.
+    /// - an output, a byte of input, a block of a file, an entry of a directory or an
+    ///   operation on a socket.
     ///
     /// The interpreter also calls it after each [`ErrorNumber::NOT_READY`](crate::ErrorNumber::NOT_READY)
     /// and during a sleep, without a count.
