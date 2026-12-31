@@ -81,6 +81,11 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
     if (micropython_state.running || mp_cstack_usage() >= MP_STATE_THREAD(stack_limit)) {
         return MICROPYTHON_STACK;
     }
+    // A coroutine stack can be an array in the range of `micropython_enter`. If it is above the last jump
+    // point, the collector would not read the frames that wait.
+    if (MP_STATE_THREAD(nlr_top) != NULL && (void *)MP_STATE_THREAD(nlr_top) < __builtin_frame_address(0)) {
+        return MICROPYTHON_STACK;
+    }
     micropython_state.running = true;
     #if defined(__wasm__)
     micropython_safe_point();

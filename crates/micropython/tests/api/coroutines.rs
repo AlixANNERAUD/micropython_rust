@@ -1,10 +1,11 @@
 //! The interpreter on a coroutine, and other stacks.
 
+use std::cell::Cell;
 use std::fmt::Write;
 use std::mem::MaybeUninit;
 use std::ops::ControlFlow;
 
-use corosensei::stack::{DefaultStack, Stack};
+use corosensei::stack::{DefaultStack, Stack, StackPointer};
 use corosensei::{Coroutine, CoroutineResult, Yielder, on_stack};
 use micropython::*;
 
@@ -148,6 +149,61 @@ fn another_stack_in_a_function() {
             .unwrap();
         assert_eq!(result.extract::<i32>().unwrap(), 5);
     });
+}
+
+/// A stack that is an array in the frame of the program.
+struct ArrayStack(StackPointer);
+
+// SAFETY: The test has an array of `ArrayStack::SIZE` bytes below the address, and uses it for one
+// coroutine at a time.
+unsafe impl Stack for ArrayStack {
+    fn base(&self) -> StackPointer {
+        self.0
+    }
+    fn limit(&self) -> StackPointer {
+        StackPointer::new(self.0.get() - Self::SIZE).unwrap()
+    }
+}
+
+impl ArrayStack {
+    const SIZE: usize = 128 * 1024;
+}
+
+thread_local! {
+    static ARRAY: Cell<Option<StackPointer>> = const { Cell::new(None) };
+}
+
+/// This stack is in the range of `run`, but above the C frames that wait. The collector would not read
+/// them.
+#[test]
+fn a_stack_in_the_range() {
+    const MODULE: Module = Module {
+        name: "host",
+        entries: &[(
+            "away",
+            Value::Function(Function(&|_, arguments| {
+                let function = arguments.get(0)?;
+                on_stack(ArrayStack(ARRAY.get().unwrap()), || {
+                    assert!(matches!(function.call(&[]), Err(Error::Stack)));
+                });
+                function.call(&[])
+            })),
+        )],
+    };
+    // In the frame of `run`, the array could be above the variable that marks the top of the stack.
+    #[inline(never)]
+    fn program(python: Python) {
+        let mut array = [MaybeUninit::<u128>::uninit(); ArrayStack::SIZE / 16];
+        ARRAY.set(StackPointer::new(array.as_mut_ptr_range().end.addr()));
+        let result = python
+            .evaluate("__import__('host').away(lambda: 5)")
+            .unwrap();
+        assert_eq!(result.extract::<i32>().unwrap(), 5);
+        // Without C frames that wait, the collector reads all frames.
+        let stack = ArrayStack(ARRAY.get().unwrap());
+        on_stack(stack, || python.execute("1 + 1").unwrap());
+    }
+    with_module(&mut TestHost::default(), &MODULE, program);
 }
 
 /// The program frees the stack of a coroutine on which a script runs.
