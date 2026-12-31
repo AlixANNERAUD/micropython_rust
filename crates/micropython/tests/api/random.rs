@@ -285,7 +285,7 @@ fn ranges() {
     }
 }
 
-/// UPSTREAM: a range of 2^32 numbers is 0 numbers for `modrandom.c`, and it then loops forever in
+/// UPSTREAM(#45): a range of 2^32 numbers is 0 numbers for `modrandom.c`, and it then loops forever in
 /// C, where `poll` cannot stop it.
 #[cfg(feature = "big-integers")]
 #[test]

@@ -69,33 +69,15 @@ mp_obj_t micropython_import(size_t count, const mp_obj_t *arguments) {
     return mp_builtin___import___default(count, arguments);
 }
 
-#if MICROPY_ENABLE_EXTERNAL_IMPORT || MICROPYTHON_FEATURE_RANDOM
-
-// True if the host is not ready, and the program did not stop the script. Then call the host again.
-static bool wait_for_host(int32_t result) {
-    if (result != -MP_EAGAIN) {
-        return false;
-    }
-    check_poll();
-    return true;
-}
-
-// The error number in a negative result of the host. The negation of INT32_MIN does not fit.
-static int32_t error_number(int32_t result) {
-    return result == INT32_MIN ? MP_EIO : -result;
-}
-
-#endif
-
 #if MICROPYTHON_FEATURE_RANDOM
 
 void micropython_random(uint8_t *buffer, size_t length) {
     int32_t result;
     do {
         result = HOST(random, buffer, length);
-    } while (wait_for_host(result));
+    } while (micropython_wait_for_host(result));
     if (result < 0) {
-        mp_raise_OSError(error_number(result));
+        mp_raise_OSError(micropython_error_number(result));
     }
 }
 

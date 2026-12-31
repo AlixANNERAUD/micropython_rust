@@ -22,7 +22,9 @@ Rust as a value. A panic of your code does not unwind into C.
 | Exception | `Error::Exception` in Rust |
 
 **Reach of a script.** A script reaches your program and your hardware only through your `Host` and your modules. It
-has no access to files, network or pins by itself.
+has no access to files, network, pins, random numbers or environment variables by itself. With the feature
+`environment`, a script can read each variable that `Host::environment_variable` gives: give no secret that the script
+must not see.
 
 ## What the crates do not protect against
 

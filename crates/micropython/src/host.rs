@@ -160,9 +160,7 @@ pub(crate) static FUNCTIONS: sys::Functions = sys::Functions {
     poll,
     call,
     lookup,
-    #[cfg(feature = "random")]
     random,
-    #[cfg(feature = "environment")]
     environment_variable,
 };
 
@@ -211,7 +209,9 @@ extern "C" fn poll(pointer: *mut c_void) -> bool {
     unsafe { host(pointer) }.poll().is_break()
 }
 
-#[cfg(feature = "random")]
+// Without the feature `random` or `environment`, only a program that turns it on for `micropython-sys`
+// alone can call these functions. They are then empty, to save flash.
+
 extern "C" fn random(pointer: *mut c_void, buffer: *mut u8, length: usize) -> i32 {
     // SAFETY: The C code gives the pointer of `run`, and an initialized buffer that nothing else
     // uses during the call.
@@ -221,11 +221,12 @@ extern "C" fn random(pointer: *mut c_void, buffer: *mut u8, length: usize) -> i3
             core::slice::from_raw_parts_mut(buffer, length),
         )
     };
-    host.random(buffer)
+    cfg!(feature = "random")
+        .then(|| host.random(buffer))
+        .unwrap_or(Err(ErrorNumber::NOT_SUPPORTED))
         .map_or_else(ErrorNumber::negative, |()| 0)
 }
 
-#[cfg(feature = "environment")]
 extern "C" fn environment_variable(
     pointer: *mut c_void,
     name: *const u8,
@@ -234,8 +235,9 @@ extern "C" fn environment_variable(
 ) -> *const u8 {
     // SAFETY: The C code gives the pointer of `run`, and a name that is valid during the call.
     let (host, name) = unsafe { (host(pointer), slice(name, name_length)) };
-    let value = core::str::from_utf8(name)
-        .ok()
+    let value = cfg!(feature = "environment")
+        .then_some(name)
+        .and_then(|name| core::str::from_utf8(name).ok())
         .and_then(|name| host.environment_variable(name));
     value.map_or(core::ptr::null(), |value| {
         // SAFETY: The C code gives a valid place for the length.

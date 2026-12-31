@@ -17,6 +17,8 @@
 | Integers without `big-integers` | 31 bits on a 32-bit target, 63 bits on a 64-bit target, with the sign. A larger result raises `OverflowError` |
 | Integers from and to Rust | The range of `i64`, also with `big-integers` |
 | Floating-point numbers | Single precision |
+| Numbers that `random.randrange` and `random.randint` get, and the length for `random.choice` | From -2147483647 to 2147483647. A larger one raises `OverflowError` |
+| Bits of `random.getrandbits` | At most 32 |
 
 A stack limit that is not much larger than the margin gives `SetupError::StackTooSmall`, `Error::Stack` or
 `RuntimeError`. The text of the exception can then be `<unprintable object>`.

@@ -15,7 +15,7 @@ static uint32_t micropython_random_seed(void);
 static uint32_t micropython_yasmarang_(void);
 #define yasmarang(...) micropython_yasmarang_##__VA_ARGS__()
 
-// UPSTREAM(random-range): `modrandom.c` gives a range to the generator as 32 bits. A range of 2^32
+// UPSTREAM(#45): `modrandom.c` gives a range to the generator as 32 bits. A range of 2^32
 // numbers is then 0, and the generator loops forever in C, where `poll` cannot stop it. Each number
 // that a script gives is thus from -INT32_MAX to INT32_MAX. Remove this function when MicroPython
 // checks the range.

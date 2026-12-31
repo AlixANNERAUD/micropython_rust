@@ -70,6 +70,15 @@ impl Host for Console {
         self.output.push(text);
     }
 
+    fn random(&mut self, buffer: &mut [u8]) -> Result<(), ErrorNumber> {
+        buffer.fill(7);
+        Ok(())
+    }
+
+    fn environment_variable(&mut self, name: &str) -> Option<&str> {
+        (name == "BOARD").then_some("emulated")
+    }
+
     fn poll(&mut self) -> ControlFlow<()> {
         match self.polls_left.checked_sub(1) {
             Some(left) => {
@@ -567,6 +576,23 @@ fn caught_error_frees_the_memory(heap: &mut Heap) -> Check {
     Ok(())
 }
 
+/// The state of the generator of `random` is static, and each interpreter takes a new seed.
+fn random_and_environment(heap: &mut Heap) -> Check {
+    const SCRIPT: &str = "import os, random
+print(random.getrandbits(16), os.urandom(2), os.getenv('BOARD'))";
+    let mut outputs = [Console::new(), Console::new()];
+    for console in &mut outputs {
+        with(heap, console, |python| {
+            ok!(python.execute(SCRIPT));
+            Ok(())
+        })?;
+    }
+    let [first, second] = outputs;
+    check!(first.output.bytes() == second.output.bytes());
+    check!(first.output.bytes().ends_with(b" b'\\x07\\x07' emulated\n"));
+    Ok(())
+}
+
 fn start_stop_start(heap: &mut Heap) -> Check {
     let mut second = [MaybeUninit::uninit(); 4096];
     for _ in 0..3 {
@@ -612,6 +638,10 @@ fn program() -> i32 {
             caught_error_frees_the_memory,
         ),
         ("start, stop, start", start_stop_start),
+        (
+            "random numbers and environment variables",
+            random_and_environment,
+        ),
     ];
     let mut failures = 0;
     for (name, test) in tests {
