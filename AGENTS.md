@@ -20,6 +20,7 @@ public. Only the owner starts a release.
 | `documentation/` | The pages for users, by kind (Diataxis), and [how to update MicroPython](documentation/contributing/update-micropython.md) for contributors. `cargo test` checks the Rust examples. |
 | `emulation/` | The test program for QEMU, its own workspace. |
 | `fuzz/` | The `cargo-fuzz` targets, their own workspace. |
+| `comparison/` | The programs that compare this crate with other projects for `documentation/explanation/alternatives.md`, their own workspace. The workflows do not build them. |
 | `webassembly/` | The tests for WebAssembly, in Node and in web browsers, and an example page (`example/`), their own workspace. |
 | `tools/` | Scripts that the tasks call. |
 
