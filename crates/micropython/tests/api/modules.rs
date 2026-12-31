@@ -176,6 +176,10 @@ fn names_of_modules() {
         .collect();
     let refused = Err(SetupError::ModuleName);
     assert_eq!(results, [Ok(()), refused, refused, refused, Ok(()), Ok(())]);
+    assert_eq!(
+        SetupError::ModuleName.to_string(),
+        "the interpreter cannot add the name of the module"
+    );
 }
 
 /// The arguments show their values, for a log.
