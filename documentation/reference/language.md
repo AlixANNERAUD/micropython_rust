@@ -222,13 +222,14 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), also th
 | `io` | `json` or `files` | `BytesIO`, `StringIO`, `open` |
 | `math` | `math` | `acos`, `asin`, `atan`, `atan2`, `ceil`, `copysign`, `cos`, `degrees`, `e`, `exp`, `fabs`, `floor`, `fmod`, `frexp`, `isfinite`, `isinf`, `isnan`, `ldexp`, `log`, `modf`, `pi`, `pow`, `radians`, `sin`, `sqrt`, `tan`, `trunc` |
 | `os` | `files`, `random` or `environment` | `listdir`, `ilistdir`, `stat`, `mkdir`, `remove`, `rmdir`, `rename` (`files`), `urandom` (`random`), `getenv` (`environment`) |
+| `re` | `re` | `compile`, `match`, `search`, `sub`. A pattern has `match`, `search`, `split` and `sub`. A match has `group`, `groups`, `span`, `start` and `end` |
 | `random` | `random` | `choice`, `getrandbits`, `randint`, `randrange`, `seed`. With `float` also `random` and `uniform` |
 | `time` | `time` | `sleep`, `sleep_ms`, `sleep_us`, `ticks_ms`, `ticks_us`, `ticks_cpu`, `ticks_add`, `ticks_diff`. With `big-integers` also `time` and `time_ns` |
 | `socket` | `socket` | `socket`, `getaddrinfo`, `AF_INET`, `AF_INET6`, `SOCK_STREAM`, `SOCK_DGRAM`, `SOL_SOCKET`, `SO_REUSEADDR` |
 | `struct` | `struct` | `calcsize`, `pack`, `pack_into`, `unpack`, `unpack_from` |
 | `sys` | `sys` | `argv`, `byteorder`, `exit`, `implementation`, `path`, `print_exception`, `version`, `version_info`. There is no `stdin`, `stdout`, `stderr`, `modules` or `platform` |
 
-No other module of CPython or MicroPython exists. There is no `re` or `gc`, and no module for
+No other module of CPython or MicroPython exists. There is no `gc`, and no module for
 hardware such as `machine`. A script cannot use a package with compiled extensions, such as
 NumPy.
 
@@ -369,7 +370,8 @@ The module `binascii` differs from CPython:
 The module `hashlib` differs from CPython:
 
 - `sha256` is the only algorithm. There is no `new`, `md5` or `sha1`.
-- A hash object has `update` and `digest`. There is no `hexdigest`: use `binascii.hexlify(h.digest())` (feature `binascii`).
+- A hash object has `update` and `digest`. There is no `hexdigest`: use `binascii.hexlify(h.digest())` (feature
+  `binascii`).
 - `digest` ends the hash. A second `digest`, or an `update` after it, raises `ValueError`.
 - `sha256` and `update` also take a `str`. They use its UTF-8 bytes.
 
@@ -379,6 +381,29 @@ The module `heapq` differs from CPython:
 - A heap must be a `list`, not an instance of a subclass: `TypeError`.
 - `__lt__` of an item must return `True` or `False`. Another value counts as `False` in some comparisons.
 - If `__lt__` changes the length of the list, `RuntimeError` is raised.
+
+The module `re` differs from CPython:
+
+- A pattern can have `.`, `^`, `$`, `|`, `?`, `*`, `+`, `??`, `*?`, `+?`, a class such as `[^a-z_]`, `(...)`, `(?:...)`,
+  and `\d`, `\D`, `\s`, `\S`, `\w` and `\W`. These six know ASCII only.
+- **Some patterns have another meaning, with no error.** `{` is an ordinary character: `a{3}` finds the text `a{3}`. A `\`
+  before another letter gives this letter: `r'\b'` finds a `b`, and `r'\n'` finds an `n`. For the end of a line, write
+  `'\n'` with no `r`.
+- `(?P<name>...)`, `(?=...)` and other groups that start with `(?` raise `ValueError`. So does a part that is too long: a
+  repeat or a choice jumps at most 127 bytes of code, and each letter needs 2 bytes.
+- There is no `findall`, `finditer`, `fullmatch`, `escape` or `error`, no flag such as `IGNORECASE`, and no `split`
+  function: use `re.compile(pattern).split(text)`. `compile` ignores its second argument.
+- `.` also finds the end of a line, and `$` finds only the end of the text.
+- `group` needs a number: write `m.group(0)`. `groups` takes no default value.
+- `split` and `sub` stop at the first match that is empty. `split` with a group in the pattern raises
+  `NotImplementedError`.
+- The search uses bytes. `.` and a class find one byte, so do not use a class with characters that are not ASCII. A result
+  that contains a part of a character raises `UnicodeError`. The numbers of `span`, `start` and `end` count characters.
+- A pattern, and the new text of `sub`, end at the first character of value 0.
+- Each turn of a repeat uses the stack. With the default stack limit of a Cortex-M4F, 8 KB, `.*` finds at most about 190
+  characters, and `(a|b)*` about 60. A longer text raises `RuntimeError`.
+- Some patterns are very slow for some texts, for example `(a|a)*b`. `Host::poll` runs during a search, so it can
+  [stop the script](../how-to/stop-a-script.md).
 
 The module `collections` differs from CPython:
 

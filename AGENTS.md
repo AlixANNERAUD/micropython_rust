@@ -53,7 +53,7 @@ collector for WebAssembly depends on, and it says what you must read again.
   `extended-methods`, `random`, `environment`, `dynamic-modules`, `bytecode`
   (enables `dynamic-modules`), `struct`, `collections`, `asyncio` (enables `bytecode`,
   `extended-language` and `time`), `array`, `binascii`, `hashlib`,
-  `heapq`, `interactive`, `socket`.
+  `heapq`, `re`, `interactive`, `socket`.
   `micropython-sys` also has `collect-always`, for tests only. Do not test with
   `--all-features`: it turns on `collect-always`.
 - Code from MicroPython (MIT) keeps its notice (`NOTICE`). Copy no code from

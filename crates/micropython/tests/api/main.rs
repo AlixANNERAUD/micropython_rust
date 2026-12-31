@@ -53,6 +53,8 @@ mod printing;
 #[cfg(feature = "random")]
 mod random;
 mod recursion;
+#[cfg(feature = "re")]
+mod regular_expressions;
 #[cfg(feature = "socket")]
 mod socket_safety;
 #[cfg(feature = "socket")]

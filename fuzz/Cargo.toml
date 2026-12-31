@@ -38,6 +38,7 @@ features = [
     "binascii",
     "hashlib",
     "heapq",
+    "re",
     "interactive",
     "socket",
 ]

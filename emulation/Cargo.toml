@@ -35,6 +35,7 @@ all = [
     "binascii",
     "hashlib",
     "heapq",
+    "re",
     "interactive",
     "socket",
 ]
@@ -60,6 +61,7 @@ array = ["micropython/array"]
 binascii = ["micropython/binascii"]
 hashlib = ["micropython/hashlib"]
 heapq = ["micropython/heapq"]
+re = ["micropython/re"]
 interactive = ["micropython/interactive"]
 socket = ["micropython/socket"]
 
