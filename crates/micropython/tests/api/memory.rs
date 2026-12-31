@@ -131,7 +131,7 @@ fn each_size() {
 /// so that the result does not depend on the words that earlier calls left there.
 ///
 /// On WebAssembly, these words get addresses of the heap, and must keep no object. On other targets,
-/// the collector reads the complete stack, and the words get 0.
+/// the collector reads more frames, up to the outermost `protect`, and the words get 0.
 fn at_many_sizes(mut program: impl FnMut(usize, &mut Interpreter, &dyn Fn())) {
     #[inline(never)]
     fn write_stack(heap: Range<usize>) {

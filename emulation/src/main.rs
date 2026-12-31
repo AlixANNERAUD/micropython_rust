@@ -570,11 +570,17 @@ fn write_stack(heap: &Heap) {
     black_box(&words);
 }
 
-/// Run the scripts with heaps of many sizes. `WORDS` moves the frames in the stack. The result is the
-/// number of failures.
+/// Run the scripts with heaps of many sizes. `WORDS` moves the frames in the stack. `held` has addresses
+/// of the heap, as an old word in a frame of the program can have. The collector must not read it. The
+/// result is the number of failures.
 #[inline(never)]
 fn fill_and_continue<const WORDS: usize>(heap: &mut Heap, scripts: [&str; 2]) -> u32 {
     let space = black_box([0u32; WORDS]);
+    let mut held = [0; 256];
+    for (word, block) in held.iter_mut().zip(heap.chunks_exact(32)) {
+        *word = block.as_ptr().addr();
+    }
+    black_box(&held);
     write_stack(heap);
     let mut failures = 0;
     for size in (8 * 1024..16 * 1024).step_by(520 + 16 * WORDS) {
@@ -590,7 +596,7 @@ fn fill_and_continue<const WORDS: usize>(heap: &mut Heap, scripts: [&str; 2]) ->
         });
         failures += u32::from(result.is_err());
     }
-    black_box(&space);
+    black_box((&space, &held));
     failures
 }
 

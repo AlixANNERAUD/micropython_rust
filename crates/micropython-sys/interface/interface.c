@@ -95,7 +95,8 @@ MP_NOINLINE __attribute__((no_stack_protector)) void micropython_clear_stack(voi
     }
 }
 #else
-// For Xtensa, see `micropython_clear_windows`.
+// For Xtensa, see `micropython_clear_windows`. In a measurement, an old address in a register kept garbage
+// alive, but no test fails without this call.
 MP_NOINLINE __attribute__((no_sanitize("address"))) void micropython_clear_stack(void) {
     char *frame = __builtin_frame_address(0);
     if (micropython_state.lowest < frame) {
@@ -264,6 +265,8 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
     } else if (jump.ret_val == NULL) {
         status = MICROPYTHON_ABORT;
     } else {
+        // Only this frame holds the exception, and the collector does not read it. Allocate nothing until the
+        // cell holds the exception.
         mp_obj_t exception = MP_OBJ_FROM_PTR(jump.ret_val);
         status = exception_status(exception);
         if (status == MICROPYTHON_MEMORY) {
