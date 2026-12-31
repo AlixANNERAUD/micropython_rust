@@ -11,7 +11,7 @@
 | A Python name, such as a variable, an attribute or a module in Rust | At most 255 bytes. In a script, a longer name raises `RuntimeError` |
 | A module of `Host::module` (feature `dynamic-modules`) | Its name has no dot, so it has no submodules. Exception: with the feature `import`, a table with the entry `__path__` (the name of a directory) loads its submodules from the files of that directory. It stays loaded until the interpreter stops |
 | A module as bytecode (feature `bytecode`) | The output of `mpy-cross` for MicroPython 1.29.0, without native code |
-| Names in one interpreter | At most 65,535, with the built-in names. After this, code that needs a new name raises `RuntimeError: too many names` |
+| Names in one interpreter | At most 65,535, with the built-in names. After this, code that needs a new name raises `RuntimeError: too many names`. A character of a string, such as `'é'[0]`, can also need a new name |
 | Path of an imported file | At most 127 bytes on a 32-bit target, 255 bytes on a 64-bit target. A longer path raises `RuntimeError: path too long` |
 | Files that `import` opens at a time | 1 |
 | Files that a script opens at a time | No limit in the crate. Your `Files::open` can refuse a file |
