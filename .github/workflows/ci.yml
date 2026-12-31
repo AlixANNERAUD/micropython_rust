@@ -94,6 +94,9 @@ jobs:
           - name: environment
             key: environment
             command: mise run test -- --features environment
+          - name: dynamic-modules
+            key: dynamic-modules
+            command: mise run test -- --features dynamic-modules
           - name: all features
             key: all-features
             command: mise run test-all-features

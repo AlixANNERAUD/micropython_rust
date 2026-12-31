@@ -89,6 +89,7 @@
 //! | `extended-methods` | More methods of `str` and `bytes`, and more special methods of a class |
 //! | `random` | Module `random` and `os.urandom`, with the numbers of [`Host::random`] |
 //! | `environment` | `os.getenv`, with the variables of [`Host::environment_variable`] |
+//! | `dynamic-modules` | `import` of the modules that [`Host::module`] gives |
 //!
 //! # Guides
 //!

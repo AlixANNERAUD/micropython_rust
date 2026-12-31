@@ -19,6 +19,7 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | `input` | The function `input()` | 176 |
 | `random` | The module `random` and `os.urandom`, with the numbers of `Host::random`. It also needs 13 bytes of static RAM | 1,096 |
 | `environment` | `os.getenv`, with the variables of `Host::environment_variable` | 292 |
+| `dynamic-modules` | `import` of the Rust modules that `Host::module` gives | 388 |
 
 ## Sizes of a program with no feature
 
