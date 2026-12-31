@@ -5,6 +5,58 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0+micropython.1.29.0](https://github.com/AlixANNERAUD/micropython_rust/compare/v0.2.0+micropython.1.29.0...v0.3.0+micropython.1.29.0) - 2026-12-31
+
+The versions before this one have faults that let a script crash the program or write outside the heap. This version
+corrects them: see "Fixed". Update if you run scripts that you do not trust.
+
+A program that uses only the crate `micropython` needs no change. All new features are off by default. The page
+[Features](https://github.com/AlixANNERAUD/micropython_rust/blob/v0.3.0%2Bmicropython.1.29.0/documentation/reference/features.md) gives the size of each one.
+
+### Added
+
+- Feature `dynamic-modules`: `Host::module` gives a Rust module when a script imports it. ([#57](https://github.com/AlixANNERAUD/micropython_rust/pull/57))
+- Feature `bytecode`: a program can give a module that `mpy-cross` compiled. The code stays in flash. `Bytecode::new` is
+  `unsafe`, because MicroPython does not verify bytecode. ([#61](https://github.com/AlixANNERAUD/micropython_rust/pull/61))
+- `Class`, `Member` and `Method`: a program gives scripts objects with methods in Rust. ([#71](https://github.com/AlixANNERAUD/micropython_rust/pull/71), [#76](https://github.com/AlixANNERAUD/micropython_rust/pull/76))
+- Feature `asyncio`: a script runs several tasks with `async` and `await`. ([#84](https://github.com/AlixANNERAUD/micropython_rust/pull/84), [#85](https://github.com/AlixANNERAUD/micropython_rust/pull/85))
+- Feature `socket`: a script uses TCP and UDP. The program implements the new trait `Sockets` and decides each connection.
+  There is no `ssl`. ([#100](https://github.com/AlixANNERAUD/micropython_rust/pull/100), [#101](https://github.com/AlixANNERAUD/micropython_rust/pull/101), [#102](https://github.com/AlixANNERAUD/micropython_rust/pull/102))
+- Feature `interactive`: `Python::needs_more_lines` and `Python::execute_interactive`, for a Python prompt. ([#93](https://github.com/AlixANNERAUD/micropython_rust/pull/93))
+- Features `struct` and `collections`: the modules `struct` and `collections`, with `namedtuple`, `deque` and
+  `OrderedDict`. ([#77](https://github.com/AlixANNERAUD/micropython_rust/pull/77))
+- Features `array` and `binascii`: the modules `array` and `binascii`, and `memoryview`. ([#87](https://github.com/AlixANNERAUD/micropython_rust/pull/87))
+
+### Changed
+
+- **Breaking, only for `micropython-sys`:** the structure `Functions` has the new fields `module` and `socket`.
+  ([#57](https://github.com/AlixANNERAUD/micropython_rust/pull/57), [#100](https://github.com/AlixANNERAUD/micropython_rust/pull/100))
+- Very large code raises `SyntaxError: too complex to compile`, for example a call with 256 arguments. The page
+  [Limits](https://github.com/AlixANNERAUD/micropython_rust/blob/v0.3.0%2Bmicropython.1.29.0/documentation/reference/limits.md) gives each limit. ([#99](https://github.com/AlixANNERAUD/micropython_rust/pull/99))
+- `break` and `continue` in the `else` block of `async for` raise `SyntaxError`. ([#98](https://github.com/AlixANNERAUD/micropython_rust/pull/98))
+- More than 65,535 names in one interpreter raise `RuntimeError`. ([#73](https://github.com/AlixANNERAUD/micropython_rust/pull/73))
+- An instance of a class as an item of a `bytearray` raises `TypeError`, also for a subclass of `int`. ([#83](https://github.com/AlixANNERAUD/micropython_rust/pull/83))
+- `f(*x)` does not call `x.__len__`. ([#94](https://github.com/AlixANNERAUD/micropython_rust/pull/94))
+
+### Fixed
+
+Each of these faults could crash the program or damage its memory:
+
+- A call with `*` or `**` and an argument that changes or gives a wrong length. ([#94](https://github.com/AlixANNERAUD/micropython_rust/pull/94))
+- A repeated text, or a `join` or a `replace`, with a length that does not fit in a machine word. ([#94](https://github.com/AlixANNERAUD/micropython_rust/pull/94))
+- A `write` after a far `seek` of `BytesIO` or `StringIO`. ([#94](https://github.com/AlixANNERAUD/micropython_rust/pull/94))
+- A `bytearray` that grows while a function uses its items. ([#83](https://github.com/AlixANNERAUD/micropython_rust/pull/83))
+- A set that the script uses again after the `MemoryError` of `add`. ([#70](https://github.com/AlixANNERAUD/micropython_rust/pull/70))
+- A new name in a copy of the dictionary of a built-in module. ([#75](https://github.com/AlixANNERAUD/micropython_rust/pull/75))
+- A call with 256 arguments or more, and other counts that the bytecode cannot hold. ([#99](https://github.com/AlixANNERAUD/micropython_rust/pull/99))
+- `break` or `continue` in the `else` block of `async for`. ([#98](https://github.com/AlixANNERAUD/micropython_rust/pull/98))
+- Coroutines of the program that end their calls in the wrong order. This now stops the process with a trap. ([#60](https://github.com/AlixANNERAUD/micropython_rust/pull/60))
+
+These faults gave a wrong result:
+
+- After 65,535 names, a function could get the name of another variable. ([#73](https://github.com/AlixANNERAUD/micropython_rust/pull/73))
+- `[] * n` with a very large `n` did not end. ([#94](https://github.com/AlixANNERAUD/micropython_rust/pull/94))
+
 ## [0.2.0+micropython.1.29.0](https://github.com/AlixANNERAUD/micropython_rust/compare/v0.1.1...v0.2.0+micropython.1.29.0) - 2026-12-31
 
 The page [How to move from version 0.1 to version 0.2](https://github.com/AlixANNERAUD/micropython_rust/blob/v0.2.0%2Bmicropython.1.29.0/documentation/how-to/move-from-0.1-to-0.2.md) gives each change that a program

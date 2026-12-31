@@ -10,7 +10,7 @@
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
 
 > [!NOTE]
-> **Version 0.2.** The API can change before version 1.0.
+> **Version 0.3, with MicroPython 1.29.0.** The API can change before version 1.0.
 
 **Run Python scripts inside your Rust program. No `unsafe` to use the API, no operating system, no allocator needed.**
 `micropython` embeds the [MicroPython](https://micropython.org) interpreter in Rust firmware and applications. It is a
