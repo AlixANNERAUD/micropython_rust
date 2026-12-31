@@ -94,7 +94,7 @@
 //! | `bytecode` | [`Host::module`] can also give the output of `mpy-cross`. It enables `dynamic-modules` |
 //! | `struct` | Module `struct` |
 //! | `collections` | Module `collections`: `namedtuple`, `deque` and `OrderedDict` |
-//! | `asyncio` | Module `asyncio`: tasks of a script. It enables `bytecode`, `extended-language` and `time` |
+//! | `asyncio` | Module `asyncio`: tasks of a script, with streams if `socket` is on. It enables `bytecode`, `extended-language` and `time` |
 //! | `array` | Module `array` and `memoryview` |
 //! | `binascii` | Module `binascii` |
 //! | `interactive` | `Python::needs_more_lines` and `Python::execute_interactive`, for a Python prompt |

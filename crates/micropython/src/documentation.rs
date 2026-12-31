@@ -50,6 +50,10 @@ struct StopAScript;
 #[doc = include_str!("../documentation/how-to/run-several-tasks.md")]
 struct RunSeveralTasks;
 
+#[cfg(all(feature = "asyncio", feature = "socket"))]
+#[doc = include_str!("../documentation/how-to/use-connections-in-tasks.md")]
+struct UseConnectionsInTasks;
+
 #[cfg(feature = "interactive")]
 #[doc = include_str!("../documentation/how-to/offer-a-prompt.md")]
 struct OfferAPrompt;

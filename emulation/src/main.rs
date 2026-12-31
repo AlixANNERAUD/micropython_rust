@@ -920,6 +920,25 @@ print(address, s.sendto(b'data', address), s.recvfrom(9)[0])"
         Ok(())
     })?;
     check!(echo.output.bytes() == b"('2001:db8::1', 5000) 4 b'data'\n");
+
+    echo.output = Text::new();
+    interpreter.run(&mut echo, |python| {
+        ok!(python.execute(
+            "import asyncio
+async def main():
+    reader, writer = await asyncio.open_connection('example.com', 80)
+    writer.write(b'pong\\n')
+    await writer.drain()
+    print(await reader.readline())
+    writer.close()
+    await writer.wait_closed()
+    async with await asyncio.start_server(print, '', 5000):
+        pass
+asyncio.run(main())"
+        ));
+        Ok(())
+    })?;
+    check!(echo.output.bytes() == b"b'pong\\n'\n");
     Ok(())
 }
 
