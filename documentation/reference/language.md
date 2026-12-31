@@ -114,6 +114,20 @@ With `files`, these results also differ from CPython:
 - The time is 0 if the program does not know it, or if it does not fit: a 32-bit target needs `big-integers`. A size
   that does not fit raises `OverflowError`.
 - The program decides what `os.rename` does when the new path exists.
+- `socket.socket` is a function, not a class: no subclass, no `isinstance`, and no keyword argument. The family and the
+  protocol have no effect. An address is `(host, port)` only, with a port as an integer, also for IPv6.
+- `socket.getaddrinfo` does not resolve a name. It gives one entry with the same host and port.
+- A socket has `connect`, `send`, `sendall`, `recv`, `recv_into`, `settimeout`, `setblocking`, `setsockopt`, `makefile`,
+  `close`, `read`, `readinto`, `readline` and `write`. It works with `with`, but not with `for`. There is no
+  `gettimeout`, `shutdown` or `fileno`. `send` and `recv` take no flags. `setsockopt` accepts `SO_REUSEADDR` only, which
+  has no effect.
+- `read`, `readinto`, `readline` and `write` of a socket behave as in MicroPython: `read()` reads to the end of the
+  connection, `read(n)` waits for `n` bytes, and `write` sends all of the data. Without blocking, they give the part that
+  is ready, or `None`. `makefile` gives the socket itself, so `close` of its result closes the socket.
+- A timeout raises `OSError` with the number 110 (`ETIMEDOUT`). There is no `socket.timeout`, `socket.error` or
+  `TimeoutError`. The time is for one operation of the program, not for a complete `read` or `sendall`. After a timeout
+  in such a method, the data that it already received is lost. A host without a clock has no timeout.
+- A socket that the script does not close stays open until the program closes it, after `Interpreter::run`.
 
 ## Objects of the program
 
@@ -203,6 +217,7 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), also th
 | `os` | `files`, `random` or `environment` | `listdir`, `ilistdir`, `stat`, `mkdir`, `remove`, `rmdir`, `rename` (`files`), `urandom` (`random`), `getenv` (`environment`) |
 | `random` | `random` | `choice`, `getrandbits`, `randint`, `randrange`, `seed`. With `float` also `random` and `uniform` |
 | `time` | `time` | `sleep`, `sleep_ms`, `sleep_us`, `ticks_ms`, `ticks_us`, `ticks_cpu`, `ticks_add`, `ticks_diff`. With `big-integers` also `time` and `time_ns` |
+| `socket` | `socket` | `socket`, `getaddrinfo`, `AF_INET`, `AF_INET6`, `SOCK_STREAM`, `SOCK_DGRAM`, `SOL_SOCKET`, `SO_REUSEADDR` |
 | `struct` | `struct` | `calcsize`, `pack`, `pack_into`, `unpack`, `unpack_from` |
 | `sys` | `sys` | `argv`, `byteorder`, `exit`, `implementation`, `path`, `print_exception`, `version`, `version_info`. There is no `stdin`, `stdout`, `stderr`, `modules` or `platform` |
 
