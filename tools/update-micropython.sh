@@ -5,7 +5,7 @@
 # tools/update-micropython.sh --check
 # fails if the submodule is not at the commit of the release that the version of the crates
 # names, if the submodule has local changes, or if a file changed that the collector for WebAssembly
-# depends on. It needs the network if the tag is not there.
+# or the loader of bytecode depends on. It needs the network if the tag is not there.
 set -eu
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -80,6 +80,29 @@ Then compare them with the new text: the order of the search, each call of \`mp_
 and of \`mp_load_method_maybe\`, and their arguments. Then write the new hash in $0."
 }
 
+# With the feature `bytecode`, `build.rs` compiles this file with its own options, and gives new names to
+# two functions that it calls. After you read a change, write the new hash here:
+# git hash-object py/persistentcode.c
+#
+# The virtual machine takes an opcode that it does not have as a small integer, and its stack is then
+# wrong. `mpy-cross` makes each opcode, so no opcode can be absent. The list finds a new option that
+# removes one.
+check_bytecode() {
+  [ "$(git -C "$submodule" hash-object py/persistentcode.c)" = 5a22287c6d9ee4d335a580f068b681503cc313c4 ] ||
+    fail "py/persistentcode.c is not the version for which the feature \`bytecode\` was read.
+Read crates/micropython-sys/interface/bytecode.c. Then look in the new text for a function that calls
+itself without a check of the stack, for a call that runs Python code or the program, and for a new
+use of \`MICROPY_VFS_ROM\`. Then write the new hash in $0."
+  options="$(awk '/^ *#if/ { depth++; option[depth] = $0 }
+    /^ *#endif/ { depth-- }
+    /ENTRY\(MP_BC_/ { for (level = 1; level <= depth; level++) print option[level] }' \
+    "$submodule/py/vm.c" | sed 's/^ *//' | LC_ALL=C sort -u | tr '\n' ' ')"
+  [ "$options" = "#if MICROPY_OPT_COMPUTED_GOTO #if MICROPY_PY_BUILTINS_SET #if MICROPY_PY_BUILTINS_SLICE " ] ||
+    fail "These options of py/vm.c remove an opcode: $options
+Read \`mp_obj_new_slice\` in crates/micropython-sys/interface/bytecode.c. If an option is off without a
+feature, add it to \`traced\` in build.rs. Then write the new list in $0."
+}
+
 [ $# -eq 1 ] || fail "usage: $0 <tag> | --check"
 [ -e "$submodule/.git" ] || fail "no submodule. Run: git submodule update --init"
 [ -z "$(git -C "$submodule" status --porcelain)" ] || fail "the submodule has local changes"
@@ -104,6 +127,7 @@ if [ "$1" = "--check" ]; then
   check_collector
   check_tracebacks
   check_modules
+  check_bytecode
 else
   tag="$1"
   case "$tag" in
@@ -121,4 +145,5 @@ else
   git -C "$root" add "$path"
   echo "Updated to $tag. Compare interface/mpconfigport.h with the release notes, compare the"
   echo "file list of Cargo.toml with py/, then run: mise run check"
+  echo "Write the version of mpy-cross in tools/compile-bytecode.sh, and run it."
 fi
