@@ -470,14 +470,19 @@ fn main() {
     for object in checked.compile_intermediates() {
         build.object(object);
     }
-    // Each of these files needs its header of `interface/`, with this feature.
+    // Each of these files needs its header of `interface/`, with this feature or always.
     // `MICROPY_CPYTHON_COMPAT`, which `extended-methods` sets, adds a fault to two of them.
-    for (name, source, header) in [
-        ("EXTENDED_METHODS", "runtime.c", "star_import.h"),
-        ("EXTENDED_METHODS", "objstringio.c", "closed_string.h"),
-        ("IMPORT", "vstr.c", "path_error.h"),
+    for (needed, source, header) in [
+        (true, "map.c", "set_growth.h"),
+        (feature("EXTENDED_METHODS"), "runtime.c", "star_import.h"),
+        (
+            feature("EXTENDED_METHODS"),
+            "objstringio.c",
+            "closed_string.h",
+        ),
+        (feature("IMPORT"), "vstr.c", "path_error.h"),
     ] {
-        if feature(name) {
+        if needed {
             others.retain(|path| !path.ends_with(source));
             let mut corrected = build.clone();
             corrected

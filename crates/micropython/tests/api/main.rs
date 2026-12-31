@@ -2,6 +2,7 @@
 
 #[cfg(feature = "bytecode")]
 mod bytecode;
+mod class;
 mod classes;
 mod common;
 mod conversions;
