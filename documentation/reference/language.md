@@ -112,6 +112,20 @@ With `files`, these results also differ from CPython:
   that does not fit raises `OverflowError`.
 - The program decides what `os.rename` does when the new path exists.
 
+## Objects of the program
+
+Your program can give a script [objects with methods](../how-to/give-objects-to-scripts.md). A script reads their
+methods and constants, and it can use them with `with` and `for` if their class has `__enter__` and `__exit__`, or
+`__next__`. With `extended-language`, `async with` calls `__aenter__` and `__aexit__`, and `async for` calls
+`__aiter__` and `__anext__`. `yield from` also calls the methods `close`, `throw` and `send` of an object. A script thus
+calls `close` without a line that says so. These objects differ from an object of a Python class:
+
+- A script cannot change an attribute (`AttributeError`), and it cannot make an object or a subclass (`TypeError`).
+- There is no `len()`, index, call, arithmetic or order comparison. Two objects are equal only if they are the same
+  object.
+- `type(x)` gives the same type for each class of the program, so `isinstance` cannot test the class. The name of the
+  type is `object`. `str(x)` gives `<name>`, with the name of the class.
+
 ## Special methods
 
 MicroPython calls these methods of a class: `__str__`, `__repr__`, `__len__`, `__bool__`, `__hash__`, `__eq__`,
