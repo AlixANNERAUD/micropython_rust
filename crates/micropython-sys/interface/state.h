@@ -36,6 +36,10 @@ typedef struct {
     // The number of calls of `micropython_enter`.
     uint32_t run;
     #endif
+    #if MICROPYTHON_FEATURE_ASYNCIO
+    // The number of outermost operations of Rust.
+    uint32_t operation;
+    #endif
     // The parser reads the file with the number `file`, or `os` reads the directory with this number.
     bool file_open;
     uint32_t file;

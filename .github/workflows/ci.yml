@@ -106,6 +106,9 @@ jobs:
           - name: collections
             key: collections
             command: mise run test -- --features collections
+          - name: asyncio
+            key: asyncio
+            command: mise run test -- --features asyncio
           - name: all features
             key: all-features
             command: mise run test-all-features

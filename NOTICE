@@ -10,8 +10,12 @@ authors. It is a Git submodule: the official MicroPython repository
 not change its files. They keep their own licenses.
 
 The package of the micropython-sys crate contains a part of these files: files of
-py/, extmod/, lib/libm/ and shared/readline/, and the file LICENSE. The notices
-below are for this part. The submodule has other files with other licenses.
+py/, extmod/, lib/libm/ and shared/readline/, and the file LICENSE. The items 1
+to 4 below are for this part. The submodule has other files with other licenses.
+
+The package of the micropython crate contains python/asyncio.py and its compiled
+form python/asyncio.mpy. This project made asyncio.py from files of
+extmod/asyncio/ of MicroPython (item 5).
 
 
 1. MicroPython (py/, extmod/, shared/readline/, lib/libm/math.c)
@@ -84,3 +88,11 @@ below are for this part. The submodule has other files with other licenses.
 
 4. thumb_vfp_sqrtf.c (lib/libm/) has no notice of its own. It is part of
    MicroPython (item 1).
+
+
+5. The module asyncio (crates/micropython/python/asyncio.py and asyncio.mpy)
+   https://github.com/micropython/micropython, directory extmod/asyncio/
+
+   License: MIT. The permission notice is the same as in LICENSE-MIT.
+
+   Copyright (c) 2019-2022 Damien P. George

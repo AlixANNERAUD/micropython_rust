@@ -1,5 +1,7 @@
 //! Tests of the safe API, one module for each topic.
 
+#[cfg(feature = "asyncio")]
+mod asyncio;
 #[cfg(feature = "bytecode")]
 mod bytecode;
 mod class;
