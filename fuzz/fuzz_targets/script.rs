@@ -11,7 +11,7 @@
 use core::fmt::{self, Write};
 use core::mem::MaybeUninit;
 use core::ops::ControlFlow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use libfuzzer_sys::fuzz_target;
 use micropython::*;
@@ -31,8 +31,12 @@ struct Script<'input> {
     source: &'input [u8],
     input: &'input [u8],
     files: HashMap<String, Vec<u8>>,
+    /// The directories that the script made. The tree is flat: each directory is empty.
+    directories: HashSet<String>,
     /// The path and the position of each open file.
     open: HashMap<u32, (String, usize)>,
+    /// The names that each open directory did not give yet.
+    listings: HashMap<u32, Vec<String>>,
     opened: u32,
     polls: u32,
     clock: u64,
@@ -90,18 +94,23 @@ impl Host for Script<'_> {
 impl Script<'_> {
     fn open_file(&mut self, file: FileNumber) -> Result<(&mut Vec<u8>, &mut usize), ErrorNumber> {
         let (path, position) = self.open.get_mut(&file.0).expect("the file is not open");
-        let content = self.files.get_mut(path).expect("no script removes a file");
+        // A script can remove or rename a file that is open.
+        let content = self.files.get_mut(path).ok_or(ErrorNumber::NOT_FOUND)?;
         Ok((content, position))
     }
 }
 
 impl Files for Script<'_> {
     fn status(&mut self, path: &str) -> Result<Status, ErrorNumber> {
-        let content = self.files.get(path).ok_or(ErrorNumber::NOT_FOUND)?;
+        let (kind, size) = match self.files.get(path) {
+            Some(content) => (PathKind::File, content.len() as u64),
+            None if self.directories.contains(path) => (PathKind::Directory, 0),
+            None => return Err(ErrorNumber::NOT_FOUND),
+        };
         Ok(Status {
-            kind: PathKind::File,
-            size: content.len() as u64,
-            modified: None,
+            kind,
+            size,
+            modified: self.source.first().map(|&byte| u64::from(byte) << 56),
         })
     }
 
@@ -136,7 +145,9 @@ impl Files for Script<'_> {
     }
 
     fn close(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
-        self.open.remove(&file.0).expect("the file is not open");
+        let was_open =
+            self.open.remove(&file.0).is_some() || self.listings.remove(&file.0).is_some();
+        assert!(was_open, "the file is not open");
         Ok(())
     }
 
@@ -166,6 +177,57 @@ impl Files for Script<'_> {
 
     fn flush(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
         self.open_file(file).map(drop)
+    }
+
+    fn open_directory(&mut self, _: &str) -> Result<FileNumber, ErrorNumber> {
+        let names = self
+            .files
+            .keys()
+            .chain(&self.directories)
+            .cloned()
+            .collect();
+        self.opened += 1;
+        self.listings.insert(self.opened, names);
+        Ok(FileNumber(self.opened))
+    }
+
+    fn next_entry(
+        &mut self,
+        directory: FileNumber,
+        name: &mut [u8],
+    ) -> Result<Option<(usize, PathKind)>, ErrorNumber> {
+        let names = self.listings.get_mut(&directory.0).expect("not open");
+        let Some(text) = names.pop() else {
+            return Ok(None);
+        };
+        // The length of a name that does not fit is not correct.
+        let count = text.len().min(name.len());
+        name[..count].copy_from_slice(&text.as_bytes()[..count]);
+        Ok(Some((text.len(), PathKind::File)))
+    }
+
+    fn create_directory(&mut self, path: &str) -> Result<(), ErrorNumber> {
+        let is_full = self.directories.len() >= MOST_FILES;
+        if is_full || self.files.contains_key(path) || !self.directories.insert(path.to_owned()) {
+            return Err(ErrorNumber(17));
+        }
+        Ok(())
+    }
+
+    fn remove_file(&mut self, path: &str) -> Result<(), ErrorNumber> {
+        self.files.remove(path).ok_or(ErrorNumber::NOT_FOUND)?;
+        Ok(())
+    }
+
+    fn remove_directory(&mut self, path: &str) -> Result<(), ErrorNumber> {
+        let removed = self.directories.remove(path);
+        removed.then_some(()).ok_or(ErrorNumber::NOT_FOUND)
+    }
+
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), ErrorNumber> {
+        let content = self.files.remove(from).ok_or(ErrorNumber::NOT_FOUND)?;
+        self.files.insert(to.to_owned(), content);
+        Ok(())
     }
 }
 
@@ -278,7 +340,9 @@ fuzz_target!(|data: &[u8]| {
         source,
         input: source,
         files: HashMap::from([("module.py".to_owned(), source.to_vec())]),
+        directories: HashSet::new(),
         open: HashMap::new(),
+        listings: HashMap::new(),
         opened: 0,
         polls: POLLS,
         clock: 0,
