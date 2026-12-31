@@ -1,6 +1,7 @@
 # How to let a script open files
 
-A script can call `open`, and read and write the files that your program supplies.
+A script can call `open`, and read and write the files that your program supplies. With the functions of the module
+`os`, it can also list, make, remove and rename them.
 
 Two rules apply to each script:
 
@@ -45,7 +46,7 @@ impl Host for Log {
 }
 
 impl Files for Log {
-    // Only `import` calls this function.
+    // `import` and `os.stat` call this function.
     fn status(&mut self, _: &str) -> Result<Status, ErrorNumber> {
         Err(ErrorNumber::NOT_FOUND)
     }
@@ -125,27 +126,54 @@ The interpreter checks the mode of an open file: `write` receives no call for a 
 `write`, `seek` and `flush` have a default. If your files cannot change, do not implement `write`, and refuse a mode for
 which `OpenMode::write` is true.
 
-## 3. Close the files that stay open
+## 3. Give the functions of `os`
 
-After a stop or an exception, a script can leave files open. When `Interpreter::run` returns, close all of them.
+Each function of the module `os` calls one function of `Files`. Implement the ones that your script needs:
 
-## 4. Check the paths
+| In the script | Functions of `Files` | Without them |
+| --- | --- | --- |
+| `os.stat` | `status` | It is required |
+| `os.listdir`, `os.ilistdir` | `open_directory`, `next_entry`, `close` | `OSError` 95 |
+| `os.mkdir`, `os.rmdir` | `create_directory`, `remove_directory` | `OSError` 30 |
+| `os.remove`, `os.rename` | `remove_file`, `rename` | `OSError` 30 |
+
+`next_entry` writes one name to the buffer, and gives its length and `PathKind`. `None` is the end. Do not give `.` and
+`..`. `close` receives the numbers of files and of directories. Give each open file and each open directory a different
+number.
+
+The interpreter closes each directory before the function of the script returns, also after an error. A script cannot
+keep one open. After a stop, the interpreter calls `close` one time: a directory stays open if `close` then gives
+`NOT_READY`.
+
+## 4. Close what stays open
+
+A script can leave files open, also after an exception. A stop can leave a directory open. When `Interpreter::run`
+returns, close all files and directories that are still open.
+
+## 5. Check the paths
 
 A script chooses each path and each mode. If your program opens files of a file system, check the path before you open
-it: see [how to import files](import-files.md#3-refuse-paths-that-the-script-must-not-read). A script that can write can
-also fill the storage. The crate does not limit the size of a file.
+it: see [how to import files](import-files.md#3-refuse-paths-that-the-script-must-not-read). Check also the paths of
+`status`, `open_directory` and each function that changes a file. A script that can write can also fill the storage.
+The crate does not limit the size of a file.
 
 ## If a file is not ready
 
 Give `ErrorNumber::NOT_READY`. The interpreter then calls `Host::poll`, and calls the function again. A script that waits
 for a file thus does not prevent [a stop](stop-a-script.md).
 
+After an interrupt or a stop, the interpreter does not repeat the call. The next call can have other arguments. Do not
+give it the result of the operation that waited. If this operation opened a file or a directory, close it. Only `close` and the
+calls of an `import` continue after an interrupt.
+
 ## Result
 
 - `open` accepts the modes `r`, `w`, `a` and `x`, each with `b` and `+` if necessary.
 - `read`, `readinto`, `readline`, `readlines`, `write`, `seek`, `tell`, `flush`, `close`, `for` and `with` work. See
   [the differences from CPython](../reference/language.md#behaviour-that-differs).
+- `os.listdir`, `os.ilistdir`, `os.stat`, `os.mkdir`, `os.remove`, `os.rmdir` and `os.rename` work.
 - An error of your functions raises `OSError` with its number.
 - The feature `import` uses the same trait, and also calls `status`.
 
-The example `desktop` in `crates/micropython/examples/` opens files of the file system. It does not check the paths.
+The example `desktop` in `crates/micropython/examples/` implements all functions for the file system. It does not check
+the paths.

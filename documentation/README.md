@@ -13,7 +13,7 @@ The API reference is on [docs.rs](https://docs.rs/micropython). These pages add 
 - [Run a script file and import other files](how-to/import-files.md)
 - [Let a script open files](how-to/give-files-to-scripts.md)
 - [Write a Python module in Rust](how-to/write-a-module.md)
-- [Stop a script or run other tasks](how-to/stop-a-script.md)
+- [Stop or interrupt a script, or run other tasks](how-to/stop-a-script.md)
 - [Handle errors](how-to/handle-errors.md)
 - [Choose the heap and the stack](how-to/choose-heap-and-stack.md)
 - [Recover a lost interpreter](how-to/recover-a-lost-interpreter.md)

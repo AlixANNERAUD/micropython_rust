@@ -6,8 +6,8 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 
 | Feature | What it adds | Added flash, `thumbv7em-none-eabihf` (bytes) |
 | --- | --- | --- |
-| `import` | `import` of Python files that the host supplies, and `Python::run_file` | 1,408 |
-| `files` | The function `open`, the object of an open file, and the module `io` | 3,752 |
+| `import` | `import` of Python files that the host supplies, and `Python::run_file` | 2,586 |
+| `files` | The function `open`, the object of an open file, the module `io`, and the module `os` with its functions for files and directories | 6,108 |
 | `float` | `float` in single precision, and the `/` operator | 6,768 |
 | `big-integers` | Integers of any size | 5,068 |
 | `extended-language` | Slices, f-strings, `%` with strings, `bytearray`, `async`, `await` and `:=` | 7,092 |

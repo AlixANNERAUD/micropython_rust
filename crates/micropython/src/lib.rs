@@ -77,7 +77,7 @@
 //! | Feature | Python |
 //! | --- | --- |
 //! | `import` | `import` of files, and `Python::run_file` |
-//! | `files` | Function `open` and the object of an open file, and module `io` |
+//! | `files` | Function `open` and the object of an open file, module `io`, and functions of `os` for files and directories |
 //! | `float` | `float` |
 //! | `big-integers` | Integers of any size |
 //! | `json` | Module `json` |
