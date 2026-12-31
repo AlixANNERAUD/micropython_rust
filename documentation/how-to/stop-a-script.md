@@ -118,6 +118,19 @@ A script can catch each interrupt and continue. Give `Control::Stop` if the scri
 `read_input` must not wait for a long time, because `poll` does not run during the call. If no byte is there, wait for
 some milliseconds at most and give `Input::NotReady`. The interpreter then calls `poll`, and calls `read_input` again.
 
+## Stop or interrupt a script during a long sleep
+
+By default, one call of `sleep` asks for at most 10 milliseconds, and `poll` follows each call. A program that can end
+a wait at the time of the request can use fewer, longer calls:
+
+1. Set `Limits::sleep_interval` to a larger number of microseconds.
+2. In `sleep`, wait for the time or for the request. Return at the first of the two.
+3. Give `Control::Stop` or `Control::Interrupt` in the next call of `poll`.
+4. Implement `Host::monotonic` with a clock that moves.
+
+Step 4 is necessary. Until the clock moves, the interpreter counts the time that it asked for. If `sleep` returns early
+for another reason, a sleep without a clock is thus shorter than the script asked for.
+
 ## Run other tasks
 
 `poll` and `sleep` are normal functions, not `async` functions. To run other tasks during a script, run the

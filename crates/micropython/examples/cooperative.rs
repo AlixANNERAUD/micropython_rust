@@ -69,6 +69,7 @@ fn main() {
         let limits = Limits {
             stack: 256 * 1024,
             poll_interval: 100,
+            ..Limits::default()
         };
         let mut interpreter =
             Interpreter::new(&mut heap, limits).expect("no other interpreter is active");

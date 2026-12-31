@@ -510,7 +510,7 @@ pub fn run<R>(host: &mut Host, stack_limit: usize, program: impl FnOnce() -> R) 
     let host: *mut Host = host;
     // SAFETY: The table is static, the host is valid until `leave`, and this address is above the
     // C frames, because the closure runs in a function that is not inlined.
-    unsafe { micropython_enter(&FUNCTIONS, host.cast(), top, stack_limit, interval) };
+    unsafe { micropython_enter(&FUNCTIONS, host.cast(), top, stack_limit, interval, 10_000) };
     let result = isolate(program);
     // SAFETY: The program returned, and its handles are gone.
     unsafe { micropython_leave() };

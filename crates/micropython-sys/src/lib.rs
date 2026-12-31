@@ -202,6 +202,7 @@ unsafe extern "C" {
         stack_top: *mut c_void,
         stack_limit: usize,
         poll_interval: u32,
+        sleep_interval: u32,
     );
     /// Remove all cells.
     pub fn micropython_leave();

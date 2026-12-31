@@ -380,7 +380,7 @@ void micropython_stop(void) {
     #endif
 }
 
-void micropython_enter(const micropython_functions_t *functions, void *host, void *stack_top, size_t stack_limit, uint32_t poll_interval) {
+void micropython_enter(const micropython_functions_t *functions, void *host, void *stack_top, size_t stack_limit, uint32_t poll_interval, uint32_t sleep_interval) {
     micropython_state.functions = functions;
     micropython_state.host = host;
     #if MICROPYTHON_FEATURE_FILES
@@ -388,6 +388,12 @@ void micropython_enter(const micropython_functions_t *functions, void *host, voi
     #endif
     micropython_state.poll_interval = poll_interval;
     micropython_state.poll_count = 0;
+    #if MICROPY_PY_TIME
+    // With 0, a host without a clock does not end a sleep.
+    micropython_state.sleep_interval = MAX(sleep_interval, 1);
+    #else
+    (void)sleep_interval;
+    #endif
     // The lost call stopped at any place, for example while a dictionary grows. Its jump points and
     // its open file also stay. Only `micropython_start` ends this state.
     // On WebAssembly, JavaScript can also catch an error of the engine, for example `RangeError` for

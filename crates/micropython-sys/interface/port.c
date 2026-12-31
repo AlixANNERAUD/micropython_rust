@@ -279,9 +279,6 @@ int micropython_read_line(vstr_t *line, const char *prompt) {
 
 #if MICROPY_PY_TIME
 
-// The longest time without a call of `poll` during a sleep.
-#define SLEEP_SLICE_MICROSECONDS (10000)
-
 static void sleep_microseconds(uint64_t microseconds) {
     uint64_t start = HOST(monotonic);
     uint64_t requested = 0;
@@ -289,7 +286,7 @@ static void sleep_microseconds(uint64_t microseconds) {
     // The host asked for the interrupt before the sleep, for example during a `print`.
     micropython_raise_interrupt();
     do {
-        uint32_t slice = MIN(microseconds - passed, SLEEP_SLICE_MICROSECONDS);
+        uint32_t slice = MIN(microseconds - passed, micropython_state.sleep_interval);
         HOST(sleep, slice);
         requested += slice;
         check_poll();
