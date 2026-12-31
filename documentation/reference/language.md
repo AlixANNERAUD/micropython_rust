@@ -274,31 +274,32 @@ The module `struct` differs from CPython:
 `bytearray`, `array` and `memoryview` differ from CPython:
 
 - The type codes are `b`, `B`, `h`, `H`, `i`, `I`, `l`, `L`, `q`, `Q`, `f` and `d`. An array with `q` or `Q` needs
-  `big-integers`, and one with `f` or `d` needs `float`. Without the feature, it keeps no value and each item reads 0.
+  `big-integers`, and one with `f` or `d` needs `float`. Without the feature, it raises `ValueError`.
 - An item that is too large loses its high bits, with no `OverflowError`.
 - An item must not be an instance of a class, also not of a subclass of `int` or `float`: `TypeError`.
 - An array has `append`, `extend`, `+`, `+=`, comparisons, `len`, an index and iteration. There is no `del`, `insert`,
-  `pop`, `tolist`, `typecode` or `itemsize`, and `in` does not search for a number. A comparison of two arrays with
-  different type codes, or with `f` or `d`, raises `NotImplementedError`.
+  `pop`, `tolist`, `typecode` or `itemsize`, and `in` does not search for a number.
+- `<`, `<=`, `>` and `>=` work only for unsigned items. `==` compares the bytes of two arrays whose type codes differ
+  only in sign, so `array.array('b', [-1]) == array.array('B', [255])`. Each other comparison of different type codes,
+  and each comparison with `f` or `d`, raises `NotImplementedError`.
 - Slices need `extended-language`, and they have no step. A slice assignment also needs the feature `array`. It takes
   a `bytearray`, an `array` or a `memoryview` with items of the same size, or `bytes` for items of one byte. If the
   value is a view of the array that changes, the result can differ from CPython.
+- `format` of a `bytearray` raises `TypeError`. The method exists because `bytes` and `bytearray` share their methods.
 - A `memoryview` has an index, slices, `len`, iteration and, with `binascii`, `hex`. There is no `cast`, `tolist`,
   `format` or `itemsize`. It also takes a `str`.
 - A view does not prevent the growth of its array, and there is no `BufferError`. After the growth, the view can keep
   the old items: a change of the one then does not show in the other. A view also keeps its length when a slice
   assignment makes the array shorter.
+- A second call of `__init__` of `memoryview` for one instance of a subclass raises `TypeError`.
 
 The module `binascii` differs from CPython:
 
 - An error raises `ValueError` or `TypeError`. There is no `binascii.Error`.
-- `b2a_base64` takes the keyword argument `newline`. `a2b_base64` takes no keyword argument.
-- `hexlify` takes a `str` as separator and uses its first character only. It has no number of bytes for each group.
-
-`bytearray` differs from CPython:
-
-- An item must not be an instance of a class, also not of a subclass of `int`: `TypeError`.
-- `format` raises `TypeError`. The method exists because `bytes` and `bytearray` share their methods.
+- `a2b_base64` takes no keyword argument.
+- `hexlify` uses only the first byte of the separator, so use one ASCII character. An empty separator writes a byte
+  of value 0. There is no number of bytes for each group.
+- `unhexlify` accepts spaces between the pairs of digits.
 
 The module `collections` differs from CPython:
 
