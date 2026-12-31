@@ -60,6 +60,20 @@ Read \`micropython_add_traceback\` in crates/micropython-sys/interface/interface
 that a script can raise, add the file to \`tracebacks\` in build.rs. Then write the new list in $0."
 }
 
+# `build.rs` gives new names to two functions in `py/builtinimport.c`: `micropython_find_module` asks
+# the program for a module, and `micropython_load_path` reads `__path__`.
+check_modules() {
+  files="$(cd "$submodule" && grep -rlw mp_module_get_builtin --include='*.c' py extmod shared |
+    LC_ALL=C sort | tr '\n' ' ')"
+  [ "$files" = "py/builtinimport.c py/objmodule.c " ] ||
+    fail "These files look for a built-in module: $files
+Read \`micropython_find_module\` in crates/micropython-sys/interface/interface.c. If a new file does an
+\`import\`, add it to the renamed files in build.rs. Then write the new list in $0."
+  [ "$(grep -cw mp_load_method_maybe "$submodule/py/builtinimport.c")" = 1 ] ||
+    fail "py/builtinimport.c calls mp_load_method_maybe at another number of places than one.
+Read \`micropython_load_path\` in crates/micropython-sys/interface/interface.c."
+}
+
 [ $# -eq 1 ] || fail "usage: $0 <tag> | --check"
 [ -e "$submodule/.git" ] || fail "no submodule. Run: git submodule update --init"
 [ -z "$(git -C "$submodule" status --porcelain)" ] || fail "the submodule has local changes"
@@ -83,6 +97,7 @@ if [ "$1" = "--check" ]; then
   echo "The submodule is at $tag."
   check_collector
   check_tracebacks
+  check_modules
 else
   tag="$1"
   case "$tag" in

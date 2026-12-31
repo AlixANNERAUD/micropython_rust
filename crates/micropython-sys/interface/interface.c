@@ -559,6 +559,57 @@ void micropython_forget_incomplete_modules(void) {
     }
 }
 
+// A module whose names come from a table of the program. Each step can raise, so `import` finds the
+// module only when it is complete.
+static mp_obj_t add_module(qstr name, const void *table) {
+    mp_module_context_t *module = mp_obj_malloc(mp_module_context_t, &mp_type_module);
+    mp_obj_t globals = mp_obj_new_dict(2);
+    module->module.globals = MP_OBJ_TO_PTR(globals);
+    mp_obj_dict_store(globals, MP_OBJ_NEW_QSTR(MP_QSTR___name__), MP_OBJ_NEW_QSTR(name));
+    mp_obj_dict_store(globals, MP_OBJ_NEW_QSTR(MP_QSTR___getattr__), new_rust_object(&table_type, table));
+    mp_obj_dict_store(MP_OBJ_FROM_PTR(&MP_STATE_VM(mp_loaded_modules_dict)), MP_OBJ_NEW_QSTR(name), MP_OBJ_FROM_PTR(module));
+    return MP_OBJ_FROM_PTR(module);
+}
+
+// The build script gives this name to the calls of `mp_module_get_builtin` in `builtinimport.c`.
+// A name that is not a built-in module can be a module of the program.
+mp_obj_t micropython_find_module(qstr name, bool extensible) {
+    mp_obj_t builtin = mp_module_get_builtin(name, extensible);
+    // A file comes before an extensible built-in module, so the host gets no such name.
+    if (builtin != MP_OBJ_NULL || extensible || mp_module_get_builtin(name, true) != MP_OBJ_NULL) {
+        return builtin;
+    }
+    #if MICROPY_ENABLE_EXTERNAL_IMPORT && MICROPY_PY_SYS
+    // MicroPython does not look in the loaded modules if `sys.path` is empty. A module of the program
+    // has a table. A module of a file stays hidden.
+    mp_map_elem_t *elem = mp_map_lookup(&MP_STATE_VM(mp_loaded_modules_dict).map, MP_OBJ_NEW_QSTR(name), MP_MAP_LOOKUP);
+    if (elem != NULL) {
+        mp_map_t *globals = &mp_obj_module_get_globals(elem->value)->map;
+        mp_map_elem_t *table = mp_map_lookup(globals, MP_OBJ_NEW_QSTR(MP_QSTR___getattr__), MP_MAP_LOOKUP);
+        if (table != NULL && mp_obj_is_type(table->value, &table_type)) {
+            return elem->value;
+        }
+    }
+    #endif
+    size_t length;
+    const byte *text = qstr_data(name, &length);
+    const void *data;
+    size_t data_length;
+    if (HOST(module, text, length, &data, &data_length) == MICROPYTHON_MODULE_NONE) {
+        return MP_OBJ_NULL;
+    }
+    return add_module(name, data);
+}
+
+#if MICROPY_ENABLE_EXTERNAL_IMPORT
+// The build script gives this name to the call of `mp_load_method_maybe` in `builtinimport.c`, which
+// reads `__path__` of the parent of a dotted name. A module with a table raises `AttributeError` for
+// it, and the script must get `ImportError`.
+void micropython_load_path(mp_obj_t module, qstr name, mp_obj_t *dest) {
+    mp_load_method_protected(module, name, dest, false);
+}
+#endif
+
 static mp_obj_t new_module_body(const request_t *request) {
     qstr name = qstr_from_strn(request->data, request->length);
     micropython_forget_incomplete_modules();
@@ -567,13 +618,7 @@ static mp_obj_t new_module_body(const request_t *request) {
         || mp_module_get_builtin(name, true) != MP_OBJ_NULL) {
         mp_raise_ValueError(MP_ERROR_TEXT("module exists"));
     }
-    // Make the complete module before `import` can find it, because each step can raise.
-    mp_module_context_t *module = mp_obj_malloc(mp_module_context_t, &mp_type_module);
-    mp_obj_t globals = mp_obj_new_dict(2);
-    module->module.globals = MP_OBJ_TO_PTR(globals);
-    mp_obj_dict_store(globals, MP_OBJ_NEW_QSTR(MP_QSTR___name__), MP_OBJ_NEW_QSTR(name));
-    mp_obj_dict_store(globals, MP_OBJ_NEW_QSTR(MP_QSTR___getattr__), new_rust_object(&table_type, request->value));
-    mp_obj_dict_store(MP_OBJ_FROM_PTR(&MP_STATE_VM(mp_loaded_modules_dict)), MP_OBJ_NEW_QSTR(name), MP_OBJ_FROM_PTR(module));
+    add_module(name, request->value);
     return MP_OBJ_NULL;
 }
 

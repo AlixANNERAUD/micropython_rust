@@ -56,6 +56,8 @@ No lock and no critical section is held during a call to `Host`. Each `Host` fun
 
 A `Module` is a constant table of names and values. It stays in flash. The interpreter allocates one module object with a `__getattr__` function that searches the table. It creates a function object when a script reads the name. With 140 functions, a small script that calls one of them needs a heap of 1.6 KB on Cortex-M4. If it stores all 140 functions in an object first, it needs 22.6 KB (`emulation/src/bin/table.rs`). Rust does not know the layout of a MicroPython structure. There is no registration of single functions at run time, because no test showed a need for it.
 
+**Modules at an import.** `Host::module` gives a table for a name that is not loaded. MicroPython has no function for this. The build script therefore renames two calls of `py/builtinimport.c`. The call that looks for a built-in module goes to `micropython_find_module`: it asks the program after the built-in modules and before the files. A module is complete before the loaded modules have its name, so a full heap leaves no part of it. With an empty `sys.path`, MicroPython does not look in the loaded modules, so this function returns a loaded module that has a table. The call that reads `__path__` for a dotted name goes to `micropython_load_path`, because a table raises `AttributeError` for this name and the script must get `ImportError`. A program that registers no module and does not use `Host::module` also contains this code, because the linker cannot know that the function always gives `None`.
+
 ## WebAssembly
 
 The target is `wasm32-unknown-unknown`, with Clang 19 or later and no C library. Two properties of WebAssembly need another design than the other targets.

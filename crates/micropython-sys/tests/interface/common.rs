@@ -260,9 +260,19 @@ pub static FUNCTIONS: Functions = Functions {
     lookup,
     random,
     environment_variable,
+    module,
 };
 
 // No test of this crate reads the values: the tests of `micropython` do.
+extern "C" fn module(
+    _: *mut c_void,
+    _: *const u8,
+    _: usize,
+    _: *mut *const c_void,
+    _: *mut usize,
+) -> i32 {
+    MODULE_NONE
+}
 extern "C" fn random(_: *mut c_void, _: *mut u8, _: usize) -> i32 {
     0
 }

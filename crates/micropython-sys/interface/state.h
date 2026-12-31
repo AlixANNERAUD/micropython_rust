@@ -94,6 +94,10 @@ void micropython_random_reset(void);
 void micropython_add_traceback(mp_obj_t exception, qstr file, size_t line, qstr function);
 void micropython_get_traceback(mp_obj_t exception, size_t *count, size_t **values);
 
+// The functions for modules that `builtinimport.c` calls. See `interface.c`.
+mp_obj_t micropython_find_module(qstr name, bool extensible);
+void micropython_load_path(mp_obj_t module, qstr name, mp_obj_t *dest);
+
 // Keep a heap block alive until this line. The collector finds a block only by the address of its
 // start. After the last use of that address, the compiler can drop it, although the program still
 // uses an address inside the block.

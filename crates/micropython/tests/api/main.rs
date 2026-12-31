@@ -19,6 +19,7 @@ mod memory;
 mod memory_place;
 #[cfg(feature = "extended-methods")]
 mod methods;
+mod module_source;
 mod modules;
 #[cfg(feature = "files")]
 mod open;

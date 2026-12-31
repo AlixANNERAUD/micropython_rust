@@ -24,6 +24,9 @@ struct GiveFilesToScripts;
 #[doc = include_str!("../documentation/how-to/write-a-module.md")]
 struct WriteAModule;
 
+#[doc = include_str!("../documentation/how-to/load-modules-on-demand.md")]
+struct LoadModulesOnDemand;
+
 #[doc = include_str!("../documentation/how-to/handle-errors.md")]
 struct HandleErrors;
 
