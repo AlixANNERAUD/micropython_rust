@@ -417,9 +417,11 @@ fn results_of_the_host() {
 #[test]
 fn full_heap() {
     let mut host = Disk::new(&[("a", "text")]);
-    // Each error releases one object, so `open` fails at each of its allocations.
-    let script = "held = f = None\nfiles = turns = 0\ntry:\n  while True: held = [held]\nexcept MemoryError: pass\n\
-                  while turns < 60:\n  turns += 1\n  try:\n    with open('a') as f: files += 1\n  except MemoryError:\n    if held: held = held[0]\n\
+    // Each error releases one object, so `open` fails at each of its allocations. No object refers to
+    // another one: an old address in the stack can then keep only one object.
+    let script = "held = [None] * 2000\nf = None\ncount = files = turns = 0\n\
+                  try:\n  while True:\n    held[count] = [count]\n    count += 1\nexcept MemoryError: pass\n\
+                  while turns < 60:\n  turns += 1\n  try:\n    with open('a') as f: files += 1\n  except MemoryError:\n    count -= 1\n    held[count] = None\n\
                   held = None\nprint(files > 0)";
     assert_eq!(output(&mut host, script), "True\n");
     assert!(host.calls.len() < 2 * 60, "the heap was never full");
