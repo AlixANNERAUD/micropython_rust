@@ -55,7 +55,8 @@ pub enum Control {
     /// Each `finally` block that is active, and each `__exit__` and `__aexit__`, then runs. An interrupt
     /// can also come during such a clean-up, and it then skips the rest of it. This occurs if the
     /// clean-up contains one of the places above, for example a loop or a call of a Python function. The
-    /// start of `__exit__` and `__aexit__` is not such a place.
+    /// start of a function with the name `__exit__` or `__aexit__` is not such a place. The wrapper of a
+    /// decorator, a `lambda` and `__exit__ = release` have another name.
     ///
     /// All interrupts use one exception object. A second interrupt changes the traceback of an earlier
     /// `KeyboardInterrupt` that the program still holds as an [`Error`](crate::Error).
@@ -151,7 +152,8 @@ pub trait Host {
     /// each `random.seed()` without a number. The generator of the module is not for cryptography.
     ///
     /// [`ErrorNumber::NOT_READY`] has the same effect as for [`Files`]: the interpreter calls
-    /// [`poll`](Host::poll), then this function again. Another error raises `OSError` in the script.
+    /// [`poll`](Host::poll), then this function again if no interrupt or stop came. Another error raises
+    /// `OSError` in the script.
     ///
     /// The default gives [`ErrorNumber::NOT_SUPPORTED`]. A script can still call `random.seed` with a
     /// number.

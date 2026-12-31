@@ -81,7 +81,7 @@ fn main() -> Result<(), SetupError> {
 | Memory | One buffer that you supply, and a part of the stack that you limit. No global allocator |
 | Build | Cargo and a C compiler for your target. No Python, `make`, `bindgen` or network |
 | Input and output | Only through your `Host` implementation: text, files, clocks and sleep |
-| Control | The interpreter calls your `poll` function while a script runs. It can stop the script, but not in the middle of one long operation in C, such as a sort of a large list |
+| Control | The interpreter calls your `poll` function while a script runs. It can stop the script or raise `KeyboardInterrupt` in it, but not in the middle of one long operation in C, such as a sort of a large list |
 | Targets | Cortex-M, RISC-V, Xtensa (ESP32), WebAssembly and Linux. Microcontrollers are tested in emulation only, not on real hardware. Cortex-M0+ and Cortex-M33 are only built. Safari is not tested. A program for a web page needs `unsafe` to declare its imports and exports. See [the status of each target](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/reference/targets.md) |
 
 ## Why embed MicroPython in Rust?
