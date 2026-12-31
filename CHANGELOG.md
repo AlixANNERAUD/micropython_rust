@@ -7,25 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.0+micropython.1.29.0](https://github.com/AlixANNERAUD/micropython_rust/compare/v0.1.1...v0.2.0+micropython.1.29.0) - 2026-12-31
 
+The page [How to move from version 0.1 to version 0.2](https://github.com/AlixANNERAUD/micropython_rust/blob/v0.2.0%2Bmicropython.1.29.0/documentation/how-to/move-from-0.1-to-0.2.md) gives each change that a program
+needs.
+
+### Changed
+
+- **Breaking:** the functions for files are in the new trait `Files`, and no longer in `Host`. A program gives them in
+  `Host::files`. Each open file has a number. ([#42](https://github.com/AlixANNERAUD/micropython_rust/pull/42))
+- **Breaking:** `Host::poll` gives a `Control`, and `Host::read_input` gives an `Input`. ([#49](https://github.com/AlixANNERAUD/micropython_rust/pull/49))
+- **Breaking:** `Error::Memory` has a `MemoryPlace`: the file, the line and the function in which the heap was full.
+  ([#48](https://github.com/AlixANNERAUD/micropython_rust/pull/48))
+- **Breaking:** `Limits` has the new field `sleep_interval`. ([#44](https://github.com/AlixANNERAUD/micropython_rust/pull/44))
+- **Breaking:** the C interface of `micropython-sys` has new functions, and some functions have other arguments.
+
 ### Added
 
-- [**breaking**] give the files of a host in a trait of their own ([#42](https://github.com/AlixANNERAUD/micropython_rust/pull/42))
-- let a script open files ([#43](https://github.com/AlixANNERAUD/micropython_rust/pull/43))
-- add random numbers and environment variables ([#47](https://github.com/AlixANNERAUD/micropython_rust/pull/47))
-- [**breaking**] give the file and the line of a MemoryError ([#48](https://github.com/AlixANNERAUD/micropython_rust/pull/48))
-- [**breaking**] raise KeyboardInterrupt in a script ([#49](https://github.com/AlixANNERAUD/micropython_rust/pull/49))
-- [**breaking**] let a program select the longest call of sleep ([#44](https://github.com/AlixANNERAUD/micropython_rust/pull/44))
-- add the functions of os for files and directories ([#54](https://github.com/AlixANNERAUD/micropython_rust/pull/54))
-
-### Documentation
-
-- say how to let a script open files ([#46](https://github.com/AlixANNERAUD/micropython_rust/pull/46))
-- say how to interrupt a script ([#50](https://github.com/AlixANNERAUD/micropython_rust/pull/50))
-- say how to move from version 0.1 to 0.2 ([#56](https://github.com/AlixANNERAUD/micropython_rust/pull/56))
+- Feature `files`: a script can use `open`, the module `io`, and `os.listdir`, `os.ilistdir`, `os.stat`, `os.mkdir`,
+  `os.remove`, `os.rmdir` and `os.rename`. ([#43](https://github.com/AlixANNERAUD/micropython_rust/pull/43), [#54](https://github.com/AlixANNERAUD/micropython_rust/pull/54))
+- Feature `random`: the module `random` and `os.urandom`, with the numbers of `Host::random`. ([#47](https://github.com/AlixANNERAUD/micropython_rust/pull/47))
+- Feature `environment`: `os.getenv`, with the variables of `Host::environment_variable`. ([#47](https://github.com/AlixANNERAUD/micropython_rust/pull/47))
+- `Control::Interrupt` raises `KeyboardInterrupt` in a script, as Control+C does. The script can catch it.
+  ([#49](https://github.com/AlixANNERAUD/micropython_rust/pull/49))
+- A function of the host for files, input or random numbers can give `NOT_READY`. The interpreter calls `Host::poll`, then
+  it calls the function again. ([#42](https://github.com/AlixANNERAUD/micropython_rust/pull/42), [#47](https://github.com/AlixANNERAUD/micropython_rust/pull/47), [#49](https://github.com/AlixANNERAUD/micropython_rust/pull/49))
+- `Limits::sleep_interval` selects the longest call of `Host::sleep`, so that a processor can sleep for a longer time.
+  ([#44](https://github.com/AlixANNERAUD/micropython_rust/pull/44))
+- In the example `desktop`, a script can open files, use directories and get Control+C. ([#54](https://github.com/AlixANNERAUD/micropython_rust/pull/54), [#56](https://github.com/AlixANNERAUD/micropython_rust/pull/56))
 
 ### Fixed
 
-- free the memory after a script catches a MemoryError ([#53](https://github.com/AlixANNERAUD/micropython_rust/pull/53))
+- A script can use the memory again after it catches a `MemoryError`. Before, an old address on the stack could keep the
+  memory in use. The page about limits gives the cases that have no guarantee. ([#53](https://github.com/AlixANNERAUD/micropython_rust/pull/53))
+- If the stack of a coroutine was an array in the stack of the program, a call from the coroutine could free objects that
+  were in use. If the collector cannot read each function that waits, such a call now gives `Error::Stack`. ([#53](https://github.com/AlixANNERAUD/micropython_rust/pull/53))
 
 ## [0.1.1] - 2026-12-30
 
