@@ -96,6 +96,7 @@ project puts a safe Rust API in front of it.
 - **Objects with methods.** A class is a constant table too. An object is the class and one number.
 - **Python modules as bytecode.** With the feature `bytecode`, a module that you compile on your computer stays in flash. This needs one `unsafe` promise: that the file is the output of `mpy-cross`.
 - **Tasks in a script.** With the feature `asyncio`, a script runs several tasks with `async` and `await`.
+- **A Python prompt.** With the feature `interactive`, your program offers `>>>` on a serial port or on a web page.
 - **You keep control.** Stop a script, or yield to other tasks, from one function.
 - **It adapts to your program.** The crates depend on no operating system, async runtime or hardware crate.
 - **You pay for what you use.** All [Cargo features](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/reference/features.md) are off by default.

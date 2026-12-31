@@ -98,5 +98,13 @@ pub fn run_script(
         return false;
     };
     let mut host = Script { module, rest: &[] };
-    interpreter.run(&mut host, |python| python.execute(script).is_ok())
+    interpreter.run(&mut host, |python| {
+        // Without a call, the linker leaves out the functions of a prompt, and `measure.sh` would not
+        // count them.
+        #[cfg(feature = "interactive")]
+        let _ = python
+            .needs_more_lines("0")
+            .and_then(|_| python.execute_interactive("0"));
+        python.execute(script).is_ok()
+    })
 }

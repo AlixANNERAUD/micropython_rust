@@ -46,6 +46,10 @@ struct StopAScript;
 #[doc = include_str!("../documentation/how-to/run-several-tasks.md")]
 struct RunSeveralTasks;
 
+#[cfg(feature = "interactive")]
+#[doc = include_str!("../documentation/how-to/offer-a-prompt.md")]
+struct OfferAPrompt;
+
 #[doc = include_str!("../documentation/how-to/choose-heap-and-stack.md")]
 struct ChooseHeapAndStack;
 

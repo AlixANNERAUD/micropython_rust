@@ -181,6 +181,11 @@ void micropython_leave(void);
 // Run source text in `__main__`. With `evaluate`, the text is one expression and the result is
 // its value.
 int32_t micropython_run_source(const uint8_t *source, size_t length, bool evaluate, micropython_cell_t **result);
+// These two functions exist with the feature `interactive`. The first one gives a result if the text
+// is the start of a statement that needs more lines. The second one runs one statement, and writes the
+// value of each expression that is not `None`.
+int32_t micropython_needs_more_lines(const uint8_t *source, size_t length, micropython_cell_t **result);
+int32_t micropython_run_statement(const uint8_t *source, size_t length, micropython_cell_t **result);
 // Run a file in `__main__`. This function exists with the feature `import`. With the feature
 // `sys`, `sys.path[0]` becomes the directory of the file, and `sys.argv` the path and the items
 // of the list or tuple `arguments`. Without this feature, `arguments` has no effect.

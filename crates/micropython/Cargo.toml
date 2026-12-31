@@ -36,6 +36,7 @@ collections = ["micropython-sys/collections"]
 asyncio = ["bytecode", "extended-language", "time", "micropython-sys/asyncio"]
 array = ["micropython-sys/array"]
 binascii = ["micropython-sys/binascii"]
+interactive = ["micropython-sys/interactive"]
 
 [dependencies]
 # The exact version: the C interface is not stable, and both crates have the same version.

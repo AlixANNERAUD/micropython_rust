@@ -282,6 +282,20 @@ unsafe extern "C" {
         evaluate: bool,
         result: *mut *mut Cell,
     ) -> i32;
+    /// A result: the text is the start of a statement that needs more lines.
+    #[cfg(feature = "interactive")]
+    pub fn micropython_needs_more_lines(
+        source: *const u8,
+        length: usize,
+        result: *mut *mut Cell,
+    ) -> i32;
+    /// Run one statement, and write the value of each expression that is not `None`.
+    #[cfg(feature = "interactive")]
+    pub fn micropython_run_statement(
+        source: *const u8,
+        length: usize,
+        result: *mut *mut Cell,
+    ) -> i32;
     /// Run a file with a list or a tuple of arguments, or null.
     #[cfg(feature = "import")]
     pub fn micropython_run_file(

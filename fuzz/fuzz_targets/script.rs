@@ -4,8 +4,9 @@
 //! The last byte of the input selects the size of the heap. The other bytes are the script, which
 //! can use the module `host` without an `import`, and the objects of `host.thing`. They are also
 //! the file `module.py`, the input of `input()`, the source of the random bytes and the environment
-//! variable `SCRIPT`. For an odd last byte, the script runs as this file. The host also gives the
-//! module `lazy` at its import, and the module `counter` as bytecode.
+//! variable `SCRIPT`. For an odd last byte, the script runs as this file. For a last byte that is a
+//! multiple of 4, it runs line by line, as at a prompt. The host also gives the module `lazy` at its
+//! import, and the module `counter` as bytecode.
 //!
 //! A null byte ends the script. Each byte after it is the number of calls of `poll` before the next
 //! `KeyboardInterrupt`.
@@ -395,6 +396,23 @@ const COUNTER: Bytecode = unsafe {
     ))
 };
 
+/// Run the text as a program with a prompt does.
+fn prompt(mut python: Python<'_>, text: &str) {
+    let mut statement = String::new();
+    for line in text.split('\n') {
+        statement.push_str(line);
+        if python.needs_more_lines(&statement).unwrap_or(false) {
+            statement.push('\n');
+        } else {
+            if let Err(error) = python.execute_interactive(&statement) {
+                let _ = error.write_traceback(&mut python);
+            }
+            statement.clear();
+        }
+    }
+    let _ = python.execute_interactive(&statement);
+}
+
 /// `None`: the heap is too small for the interpreter and its module.
 fn start(heap: &mut [MaybeUninit<u8>]) -> Option<Interpreter<'_>> {
     let limits = Limits {
@@ -459,6 +477,9 @@ fuzz_target!(|data: &[u8]| {
     interpreter.run(&mut host, |python| {
         // Without this line, the random scripts almost never reach the functions of the module.
         let _ = python.execute("import host");
+        if selector % 4 == 0 {
+            return prompt(python, &text);
+        }
         let outcome = if selector % 2 == 0 {
             python.execute(&text)
         } else {

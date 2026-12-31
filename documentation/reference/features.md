@@ -26,6 +26,7 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | `asyncio` | The module `asyncio`: see [how to run several tasks](../how-to/run-several-tasks.md). It enables `bytecode`, `extended-language` and `time`, and the size includes them. It also needs 12 bytes of static RAM | 14,078 |
 | `array` | The module `array` and `memoryview`. With `extended-language` also slice assignment. With both features, `array` adds 1,316 bytes to `extended-language` | 2,548 |
 | `binascii` | The module `binascii`: hexadecimal, base 64 and CRC-32 | 1,292 |
+| `interactive` | `Python::needs_more_lines` and `Python::execute_interactive`: see [how to offer a Python prompt](../how-to/offer-a-prompt.md). The size includes a call of each function | 760 |
 
 The sizes of two features together can be smaller than their sum, because some of them use the same code. For example,
 `import`, `files`, `environment` and `dynamic-modules` all contain the check of UTF-8 text.

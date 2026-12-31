@@ -798,6 +798,17 @@ print(objects.total)"
     Ok(())
 }
 
+fn prompt_writes_a_value(heap: &mut Heap) -> Check {
+    let mut console = Console::new();
+    with(heap, &mut console, |python| {
+        check!(ok!(python.needs_more_lines("for i in range(2):")));
+        ok!(python.execute_interactive("for i in range(2):\n    i\n"));
+        Ok(())
+    })?;
+    check!(console.output.bytes() == b"0\n1\n");
+    Ok(())
+}
+
 fn start_stop_start(heap: &mut Heap) -> Check {
     let mut second = [MaybeUninit::uninit(); 4096];
     for _ in 0..3 {
@@ -852,6 +863,7 @@ fn program() -> i32 {
         ),
         ("a memory error has its place", memory_error_has_its_place),
         ("start, stop, start", start_stop_start),
+        ("a prompt writes a value", prompt_writes_a_value),
         ("the host gives a module", host_gives_a_module),
         ("the host gives bytecode", host_gives_bytecode),
         (
