@@ -131,8 +131,8 @@ With `socket`, these results also differ from CPython:
   `TimeoutError`. The time is for one operation of the program, not for a complete `read` or `sendall`. After a timeout
   in such a method, the data that it already received is lost. A host without a clock has no timeout.
 - A socket that the script does not close stays open until the program closes it, after `Interpreter::run`.
-- A socket that waits stops all tasks of `asyncio`. In a task, use `settimeout(0)`, and `await asyncio.sleep_ms(10)`
-  before each new attempt.
+- A method of a socket that waits stops all tasks of `asyncio`. In a task, use
+  [the streams](#the-streams-of-asyncio).
 
 ## Objects of the program
 
@@ -213,7 +213,7 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), also th
 | Module | Feature | Content |
 | --- | --- | --- |
 | `array` | `array` | `array`. The feature also adds the built-in name `memoryview` |
-| `asyncio` | `asyncio` | `run`, `create_task`, `current_task`, `sleep`, `sleep_ms`, `gather`, `wait_for`, `wait_for_ms`, `Event`, `Lock`, `CancelledError`, `TimeoutError` |
+| `asyncio` | `asyncio` | `run`, `create_task`, `current_task`, `sleep`, `sleep_ms`, `gather`, `wait_for`, `wait_for_ms`, `Event`, `Lock`, `CancelledError`, `TimeoutError`. With `socket` also `open_connection`, `start_server`, `Stream`, `StreamReader`, `StreamWriter` |
 | `binascii` | `binascii` | `a2b_base64`, `b2a_base64`, `crc32`, `hexlify`, `unhexlify` |
 | `collections` | `collections` | `deque`, `namedtuple`, `OrderedDict` |
 | `json` | `json` | `dump`, `dumps`, `load`, `loads` |
@@ -240,7 +240,7 @@ It differs from CPython:
 - A task has only `cancel` and `done`. There is no `result`, `exception`, `add_done_callback` or name. `await` the task to
   get its result.
 - An `Event` has `set`, `clear`, `is_set` and `wait`. A `Lock` has `acquire`, `release`, `locked` and `async with`.
-- There is no `Queue`, `Semaphore`, `TaskGroup`, `timeout`, `to_thread`, event loop object or stream.
+- There is no `Queue`, `Semaphore`, `TaskGroup`, `timeout`, `to_thread` or event loop object.
 - `TimeoutError` is `asyncio.TimeoutError`. There is no built-in `TimeoutError`.
 - `run` raises `RuntimeError` if all tasks wait for each other or for an event that no task can set. `await` of a task
   that waits for the current task raises it too.
@@ -265,6 +265,37 @@ It also differs from the `asyncio` of MicroPython:
 - `create_task` outside `run` raises `RuntimeError`, as in CPython. Each `run` starts with no task.
 - There is no `ThreadSafeFlag`, `Loop` or `run_until_complete`.
 - `gather` accepts a task that another task awaits.
+
+#### The streams of `asyncio`
+
+With the features `asyncio` and `socket`, the module has streams for TCP connections: see
+[how to use network connections in tasks](../how-to/use-connections-in-tasks.md). They differ from CPython:
+
+- `StreamReader` and `StreamWriter` are the same class, `Stream`. `open_connection` and a server give the same object
+  as reader and as writer. `Stream(socket)` makes the stream of a socket, and makes this socket non-blocking.
+- `close` of a stream does nothing. `await wait_closed()` closes the socket, as in MicroPython. Data that `drain` did not
+  send is lost. A stream has no `async with` and no `is_closing`.
+- `get_extra_info` knows `'peername'` only, and only on a stream of a server. Another name raises `KeyError`, and there
+  is no default argument.
+- `readexactly` raises `EOFError` at the end, not `IncompleteReadError`. There is no `readuntil`.
+- `open_connection` takes a host and a port. There is no `ssl` or another keyword argument.
+- `start_server` takes `callback`, `host`, `port` and `backlog`. The callback must be an `async def` function. The result
+  has `close`, `wait_closed` and `async with` only: there is no `sockets` or `serve_forever`.
+- A cancel of `wait_closed` of a server closes the server, also in `wait_for`. A later `wait_closed` then raises
+  `CancelledError`, as in MicroPython.
+- A task that waits for a socket tries again after 1, 2, 4, 8 and then each 16 ms.
+- After a `MemoryError` in a method of a stream, data can be lost, or `drain` can send data a second time. Close the
+  stream.
+- There are no datagrams: use a socket with `setblocking(False)`.
+
+Without `socket`, these names raise `AttributeError`, and `from asyncio import` raises `ImportError`. With `socket`,
+`from asyncio import` of a name that does not exist raises `AttributeError`, not `ImportError`.
+
+They also differ from the streams of MicroPython:
+
+- A read that a cancel ends keeps the data that it received. The next read gets this data.
+- `open_connection` does not call `getaddrinfo`.
+- There is no `awrite`, `awritestr` or `aclose`.
 
 The modules `random` and `os` differ from CPython:
 

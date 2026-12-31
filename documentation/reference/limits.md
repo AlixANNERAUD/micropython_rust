@@ -38,6 +38,7 @@
 | Bits of `random.getrandbits` | At most 32 |
 | Time of `asyncio.sleep` and `asyncio.wait_for` | Less than 2^29 milliseconds (about 6 days) on a 32-bit target. A longer time raises `OverflowError` |
 | Tasks of `asyncio` | No limit in the crate. Each wait looks at the waiting tasks, so use tens of tasks, not thousands |
+| Time between two attempts of a stream of `asyncio` whose socket is not ready | 1 ms, then twice as long each time, at most 16 ms. A task thus sees new data up to 16 ms late, and each task that waits for a socket wakes the program about 60 times in a second |
 | Size of a format of `struct` | At most the size of the heap. A larger one raises `ValueError` |
 | Items of an `array`, a `memoryview` or a `bytearray` with slices, with the feature `array` on a 32-bit target | At most 16,777,215. A slice of a longer one raises `OverflowError` |
 | Maximum length of a `deque` | At most the size of the heap divided by the size of a pointer. A larger one raises `MemoryError`, or `OverflowError` if it does not fit in a machine word |

@@ -188,12 +188,17 @@ listener in `listen`. Call `set_nonblocking(true)`, so that `accept` gives `NOT_
 Give `ErrorNumber::NOT_READY`. The interpreter then calls `Host::poll`, and calls the function again with the same
 arguments. A script that waits for data thus does not prevent [a stop](stop-a-script.md).
 
+The program above waits for 10 ms in `receive` and in `send`. A program for
+[the streams of `asyncio`](use-connections-in-tasks.md) must not wait: give `NOT_READY` at once, or all tasks stop for
+this time.
+
 `std` has no `connect` that does not block. In the program above, a stop or a timeout thus waits for the end of
 `connect`. A network stack that can start a connection gives `NOT_READY` until the connection is there.
 
 The interpreter does not repeat a call after an interrupt, a stop or the timeout of the script, or for a socket that does
 not block. The next call can then have other arguments. After such a `connect`, the connection continues: `send` and
-`receive` must give `NOT_READY` until it is there, and its error if it fails. An interrupt and a timeout have no such
+`receive` must give `NOT_READY` until it is there, and its error if it fails. A `send` with empty data asks if the
+connection is there. An interrupt and a timeout have no such
 effect on `close`.
 
 ## Close what stays open
