@@ -20,6 +20,7 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | `random` | The module `random` and `os.urandom`, with the numbers of `Host::random`. It also needs 13 bytes of static RAM | 1,096 |
 | `environment` | `os.getenv`, with the variables of `Host::environment_variable` | 292 |
 | `dynamic-modules` | `import` of the Rust modules that `Host::module` gives | 388 |
+| `bytecode` | `Host::module` can also give the output of `mpy-cross`: see [how to run bytecode](../how-to/run-bytecode.md). It enables `dynamic-modules`, and the size includes `dynamic-modules` | 1,904 |
 
 ## Sizes of a program with no feature
 

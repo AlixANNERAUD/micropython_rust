@@ -61,7 +61,8 @@
 //!
 //! The API needs no `unsafe` code in the program. A program for a web page needs it only to declare
 //! its own imports and exports. The compiler refuses a program that uses an [`Object`] outside
-//! its scope or on another thread. The one unsafe function is [`Interpreter::recover`].
+//! its scope or on another thread. The unsafe functions are [`Interpreter::recover`] and, with the
+//! feature `bytecode`, `Bytecode::new`.
 //!
 //! The crate protects the program from its own mistakes. It does not make a hostile script safe: a
 //! fault in the C code of MicroPython can corrupt memory.
@@ -90,6 +91,7 @@
 //! | `random` | Module `random` and `os.urandom`, with the numbers of [`Host::random`] |
 //! | `environment` | `os.getenv`, with the variables of [`Host::environment_variable`] |
 //! | `dynamic-modules` | `import` of the modules that [`Host::module`] gives |
+//! | `bytecode` | [`Host::module`] can also give the output of `mpy-cross`. It enables `dynamic-modules` |
 //!
 //! # Guides
 //!
