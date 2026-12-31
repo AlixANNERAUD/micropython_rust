@@ -68,7 +68,9 @@ typedef struct {
     // calls the function again.
     int32_t (*read_input)(void *host);
     // The functions for files return a negative error number on failure. After `EAGAIN`, the interpreter
-    // calls `poll`, then it calls the function again.
+    // calls `poll`, then it calls the function again. After an interrupt or a stop, it does not repeat the
+    // call, and the next call can have other arguments.
+    // It repeats `close` and the calls of an `import` after an interrupt.
     //
     // `path_kind` returns one of the `MICROPYTHON_PATH_*` constants.
     int32_t (*path_kind)(void *host, const uint8_t *path, size_t length);

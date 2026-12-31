@@ -100,12 +100,16 @@ The exception does not always come immediately:
 - It comes when a loop starts its next turn, at the next start of a function, in a sleep or `input()`, or while a file or
   `random` waits.
 - If the operation of Rust, such as `execute`, ends before that, the interrupt has no effect.
+- If `close` waits, the interpreter first closes the file. The exception then comes.
 - During an `import`, the interpreter first reads and parses the complete file. The exception then comes in the code of
-  the module. If `Files` gives `NOT_READY` without an end, only `Control::Stop` ends the script.
+  the module.
+- If `close`, or a function of `Files` during an `import`, gives `NOT_READY` without an end, only `Control::Stop` ends
+  the script.
 
 It can also come during a clean-up, and then skip the rest of it. This occurs if a `finally` block, `__exit__` or
 `__aexit__` contains a loop, a sleep, an `input()`, a file or `random` that waits, or a call of a Python function. The
-start of `__exit__` and `__aexit__` does not raise the exception.
+start of a function with the name `__exit__` or `__aexit__` does not raise the exception. The wrapper of a decorator, a
+`lambda` and `__exit__ = release` have another name, so their start raises it.
 
 A script can catch each interrupt and continue. Give `Control::Stop` if the script does not end after some time.
 
