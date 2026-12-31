@@ -19,6 +19,9 @@ web browser. Your program gives the interpreter a buffer, a place to print and t
 You can then change a script without a new firmware build. This is an independent project, not a part of the
 MicroPython project.
 
+**[Try it in your browser](https://alixanneraud.github.io/micropython_rust/)**: the page runs the interpreter in
+WebAssembly.
+
 ```rust
 use core::mem::MaybeUninit;
 use micropython::{
