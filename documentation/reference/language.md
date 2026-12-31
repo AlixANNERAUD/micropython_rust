@@ -369,7 +369,8 @@ The module `binascii` differs from CPython:
 The module `hashlib` differs from CPython:
 
 - `sha256` is the only algorithm. There is no `new`, `md5` or `sha1`.
-- A hash object has `update` and `digest`. There is no `hexdigest`: use `binascii.hexlify(h.digest())` (feature `binascii`).
+- A hash object has `update` and `digest`. There is no `hexdigest`: use
+  `str(binascii.hexlify(h.digest()), 'utf-8')` (feature `binascii`).
 - `digest` ends the hash. A second `digest`, or an `update` after it, raises `ValueError`.
 - `sha256` and `update` also take a `str`. They use its UTF-8 bytes.
 
@@ -377,7 +378,6 @@ The module `heapq` differs from CPython:
 
 - There is no `heapreplace`, `heappushpop`, `merge`, `nlargest` or `nsmallest`.
 - A heap must be a `list`, not an instance of a subclass: `TypeError`.
-- `__lt__` of an item must return `True` or `False`. Another value counts as `False` in some comparisons.
 - If `__lt__` changes the length of the list, `RuntimeError` is raised.
 
 The module `collections` differs from CPython:
