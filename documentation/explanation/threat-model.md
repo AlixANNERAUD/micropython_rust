@@ -7,8 +7,8 @@ are not a sandbox.
 
 ## What the crates protect against
 
-**Mistakes of your Rust program.** You write no `unsafe` code, except to call `Interpreter::recover`. A program for a
-web browser also declares its own imports and exports, which needs `unsafe`. The compiler
+**Mistakes of your Rust program.** You write no `unsafe` code, except to call `Interpreter::recover` or
+`Bytecode::new`. A program for a web browser also declares its own imports and exports, which needs `unsafe`. The compiler
 refuses a program that keeps a Python object too long, or that gives it to another thread. A Python exception comes to
 Rust as a value. A panic of your code does not unwind into C.
 
@@ -34,6 +34,10 @@ program crash or change its memory. The project has no workaround:
 [issue 15](https://github.com/AlixANNERAUD/micropython_rust/issues/15). Other faults can exist. The project works
 around the faults that it knows where it can, and lists them as issues with the label
 [`upstream`](https://github.com/AlixANNERAUD/micropython_rust/issues?q=label%3Aupstream).
+
+**Bytecode that `mpy-cross` did not make.** MicroPython checks only the header of [bytecode](../how-to/run-bytecode.md).
+Wrong data can corrupt memory, also without an attack. With `Bytecode::new`, which is `unsafe`, your program promises
+that the data is correct. A script cannot load bytecode, not from a file and not from `bytes`.
 
 **Paths of files.** A script chooses the paths that `Files::open` receives, also absolute paths. Your program decides
 what the script can read: see [how to import files](../how-to/import-files.md). With the feature `files`, a script can
