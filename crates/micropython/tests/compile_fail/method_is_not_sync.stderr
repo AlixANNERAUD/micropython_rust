@@ -1,0 +1,18 @@
+error[E0277]: `Cell<u32>` cannot be shared between threads safely
+  --> tests/compile_fail/method_is_not_sync.rs:24:20
+   |
+20 |     let count = Box::leak(Box::new(function(move |python, _| {
+   |                                             ---------------- within this `{closure@$DIR/tests/compile_fail/method_is_not_sync.rs:20:45: 20:61}`
+...
+24 |     Member::method(count);
+   |                    ^^^^^ `Cell<u32>` cannot be shared between threads safely
+   |
+   = help: within `{closure@$DIR/tests/compile_fail/method_is_not_sync.rs:20:45: 20:61}`, the trait `Sync` is not implemented for `Cell<u32>`
+   = note: if you want to do aliasing and mutation between multiple threads, use `std::sync::RwLock` or `std::sync::atomic::AtomicU32` instead
+   = note: required because it appears within the type `&Cell<u32>`
+note: required because `calls` is used within this closure
+  --> tests/compile_fail/method_is_not_sync.rs:21:9
+   |
+21 |         calls.set(calls.get() + 1);
+   |         ^^^^^
+   = note: required for the cast from `&mut {closure@$DIR/tests/compile_fail/method_is_not_sync.rs:20:45: 20:61}` to `&'static (dyn for<'python, 'a> Fn(Python<'python>, micropython::Arguments<'a, 'python>) -> Result<Object<'python>, micropython::Error<'python>> + Sync + 'static)`

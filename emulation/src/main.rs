@@ -490,6 +490,35 @@ if x != ('1' * 30, ['2' * 30]):
     })
 }
 
+/// The level of each pin of `PIN`.
+static PINS: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
+
+/// `pin.set(level)`: make much garbage, then read the object. Only the C code holds it.
+fn set<'python>(
+    python: Python<'python>,
+    arguments: Arguments<'_, 'python>,
+) -> Result<Object<'python>, Error<'python>> {
+    python.execute(CHURN)?;
+    let pin = &PINS[arguments.get(0)?.number(&PIN)?];
+    pin.store(arguments.get(1)?.extract()?, Ordering::Relaxed);
+    python.none()
+}
+
+static PIN: Class = Class {
+    name: "Pin",
+    entries: &[("set", Member::method(&set))],
+};
+
+fn script_uses_an_object(heap: &mut Heap) -> Check {
+    with(heap, &mut Console::new(), |python| {
+        let pin = ok!(python.instance(&PIN, 1));
+        ok!(python.set_global("pin", pin));
+        ok!(python.execute("set = pin.set\ndel pin\nset(5)"));
+        check!(PINS[1].load(Ordering::Relaxed) == 5);
+        Ok(())
+    })
+}
+
 /// Floating-point values of the Rust caller, across an exception that the C code catches. The
 /// compiler keeps them in the registers that a function preserves.
 ///
@@ -802,6 +831,10 @@ fn program() -> i32 {
         ),
         ("objects that Rust holds stay alive", objects_stay_alive),
         ("arguments that C holds stay alive", arguments_stay_alive),
+        (
+            "a script uses an object of the program",
+            script_uses_an_object,
+        ),
         (
             "floating-point registers survive an exception",
             floats_survive_exception,

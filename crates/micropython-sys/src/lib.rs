@@ -115,6 +115,8 @@ pub const SYNTAX_ERROR: i32 = 10;
 pub const TYPE_ERROR: i32 = 11;
 /// Exception type: `ValueError`.
 pub const VALUE_ERROR: i32 = 12;
+/// Exception type: `StopIteration`.
+pub const STOP_ITERATION: i32 = 13;
 
 /// Operation of `change_path`: make a directory.
 pub const CHANGE_CREATE_DIRECTORY: i32 = 0;
@@ -302,6 +304,31 @@ unsafe extern "C" {
         name: *const u8,
         length: usize,
         table: *const c_void,
+        result: *mut *mut Cell,
+    ) -> i32;
+
+    /// Make an object of a class. `lookup` finds its attributes in `table`, and a function that it
+    /// gives is a method. Both must stay valid until [`micropython_stop`], and all calls must give
+    /// the same `lookup`. The name is UTF-8 text of at most 255 bytes.
+    pub fn micropython_new_instance(
+        lookup: extern "C" fn(
+            table: *const c_void,
+            name: *const u8,
+            length: usize,
+            result: *mut *mut Cell,
+        ) -> i32,
+        table: *const c_void,
+        name: *const u8,
+        length: usize,
+        number: usize,
+        result: *mut *mut Cell,
+    ) -> i32;
+    /// Write the number of an object of the class `table`. [`EXCEPTION`] with a `TypeError` for
+    /// another object.
+    pub fn micropython_instance_number(
+        object: *const Cell,
+        table: *const c_void,
+        number: *mut usize,
         result: *mut *mut Cell,
     ) -> i32;
 
