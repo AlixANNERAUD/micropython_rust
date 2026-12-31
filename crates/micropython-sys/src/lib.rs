@@ -7,7 +7,9 @@
 //!
 //! - [`OK`]: the object, or null if the function gives no object.
 //! - [`EXCEPTION`] and [`EXIT`]: the exception.
-//! - [`MEMORY`], [`STACK`] and [`ABORT`]: null.
+//! - [`MEMORY`]: the place of the error, or null. The cell holds no object: only
+//!   [`micropython_place_name`], [`micropython_place_line`] and [`micropython_release`] accept it.
+//! - [`STACK`] and [`ABORT`]: null.
 
 #![no_std]
 
@@ -62,6 +64,23 @@ pub const PATH_FILE: i32 = 1;
 
 /// Mode of `open`: read the file.
 pub const OPEN_READ: u32 = 1;
+/// Mode of `open`: write to the file.
+pub const OPEN_WRITE: u32 = 2;
+/// Mode of `open`: each write goes to the end of the file.
+pub const OPEN_APPEND: u32 = 4;
+/// Mode of `open`: make the file if it does not exist.
+pub const OPEN_CREATE: u32 = 8;
+/// Mode of `open`: the file must not exist.
+pub const OPEN_CREATE_NEW: u32 = 16;
+/// Mode of `open`: remove the content of the file.
+pub const OPEN_TRUNCATE: u32 = 32;
+
+/// Result of `poll`: the script continues.
+pub const CONTINUE: i32 = 0;
+/// Result of `poll`: raise `KeyboardInterrupt` in the script.
+pub const INTERRUPT: i32 = 1;
+/// Result of `poll`: stop the script.
+pub const STOP: i32 = 2;
 
 /// Exception type: `BaseException`.
 pub const BASE_EXCEPTION: i32 = 0;
@@ -95,7 +114,8 @@ pub const VALUE_ERROR: i32 = 12;
 pub struct Functions {
     /// Write output.
     pub write: extern "C" fn(host: *mut c_void, text: *const u8, length: usize),
-    /// Give the next byte of the input, or a negative number at the end.
+    /// Give the next byte of the input, `-1` at the end, or `-11` (`EAGAIN`) if the interpreter must
+    /// call `poll` and then call this function again.
     pub read_input: extern "C" fn(host: *mut c_void) -> i32,
     /// Give one of the `PATH_*` constants, or a negative error number. The functions for files give
     /// `-11` (`EAGAIN`) if the interpreter must call `poll` and then call them again.
@@ -113,14 +133,28 @@ pub struct Functions {
     pub read: extern "C" fn(host: *mut c_void, file: u32, buffer: *mut u8, length: usize) -> i32,
     /// Close a file. A negative result is a negative error number.
     pub close: extern "C" fn(host: *mut c_void, file: u32) -> i32,
+    /// Write to an open file. The result is the number of bytes or a negative error number.
+    pub write_file:
+        extern "C" fn(host: *mut c_void, file: u32, data: *const u8, length: usize) -> i32,
+    /// Move the position in an open file, and write the new position. The origin is 0 for the start
+    /// of the file, 1 for the present position and 2 for the end.
+    pub seek: extern "C" fn(
+        host: *mut c_void,
+        file: u32,
+        offset: i64,
+        origin: i32,
+        position: *mut u64,
+    ) -> i32,
+    /// Send the written data to its destination.
+    pub flush: extern "C" fn(host: *mut c_void, file: u32) -> i32,
     /// Give the microseconds of a clock that never goes back.
     pub monotonic: extern "C" fn(host: *mut c_void) -> u64,
     /// Give the seconds since 1970, or a negative number if there is no wall clock.
     pub wall_clock: extern "C" fn(host: *mut c_void) -> i64,
     /// Wait.
     pub sleep: extern "C" fn(host: *mut c_void, microseconds: u32),
-    /// Give true to stop the script.
-    pub poll: extern "C" fn(host: *mut c_void) -> bool,
+    /// Give [`CONTINUE`], [`INTERRUPT`] or [`STOP`].
+    pub poll: extern "C" fn(host: *mut c_void) -> i32,
     /// Call a Rust function. It gives a status and writes the result.
     pub call: extern "C" fn(
         function: *const c_void,
@@ -135,6 +169,18 @@ pub struct Functions {
         length: usize,
         result: *mut *mut Cell,
     ) -> i32,
+    /// Fill the buffer with random bytes. The result is 0 or a negative error number. `-11`
+    /// (`EAGAIN`) has the same effect as for the functions for files.
+    pub random: extern "C" fn(host: *mut c_void, buffer: *mut u8, length: usize) -> i32,
+    /// Give the value of a variable and write its length, or give null if there is no variable.
+    /// The value must be UTF-8, and it must stay valid until the next call of a function of this
+    /// structure.
+    pub environment_variable: extern "C" fn(
+        host: *mut c_void,
+        name: *const u8,
+        name_length: usize,
+        value_length: *mut usize,
+    ) -> *const u8,
 }
 
 unsafe extern "C" {
@@ -235,6 +281,15 @@ unsafe extern "C" {
     pub fn micropython_string(cell: *const Cell, bytes: bool, length: *mut usize) -> *const u8;
     /// Give the name of the type. It can be invalid UTF-8.
     pub fn micropython_type_name(cell: *const Cell, length: *mut usize) -> *const u8;
+    /// Give the name of the file or of the function of a [`MEMORY`] status, or null if it is not
+    /// known. It can be invalid UTF-8.
+    pub fn micropython_place_name(
+        place: *const Cell,
+        function: bool,
+        length: *mut usize,
+    ) -> *const u8;
+    /// Give the line of a [`MEMORY`] status, or 0 if it is not known.
+    pub fn micropython_place_line(place: *const Cell) -> usize;
     /// Read an integer.
     pub fn micropython_get_integer(
         cell: *const Cell,

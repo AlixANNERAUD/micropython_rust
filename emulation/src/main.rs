@@ -17,7 +17,6 @@ mod text;
 
 use core::hint::black_box;
 use core::mem::MaybeUninit;
-use core::ops::ControlFlow;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use micropython::*;
@@ -70,13 +69,97 @@ impl Host for Console {
         self.output.push(text);
     }
 
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn random(&mut self, buffer: &mut [u8]) -> Result<(), ErrorNumber> {
+        buffer.fill(7);
+        Ok(())
+    }
+
+    fn environment_variable(&mut self, name: &str) -> Option<&str> {
+        (name == "BOARD").then_some("emulated")
+    }
+
+    fn poll(&mut self) -> Control {
         match self.polls_left.checked_sub(1) {
             Some(left) => {
                 self.polls_left = left;
-                ControlFlow::Continue(())
+                Control::Continue
             }
-            None => ControlFlow::Break(()),
+            None => Control::Stop,
+        }
+    }
+}
+
+/// One file in memory.
+struct OneFile {
+    content: [u8; 16],
+    length: usize,
+    position: u64,
+    output: Text,
+}
+
+impl Host for OneFile {
+    fn write(&mut self, text: &[u8]) {
+        self.output.push(text);
+    }
+
+    fn files(&mut self) -> Option<&mut dyn Files> {
+        Some(self)
+    }
+}
+
+impl OneFile {
+    /// The part of `content` between the position and `end`.
+    fn part(&mut self, end: usize, count: usize) -> &mut [u8] {
+        let start = usize::try_from(self.position).unwrap_or(end).min(end);
+        let count = count.min(end - start);
+        self.position += count as u64;
+        &mut self.content[start..start + count]
+    }
+}
+
+impl Files for OneFile {
+    fn status(&mut self, _: &str) -> Result<Status, ErrorNumber> {
+        Err(ErrorNumber::NOT_FOUND)
+    }
+
+    fn open(&mut self, _: &str, _: OpenMode) -> Result<FileNumber, ErrorNumber> {
+        self.position = 0;
+        Ok(FileNumber(u32::MAX))
+    }
+
+    fn read(&mut self, _: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+        let part = self.part(self.length, buffer.len());
+        buffer[..part.len()].copy_from_slice(part);
+        Ok(part.len())
+    }
+
+    fn close(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
+        self.flush(file)
+    }
+
+    fn write(&mut self, _: FileNumber, data: &[u8]) -> Result<usize, ErrorNumber> {
+        let part = self.part(self.content.len(), data.len());
+        part.copy_from_slice(&data[..part.len()]);
+        let count = part.len();
+        self.length = self.length.max(self.position as usize);
+        Ok(count)
+    }
+
+    fn seek(&mut self, _: FileNumber, position: SeekFrom) -> Result<u64, ErrorNumber> {
+        let position = match position {
+            SeekFrom::Start(offset) => Some(offset),
+            SeekFrom::End(offset) => (self.length as u64).checked_add_signed(offset),
+            SeekFrom::Current(offset) => self.position.checked_add_signed(offset),
+        };
+        self.position = position.ok_or(ErrorNumber(22))?;
+        Ok(self.position)
+    }
+
+    fn flush(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
+        if file == FileNumber(u32::MAX) {
+            Ok(())
+        } else {
+            Err(ErrorNumber(9))
         }
     }
 }
@@ -155,6 +238,32 @@ fn script_prints(heap: &mut Heap) -> Check {
         Ok(())
     })?;
     check!(console.output.bytes() == b"one 3\nthree 5\n");
+    Ok(())
+}
+
+/// The positions have 64 bits in the C interface, also on a 32-bit processor.
+fn script_uses_a_file(heap: &mut Heap) -> Check {
+    let mut host = OneFile {
+        content: [0; 16],
+        length: 0,
+        position: 0,
+        output: Text::new(),
+    };
+    let mut interpreter = ok!(Interpreter::new(heap, LIMITS));
+    interpreter.run(&mut host, |python| {
+        ok!(python.execute(
+            "with open('file', 'w+') as f:
+    f.write('0123456789')
+    print(f.seek(-3, 2), f.read(), f.seek(-9, 1), f.read(2), f.seek(2000000000), f.tell())
+    try: f.seek(-1)
+    except OSError as error: print(error)
+    f.seek(0)
+    try: f.write('x' * 17)
+    except OSError as error: print(error)"
+        ));
+        Ok(())
+    })?;
+    check!(host.output.bytes() == b"7 789 1 12 2000000000 2000000000\n22\n5\n");
     Ok(())
 }
 
@@ -451,19 +560,114 @@ fn recursion_gives_an_error(heap: &mut Heap) -> Check {
     })
 }
 
-fn caught_error_frees_the_memory(heap: &mut Heap) -> Check {
-    for size in (8 * 1024..16 * 1024).step_by(520) {
-        with(&mut heap[..size], &mut Console::new(), |python| {
-            ok!(python.execute("def fill():\n    a = []\n    while True: a.append([a])"));
-            for _ in 0..3 {
-                ok!(python.execute(
-                    "for i in range(3):\n    try: fill()\n    except MemoryError: pass\n    \
-                     for j in range(2): pass\nb = [0] * 100"
-                ));
+/// Write addresses of the heap to the free part of the stack, as earlier calls do. A word that a
+/// later function does not write then always keeps an object alive, and not only with bad luck.
+#[inline(never)]
+fn write_stack(heap: &Heap) {
+    let mut words = [0; 2048];
+    for (word, block) in words.iter_mut().zip(heap.chunks_exact(16).cycle()) {
+        *word = block.as_ptr().addr();
+    }
+    black_box(&words);
+}
+
+/// Run the scripts with heaps of many sizes. `WORDS` moves the frames in the stack. `held` has addresses
+/// of the heap, as an old word in a frame of the program can have. The collector must not read it. The
+/// result is the number of failures.
+#[inline(never)]
+fn fill_and_continue<const WORDS: usize>(heap: &mut Heap, scripts: [&str; 2]) -> u32 {
+    let space = black_box([0u32; WORDS]);
+    let mut held = [0; 256];
+    for (word, block) in held.iter_mut().zip(heap.chunks_exact(32)) {
+        *word = block.as_ptr().addr();
+    }
+    black_box(&held);
+    write_stack(heap);
+    let mut failures = 0;
+    for size in (8 * 1024..16 * 1024).step_by(520 + 16 * WORDS) {
+        let result = with(&mut heap[..size], &mut Console::new(), |python| {
+            ok!(python.execute(scripts[0]));
+            for _ in 0..2 {
+                ok!(python.execute(scripts[1]));
+                if let Some(function) = ok!(python.global("attempt")) {
+                    ok!(function.call(&[]));
+                }
             }
+            Ok(())
+        });
+        failures += u32::from(result.is_err());
+    }
+    black_box((&space, &held));
+    failures
+}
+
+/// `fill` calls itself first: the old addresses are then deeper in the stack. `make` reaches them.
+const FILL: &str = "
+def fill(depth):
+    if depth: fill(depth - 1)
+    a = []
+    while True: a.append([a])
+def make(depth): return make(depth - 1) if depth else [0] * 100
+";
+
+fn caught_error_frees_the_memory(heap: &mut Heap) -> Check {
+    for script in [
+        "for i in range(3):\n    try: fill(0)\n    except MemoryError: pass\nb = [0] * 100",
+        "for i in range(3):\n    try: fill(6)\n    except MemoryError: pass\n    make(5)",
+        "import nest\nfor i in range(3):\n    try: nest.call(lambda: fill(3))\n    \
+         except MemoryError: pass\n    make(5)",
+        "def attempt():\n    for i in range(3):\n        try: fill(0)\n        \
+         except MemoryError: pass\n    return [0] * 100",
+    ] {
+        let failures = [
+            fill_and_continue::<0>(heap, [FILL, script]),
+            fill_and_continue::<1>(heap, [FILL, script]),
+            fill_and_continue::<2>(heap, [FILL, script]),
+            fill_and_continue::<7>(heap, [FILL, script]),
+        ];
+        if failures != [0; 4] {
+            println!("{failures:?} failures: {script}");
+            return Err(line!());
+        }
+    }
+    Ok(())
+}
+
+/// The script keeps all blocks of the heap, so the place needs memory from outside the heap.
+fn memory_error_has_its_place(heap: &mut Heap) -> Check {
+    with(&mut heap[..8 * 1024], &mut Console::new(), |python| {
+        ok!(python.execute("def fill():\n    global a\n    a = None\n    while True: a = (a,)"));
+        let result = python.execute("fill()");
+        let Err(ref error @ Error::Memory(ref place)) = result else {
+            return Err(line!());
+        };
+        check!(place.file() == Some("<string>"));
+        check!(place.line() == Some(4));
+        check!(place.function() == Some("fill"));
+        let mut text = Text::new();
+        check!(error.write_traceback(&mut text).is_ok());
+        check!(
+            text.bytes()
+                == b"Traceback (most recent call last):\n  File \"<string>\", line 4, in fill\nMemoryError\n"
+        );
+        Ok(())
+    })
+}
+
+/// The state of the generator of `random` is static, and each interpreter takes a new seed.
+fn random_and_environment(heap: &mut Heap) -> Check {
+    const SCRIPT: &str = "import os, random
+print(random.getrandbits(16), os.urandom(2), os.getenv('BOARD'))";
+    let mut outputs = [Console::new(), Console::new()];
+    for console in &mut outputs {
+        with(heap, console, |python| {
+            ok!(python.execute(SCRIPT));
             Ok(())
         })?;
     }
+    let [first, second] = outputs;
+    check!(first.output.bytes() == second.output.bytes());
+    check!(first.output.bytes().ends_with(b" b'\\x07\\x07' emulated\n"));
     Ok(())
 }
 
@@ -488,6 +692,7 @@ fn program() -> i32 {
     let mut heap = [MaybeUninit::uninit(); 48 * 1024];
     let tests: &[Test] = &[
         ("a script prints", script_prints),
+        ("a script uses a file", script_uses_a_file),
         ("an exception has its type", exception_has_its_type),
         (
             "poll stops nested Rust and Python calls",
@@ -510,7 +715,12 @@ fn program() -> i32 {
             "a script that catches a memory error can continue",
             caught_error_frees_the_memory,
         ),
+        ("a memory error has its place", memory_error_has_its_place),
         ("start, stop, start", start_stop_start),
+        (
+            "random numbers and environment variables",
+            random_and_environment,
+        ),
     ];
     let mut failures = 0;
     for (name, test) in tests {

@@ -47,9 +47,9 @@ collector for WebAssembly depends on, and it says what you must read again.
   have priority over speed.
 - Put no name, path or limit of a specific product in the code. Each limit is an
   argument, a constant with a documented default, or a Cargo feature.
-- Features are off by default: `import`, `float`, `big-integers`, `json`, `math`
-  (enables `float`), `time`, `sys`, `input`, `extended-language`,
-  `extended-methods`.
+- Features are off by default: `import`, `files`, `float`, `big-integers`, `json`,
+  `math` (enables `float`), `time`, `sys`, `input`, `extended-language`,
+  `extended-methods`, `random`, `environment`.
   `micropython-sys` also has `collect-always`, for tests only. Do not test with
   `--all-features`: it turns on `collect-always`.
 - Code from MicroPython (MIT) keeps its notice (`NOTICE`). Copy no code from

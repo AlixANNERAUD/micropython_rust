@@ -14,6 +14,7 @@ default-run = "emulation"
 default = ["all"]
 all = [
     "import",
+    "files",
     "float",
     "big-integers",
     "json",
@@ -23,8 +24,11 @@ all = [
     "input",
     "extended-language",
     "extended-methods",
+    "random",
+    "environment",
 ]
 import = ["micropython/import"]
+files = ["micropython/files"]
 float = ["micropython/float"]
 big-integers = ["micropython/big-integers"]
 json = ["micropython/json"]
@@ -34,6 +38,8 @@ sys = ["micropython/sys"]
 input = ["micropython/input"]
 extended-language = ["micropython/extended-language"]
 extended-methods = ["micropython/extended-methods"]
+random = ["micropython/random"]
+environment = ["micropython/environment"]
 
 [dependencies]
 micropython = { path = "../crates/micropython" }

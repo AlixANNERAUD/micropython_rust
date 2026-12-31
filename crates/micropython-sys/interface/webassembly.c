@@ -30,8 +30,10 @@
 // Why garbage does not stay. The compiler reserves words in the frames that no function writes
 // (`-fstack-protector-all` adds many). Such a word keeps an old address. If the frame is at the same
 // place in each call, the object at this address stays forever, with all objects that it refers to.
-// The collection thus reads no frame below the innermost activation and no frame of the program above
-// the outermost `protect`, and `micropython_enter` clears the stack that is not in use.
+// The collection thus reads no frame below the innermost activation, and neither the frame of the
+// outermost `protect` nor the frames of the program above it. `micropython_enter` clears the stack that
+// is not in use. `protect`, `execute` after the compilation, and the virtual machine after a caught
+// exception clear the place of the next frames.
 //
 // An ordinary exception does not leave an activation: the virtual machine catches each one and
 // returns. An abort does, and `protect` then restores the innermost activation.
@@ -40,9 +42,17 @@
 // change. Then read the code again:
 //
 // - `MICROPY_VM_HOOK_LOOP` is only in `py/vm.c`, where the frame is complete and `sp` is in the array
-//   of `code_state`. The other hook of the virtual machine only calls `micropython_poll`.
-// - `micropython_poll` raises no ordinary exception. It only starts an abort. It is not a safe point,
-//   because `print` and the parser call it while they hold objects.
+//   of `code_state`. The other hook of the virtual machine is not a safe point: it only calls
+//   `micropython_poll_start` and `micropython_clear_stack`.
+// - Both hooks can raise `KeyboardInterrupt`. They are after the `nlr_push` of the same call of the
+//   virtual machine, which catches it. It thus does not leave the activation. An exception from
+//   `mp_execute_bytecode`, before the activation, would skip the end of `fun_bc_call` or of the
+//   generator, which restores the globals.
+// - `micropython_poll` raises no ordinary exception. It starts an abort, or it records an interrupt. It is
+//   not a safe point, because `print` and the parser call it while they hold objects. The functions
+//   that wait for the host (`sleep`, `input()`, files, `random`) raise a recorded interrupt, as each
+//   function in C can raise an exception: the innermost activation or `protect` catches it.
+// - The exception of an interrupt is a static object, and a root. Its traceback is in the heap.
 // - `fun_bc_call` and the generator are the only callers of the virtual machine. After it returns,
 //   they read only `code_state->sp`, the result and the first fields of `code_state`.
 // - The allocator has 2 bits for each block: 0 is free, 1 is the start of an allocation, 2 is the
@@ -172,12 +182,11 @@ static size_t collect(void) {
     // The frames of the C functions that wait for the innermost activation, up to the outermost
     // `protect`. The program is above it.
     if (STATE.activation != &STATE.program) {
-        nlr_buf_t *outermost = MP_STATE_THREAD(nlr_top);
-        while (outermost->prev != NULL) {
-            outermost = outermost->prev;
-        }
         void **slot = (void **)STATE.activation;
-        gc_collect_root(slot, (void **)outermost - slot);
+        if ((char *)slot < STATE.lowest) {
+            STATE.lowest = (char *)slot;
+        }
+        gc_collect_root(slot, (void **)STATE.outermost - slot);
     }
     // The older blocks that nothing in memory refers to.
     size_t kept = 0, before = 0, used = 0;

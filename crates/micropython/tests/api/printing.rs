@@ -119,7 +119,11 @@ fn formatter_that_fails() {
             write!(Full(count), "{object}").unwrap_err();
         }
         write!(Full(100), "{object}").unwrap();
-        assert!(Error::Memory.write_traceback(&mut Full(0)).is_err());
+        assert!(
+            Error::Memory(MemoryPlace::default())
+                .write_traceback(&mut Full(0))
+                .is_err()
+        );
         python.execute("1 + 1").unwrap();
     });
 }

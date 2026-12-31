@@ -51,7 +51,7 @@ fn fits(heap: &mut [MaybeUninit<u8>], script: &str) -> bool {
         return false;
     };
     interpreter.run(&mut Silent, |python| {
-        !matches!(python.execute(script), Err(Error::Memory))
+        !matches!(python.execute(script), Err(Error::Memory(_)))
     })
 }
 

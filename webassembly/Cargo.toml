@@ -21,6 +21,7 @@ import = []
 path = "../crates/micropython-sys"
 features = [
     "import",
+    "files",
     "float",
     "big-integers",
     "json",
@@ -30,6 +31,8 @@ features = [
     "input",
     "extended-language",
     "extended-methods",
+    "random",
+    "environment",
 ]
 
 [profile.release]

@@ -22,6 +22,7 @@ fn stays_on_its_thread() {
     <Python as OneThread<_>>::check();
     <Object as OneThread<_>>::check();
     <Error as OneThread<_>>::check();
+    <MemoryPlace as OneThread<_>>::check();
     <Items as OneThread<_>>::check();
     <Arguments as OneThread<_>>::check();
 }

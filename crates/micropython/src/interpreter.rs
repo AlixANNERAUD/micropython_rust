@@ -226,7 +226,7 @@ impl<'environment> Interpreter<'environment> {
                 Ok(_) => Ok(()),
                 Err(Error::Exception(_) | Error::Exit(_)) => Err(SetupError::ModuleName),
                 Err(Error::Stack) => Err(SetupError::StackTooSmall),
-                Err(Error::Memory | Error::Abort) => Err(SetupError::OutOfMemory),
+                Err(Error::Memory(_) | Error::Abort) => Err(SetupError::OutOfMemory),
             }
         })
     }

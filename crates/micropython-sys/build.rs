@@ -10,8 +10,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 /// Each Cargo feature. `mpconfigport.h` reads `MICROPYTHON_FEATURE_<NAME>`.
-const FEATURES: [&str; 11] = [
+const FEATURES: [&str; 14] = [
     "IMPORT",
+    "FILES",
     "FLOAT",
     "BIG_INTEGERS",
     "JSON",
@@ -21,6 +22,8 @@ const FEATURES: [&str; 11] = [
     "INPUT",
     "EXTENDED_LANGUAGE",
     "EXTENDED_METHODS",
+    "RANDOM",
+    "ENVIRONMENT",
     "COLLECT_ALWAYS",
 ];
 
@@ -382,6 +385,25 @@ fn main() {
         {
             build.object(object);
         }
+    }
+
+    // `interface/interface.c` has the two functions that these files call for a traceback.
+    let tracebacks = ["py/vm.c", "py/obj.c"].map(|path| micropython.join(path));
+    sources.retain(|path| !tracebacks.contains(path));
+    for object in build
+        .clone()
+        .define(
+            "mp_obj_exception_add_traceback",
+            "micropython_add_traceback",
+        )
+        .define(
+            "mp_obj_exception_get_traceback",
+            "micropython_get_traceback",
+        )
+        .files(tracebacks)
+        .compile_intermediates()
+    {
+        build.object(object);
     }
 
     let (checked_sources, mut others): (Vec<_>, Vec<_>) = sources

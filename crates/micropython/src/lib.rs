@@ -77,6 +77,7 @@
 //! | Feature | Python |
 //! | --- | --- |
 //! | `import` | `import` of files, and `Python::run_file` |
+//! | `files` | Function `open` and the object of an open file, and module `io` |
 //! | `float` | `float` |
 //! | `big-integers` | Integers of any size |
 //! | `json` | Module `json` |
@@ -86,6 +87,8 @@
 //! | `input` | Function `input()` |
 //! | `extended-language` | Slices, f-strings, `%` with strings, `bytearray`, `async`, `await` and `:=` |
 //! | `extended-methods` | More methods of `str` and `bytes`, and more special methods of a class |
+//! | `random` | Module `random` and `os.urandom`, with the numbers of [`Host::random`] |
+//! | `environment` | `os.getenv`, with the variables of [`Host::environment_variable`] |
 //!
 //! # Guides
 //!
@@ -116,9 +119,9 @@ mod object;
 mod python;
 
 pub use convert::{FromObject, ToObject};
-pub use error::{Error, ExceptionKind};
-pub use files::{FileNumber, Files, OpenMode, PathKind, Status};
-pub use host::{ErrorNumber, Host};
+pub use error::{Error, ExceptionKind, MemoryPlace};
+pub use files::{FileNumber, Files, OpenMode, PathKind, SeekFrom, Status};
+pub use host::{Control, ErrorNumber, Host, Input};
 pub use interpreter::{Interpreter, Limits, SetupError};
 pub use module::{Arguments, Callable, Function, Module, Value};
 pub use object::{Items, Object};
