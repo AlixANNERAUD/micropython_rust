@@ -12,6 +12,14 @@
 | Name of a class of the program | At most 255 bytes. `Python::instance` gives a `RuntimeError` for a longer one |
 | A module of `Host::module` (feature `dynamic-modules`) | Its name has no dot, so it has no submodules. Exception: with the feature `import`, a table with the entry `__path__` (the name of a directory) loads its submodules from the files of that directory. It stays loaded until the interpreter stops |
 | A module as bytecode (feature `bytecode`) | The output of `mpy-cross` for MicroPython 1.29.0, without native code |
+| Arguments of one call | At most 255 positional arguments and 255 keyword arguments. Each replacement field of an f-string is an argument |
+| Targets before and after `*name` in an assignment | At most 255 on each side |
+| Variables that a function takes from an outer function | At most 255 |
+| A variable of a function that an inner function uses | The function then has at most 256 local variables. A parameter that an inner function uses is one of the first 256 parameters |
+| Blocks that one `break` or `continue` leaves | At most 127 inside the loop. Each item of a `with` is one block, and a `try` statement is up to three |
+| Jump targets of one function, class or module | At most 32,768. A statement such as `if`, `while` or `try` needs a few: a simple `if` needs two |
+| Local variables of one function, with the values that it holds at one time, such as the items of a list display | At most 65,535 |
+| A script over one of the seven limits above | It does not run: `SyntaxError: too complex to compile` |
 | Names in one interpreter | At most 65,535, with the built-in names. After this, code that needs a new name raises `RuntimeError: too many names`. A character of a string, such as `'é'[0]`, can also need a new name |
 | Path of an imported file | At most 127 bytes on a 32-bit target, 255 bytes on a 64-bit target. A longer path raises `RuntimeError: path too long` |
 | Files that `import` opens at a time | 1 |
