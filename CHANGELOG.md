@@ -5,6 +5,36 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0+micropython.1.29.0](https://github.com/AlixANNERAUD/micropython_rust/compare/v0.2.0+micropython.1.29.0...v0.3.0+micropython.1.29.0) - 2026-12-31
+
+### Added
+
+- let the program give a module at its import ([#57](https://github.com/AlixANNERAUD/micropython_rust/pull/57))
+- load bytecode that the program trusts ([#61](https://github.com/AlixANNERAUD/micropython_rust/pull/61))
+- give scripts objects with methods in Rust ([#71](https://github.com/AlixANNERAUD/micropython_rust/pull/71))
+- add the modules struct and collections ([#77](https://github.com/AlixANNERAUD/micropython_rust/pull/77))
+- add the module asyncio for scripts ([#84](https://github.com/AlixANNERAUD/micropython_rust/pull/84))
+- add array, memoryview and binascii ([#87](https://github.com/AlixANNERAUD/micropython_rust/pull/87))
+- add the functions of an interactive prompt ([#93](https://github.com/AlixANNERAUD/micropython_rust/pull/93))
+- add the module socket for TCP clients ([#100](https://github.com/AlixANNERAUD/micropython_rust/pull/100))
+- add servers and UDP to the module socket ([#102](https://github.com/AlixANNERAUD/micropython_rust/pull/102))
+
+### Documentation
+
+- say how to give objects with methods to scripts ([#76](https://github.com/AlixANNERAUD/micropython_rust/pull/76))
+- say how to run several tasks in a script ([#85](https://github.com/AlixANNERAUD/micropython_rust/pull/85))
+
+### Fixed
+
+- stop the process if coroutines end their calls in the wrong order ([#60](https://github.com/AlixANNERAUD/micropython_rust/pull/60))
+- keep the size of a set that cannot grow ([#70](https://github.com/AlixANNERAUD/micropython_rust/pull/70))
+- raise RuntimeError for more than 65,535 names ([#73](https://github.com/AlixANNERAUD/micropython_rust/pull/73))
+- make a copy of a constant dictionary an ordinary dictionary ([#75](https://github.com/AlixANNERAUD/micropython_rust/pull/75))
+- keep bytearray inside its memory ([#83](https://github.com/AlixANNERAUD/micropython_rust/pull/83))
+- keep calls, sizes and streams inside the heap ([#94](https://github.com/AlixANNERAUD/micropython_rust/pull/94))
+- refuse a jump out of the else block of async for ([#98](https://github.com/AlixANNERAUD/micropython_rust/pull/98))
+- refuse code with counts that the bytecode cannot hold ([#99](https://github.com/AlixANNERAUD/micropython_rust/pull/99))
+
 ## [0.2.0+micropython.1.29.0](https://github.com/AlixANNERAUD/micropython_rust/compare/v0.1.1...v0.2.0+micropython.1.29.0) - 2026-12-31
 
 The page [How to move from version 0.1 to version 0.2](https://github.com/AlixANNERAUD/micropython_rust/blob/v0.2.0%2Bmicropython.1.29.0/documentation/how-to/move-from-0.1-to-0.2.md) gives each change that a program
