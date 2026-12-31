@@ -36,6 +36,7 @@ features = [
     "asyncio",
     "array",
     "binascii",
+    "interactive",
 ]
 
 [[bin]]

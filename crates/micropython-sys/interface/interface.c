@@ -16,6 +16,7 @@
 #include "py/objstr.h"
 #include "py/objtuple.h"
 #include "py/objtype.h"
+#include "py/repl.h"
 #include "py/runtime.h"
 
 // One block of the MicroPython heap. The list starts at a root pointer, so the collector finds
@@ -442,7 +443,7 @@ void micropython_leave(void) {
 static MP_NOINLINE mp_obj_t compile(mp_lexer_t *lexer, mp_parse_input_kind_t kind) {
     qstr source_name = lexer->source_name;
     mp_parse_tree_t tree = mp_parse(lexer, kind);
-    return mp_compile(&tree, source_name, false);
+    return mp_compile(&tree, source_name, MICROPYTHON_FEATURE_INTERACTIVE && kind == MP_PARSE_SINGLE_INPUT);
 }
 
 static mp_obj_t execute(mp_lexer_t *lexer, mp_parse_input_kind_t kind) {
@@ -461,6 +462,41 @@ int32_t micropython_run_source(const uint8_t *source, size_t length, bool evalua
     PREPARE_PARSER();
     return protect(run_source_body, &request, result);
 }
+
+#if MICROPYTHON_FEATURE_INTERACTIVE
+
+static mp_obj_t needs_more_lines_body(const request_t *request) {
+    // `mp_repl_continue_with_input` needs a zero byte at the end. It must not stop at a zero byte of
+    // the text: after `"""`, it would then ask for more lines without end.
+    const char *source = request->data;
+    char *text = m_new(char, request->length + 1);
+    for (size_t i = 0; i < request->length; i++) {
+        text[i] = source[i] == '\0' ? ' ' : source[i];
+    }
+    text[request->length] = '\0';
+    bool more = mp_repl_continue_with_input(text);
+    m_del(char, text, request->length + 1);
+    return more ? mp_const_true : MP_OBJ_NULL;
+}
+
+int32_t micropython_needs_more_lines(const uint8_t *source, size_t length, micropython_cell_t **result) {
+    request_t request = { .data = source, .length = length };
+    PREPARE_PARSER();
+    return protect(needs_more_lines_body, &request, result);
+}
+
+// The parser refuses an empty text. A prompt gets one for an empty line.
+static mp_obj_t run_statement_body(const request_t *request) {
+    return request->length == 0 ? MP_OBJ_NULL : run_source_body(request);
+}
+
+int32_t micropython_run_statement(const uint8_t *source, size_t length, micropython_cell_t **result) {
+    request_t request = { .data = source, .length = length, .kind = MP_PARSE_SINGLE_INPUT, .runs_code = true };
+    PREPARE_PARSER();
+    return protect(run_statement_body, &request, result);
+}
+
+#endif
 
 #if MICROPY_ENABLE_EXTERNAL_IMPORT
 

@@ -108,6 +108,8 @@
 // another object there. Do not set this to 1 before MicroPython checks the type. With
 // `MICROPY_CPYTHON_COMPAT`, it reads `__dict__`, and `star_import.h` checks its type.
 #define MICROPY_PY_SYS_MODULES (0)
+// `repl.c` has the check of a statement that needs more lines. The rest of it has no user.
+#define MICROPY_HELPER_REPL (MICROPYTHON_FEATURE_INTERACTIVE)
 
 // For the tests: a collection before each allocation.
 #define MICROPY_GC_ALLOC_THRESHOLD (MICROPYTHON_FEATURE_COLLECT_ALWAYS)

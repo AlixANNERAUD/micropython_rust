@@ -25,6 +25,8 @@ mod errors;
 mod files;
 mod handles;
 mod host;
+#[cfg(feature = "interactive")]
+mod interactive;
 mod interrupt;
 #[cfg(feature = "extended-language")]
 mod language;
