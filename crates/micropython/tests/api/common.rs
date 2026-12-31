@@ -18,6 +18,7 @@ pub fn lock() -> MutexGuard<'static, ()> {
 pub const LIMITS: Limits = Limits {
     stack: 256 * 1024,
     poll_interval: 1,
+    sleep_interval: 10_000,
 };
 
 #[derive(Default)]

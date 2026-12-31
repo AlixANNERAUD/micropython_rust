@@ -14,7 +14,7 @@
 | Files that a script opens at a time | No limit in the crate. Your `Files::open` can refuse a file |
 | Name of an entry of a directory, for `os.listdir` and `os.ilistdir` | At most 256 bytes. A longer name raises `OSError` |
 | Bytes that one call of `Files::read` asks for | 64 for `import`. For a script: 1 for `readline`, `readlines` and `for`, at most 256 for `read()`, the length of the buffer for `readinto`, and `n` for `read(n)`. In text mode, `read(n)` can ask for a few bytes more |
-| Longest call of `Host::sleep` | 10 milliseconds. A longer sleep is many calls |
+| Longest call of `Host::sleep` | `Limits::sleep_interval`, default 10,000 microseconds. A longer sleep is many calls |
 | Integers without `big-integers` | 31 bits on a 32-bit target, 63 bits on a 64-bit target, with the sign. A larger result raises `OverflowError` |
 | Integers from and to Rust | The range of `i64`, also with `big-integers` |
 | Floating-point numbers | Single precision |
@@ -92,7 +92,8 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
   `yield from range(1000)`, it waits for the end of `sum`.
 - **Clean-up after an interrupt.** An interrupt can also come in a `finally` block, in `__exit__` or in `__aexit__`. A
   loop, a sleep, an `input()`, a file or `random` that waits, or a call of a Python function in this clean-up can then
-  skip the rest of it. The start of `__exit__` and `__aexit__` does not raise the exception.
+  skip the rest of it. The start of a function with the name `__exit__` or `__aexit__` does not raise the exception. The
+  wrapper of a decorator, a `lambda` and `__exit__ = release` have another name, so their start raises it.
 - **Generators after an exception.** After an interrupt or another exception in the body of `for x in g():`, the generator
   stays suspended. Its `finally` and `with` blocks never run, because MicroPython does not close it.
 - **Exceptions in a class or a dictionary.** After an exception in the body of a `class` statement, the names that the

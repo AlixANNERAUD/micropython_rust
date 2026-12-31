@@ -16,7 +16,7 @@ Rust as a value. A panic of your code does not unwind into C.
 
 | Fault | Result |
 | --- | --- |
-| Endless loop | `Host::poll` can stop it |
+| Endless loop | `Host::poll` can interrupt or stop it |
 | Recursion with no end | `RuntimeError`, if `Limits::stack` is correct |
 | Too much memory | `MemoryError` |
 | Exception | `Error::Exception` in Rust |

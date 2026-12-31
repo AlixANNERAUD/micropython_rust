@@ -19,6 +19,12 @@ use crate::object::slice;
 /// calls [`Host::poll`](crate::Host::poll), and calls the function again with the same arguments. To
 /// save power, a function can first wait for a short time.
 ///
+/// After [`Control::Interrupt`](crate::Control::Interrupt) or [`Control::Stop`](crate::Control::Stop),
+/// the interpreter does not repeat the call. The next call can then have other arguments: do not give it
+/// the result of the operation that waited. If this operation opened a file or a directory, close it. An
+/// interrupt has no such effect on [`close`](Files::close) and during an `import`: the interpreter
+/// repeats these calls.
+///
 /// **Errors.** An error raises `OSError` with its number. Only [`status`](Files::status) and
 /// [`close`](Files::close) have an exception to this rule, for `import`.
 ///

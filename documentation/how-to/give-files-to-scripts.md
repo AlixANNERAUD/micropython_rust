@@ -162,6 +162,10 @@ The crate does not limit the size of a file.
 Give `ErrorNumber::NOT_READY`. The interpreter then calls `Host::poll`, and calls the function again. A script that waits
 for a file thus does not prevent [a stop](stop-a-script.md).
 
+After an interrupt or a stop, the interpreter does not repeat the call. The next call can have other arguments. Do not
+give it the result of the operation that waited. If this operation opened a file or a directory, close it. Only `close` and the
+calls of an `import` continue after an interrupt.
+
 ## Result
 
 - `open` accepts the modes `r`, `w`, `a` and `x`, each with `b` and `+` if necessary.

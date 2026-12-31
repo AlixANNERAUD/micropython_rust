@@ -137,7 +137,8 @@ pub struct Functions {
     pub read_input: extern "C" fn(host: *mut c_void) -> i32,
     /// Give one of the `PATH_*` constants, or a negative error number, and write `status` if it is not
     /// null. The functions for files give `-11` (`EAGAIN`) if the interpreter must call `poll` and then
-    /// call them again.
+    /// call them again. After an interrupt or a stop, it does not repeat the call, and the next call can
+    /// have other arguments. It repeats `close` and the calls of an `import` after an interrupt.
     pub status: extern "C" fn(
         host: *mut c_void,
         path: *const u8,
@@ -248,6 +249,7 @@ unsafe extern "C" {
         stack_top: *mut c_void,
         stack_limit: usize,
         poll_interval: u32,
+        sleep_interval: u32,
     );
     /// Remove all cells.
     pub fn micropython_leave();

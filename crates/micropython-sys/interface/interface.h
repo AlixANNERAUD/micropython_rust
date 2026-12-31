@@ -83,7 +83,9 @@ typedef struct {
     // calls the function again.
     int32_t (*read_input)(void *host);
     // The functions for files return a negative error number on failure. After `EAGAIN`, the interpreter
-    // calls `poll`, then it calls the function again.
+    // calls `poll`, then it calls the function again. After an interrupt or a stop, it does not repeat the
+    // call, and the next call can have other arguments.
+    // It repeats `close` and the calls of an `import` after an interrupt.
     //
     // `status` returns one of the `MICROPYTHON_PATH_*` constants. If `status` is not NULL, it also writes
     // `*status`.
@@ -150,6 +152,8 @@ void micropython_stop(void);
 // Set the functions and the stack for the calls until `micropython_leave`. The interpreter
 // calls `poll` once in `poll_interval` of these events: a jump of the bytecode, the start of a
 // function, an exception that a function catches, an output, a byte of input or a block of a file.
+// One call of `sleep` asks for at most `sleep_interval` microseconds, and `poll` follows it. 0 is
+// the same as 1.
 //
 // If `micropython_leave` did not run after the last call of this function, the program lost a call,
 // for example with the coroutine on which it was suspended. The state of the interpreter is then not
@@ -157,7 +161,7 @@ void micropython_stop(void);
 // On WebAssembly, an error of the engine such as `RangeError` also interrupts a call, and JavaScript
 // can catch it. The interrupted call does not give its stack back, so a new instance is better than
 // a new start.
-void micropython_enter(const micropython_functions_t *functions, void *host, void *stack_top, size_t stack_limit, uint32_t poll_interval);
+void micropython_enter(const micropython_functions_t *functions, void *host, void *stack_top, size_t stack_limit, uint32_t poll_interval, uint32_t sleep_interval);
 // Remove all cells. They are not valid after this call.
 void micropython_leave(void);
 

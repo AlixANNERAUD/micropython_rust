@@ -5,6 +5,9 @@
 //! can use the module `host` without an `import`. They are also the file `module.py`, the input of
 //! `input()`, the source of the random bytes and the environment variable `SCRIPT`. For an odd last
 //! byte, the script runs as this file.
+//!
+//! A null byte ends the script. Each byte after it is the number of calls of `poll` before the next
+//! `KeyboardInterrupt`.
 
 #![no_main]
 
@@ -38,6 +41,10 @@ struct Script<'input> {
     listings: HashMap<u32, Vec<String>>,
     opened: u32,
     polls: u32,
+    /// The numbers of calls of `poll` before each interrupt.
+    interrupts: &'input [u8],
+    /// The number of calls since the last interrupt.
+    calls: u8,
     clock: u64,
 }
 
@@ -45,6 +52,9 @@ impl Host for Script<'_> {
     fn write(&mut self, _: &[u8]) {}
 
     fn read_input(&mut self) -> Input {
+        if self.wait().is_err() {
+            return Input::NotReady;
+        }
         let Some((&byte, rest)) = self.input.split_first() else {
             return Input::End;
         };
@@ -57,6 +67,7 @@ impl Host for Script<'_> {
     }
 
     fn random(&mut self, buffer: &mut [u8]) -> Result<(), ErrorNumber> {
+        self.wait()?;
         let &first = self.source.first().ok_or(ErrorNumber::NOT_SUPPORTED)?;
         buffer.fill(first);
         Ok(())
@@ -82,18 +93,34 @@ impl Host for Script<'_> {
     }
 
     fn poll(&mut self) -> Control {
-        match self.polls.checked_sub(1) {
-            Some(polls) => {
-                self.polls = polls;
+        let Some(polls) = self.polls.checked_sub(1) else {
+            return Control::Stop;
+        };
+        self.polls = polls;
+        match self.interrupts.split_first() {
+            Some((&first, rest)) if first == self.calls => {
+                (self.interrupts, self.calls) = (rest, 0);
+                Control::Interrupt
+            }
+            _ => {
+                self.calls = self.calls.wrapping_add(1);
                 Control::Continue
             }
-            None => Control::Stop,
         }
     }
 }
 
 impl Script<'_> {
+    /// Each `NOT_READY` causes a call of `poll`, so the next call of the same function does not wait.
+    fn wait(&self) -> Result<(), ErrorNumber> {
+        if self.polls.is_multiple_of(4) {
+            return Err(ErrorNumber::NOT_READY);
+        }
+        Ok(())
+    }
+
     fn open_file(&mut self, file: FileNumber) -> Result<(&mut Vec<u8>, &mut usize), ErrorNumber> {
+        self.wait()?;
         let (path, position) = self.open.get_mut(&file.0).expect("the file is not open");
         // A script can remove or rename a file that is open.
         let content = self.files.get_mut(path).ok_or(ErrorNumber::NOT_FOUND)?;
@@ -103,6 +130,7 @@ impl Script<'_> {
 
 impl Files for Script<'_> {
     fn status(&mut self, path: &str) -> Result<Status, ErrorNumber> {
+        self.wait()?;
         let (kind, size) = match self.files.get(path) {
             Some(content) => (PathKind::File, content.len() as u64),
             None if self.directories.contains(path) => (PathKind::Directory, 0),
@@ -116,6 +144,7 @@ impl Files for Script<'_> {
     }
 
     fn open(&mut self, path: &str, mode: OpenMode) -> Result<FileNumber, ErrorNumber> {
+        self.wait()?;
         let is_full = self.files.len() >= MOST_FILES;
         match self.files.get_mut(path) {
             Some(_) if mode.create_new() => return Err(ErrorNumber(17)),
@@ -146,6 +175,7 @@ impl Files for Script<'_> {
     }
 
     fn close(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
+        self.wait()?;
         let was_open =
             self.open.remove(&file.0).is_some() || self.listings.remove(&file.0).is_some();
         assert!(was_open, "the file is not open");
@@ -181,6 +211,7 @@ impl Files for Script<'_> {
     }
 
     fn open_directory(&mut self, _: &str) -> Result<FileNumber, ErrorNumber> {
+        self.wait()?;
         let names = self
             .files
             .keys()
@@ -197,6 +228,7 @@ impl Files for Script<'_> {
         directory: FileNumber,
         name: &mut [u8],
     ) -> Result<Option<(usize, PathKind)>, ErrorNumber> {
+        self.wait()?;
         let names = self.listings.get_mut(&directory.0).expect("not open");
         let Some(text) = names.pop() else {
             return Ok(None);
@@ -208,6 +240,7 @@ impl Files for Script<'_> {
     }
 
     fn create_directory(&mut self, path: &str) -> Result<(), ErrorNumber> {
+        self.wait()?;
         let is_full = self.directories.len() >= MOST_FILES;
         if is_full || self.files.contains_key(path) || !self.directories.insert(path.to_owned()) {
             return Err(ErrorNumber(17));
@@ -216,16 +249,19 @@ impl Files for Script<'_> {
     }
 
     fn remove_file(&mut self, path: &str) -> Result<(), ErrorNumber> {
+        self.wait()?;
         self.files.remove(path).ok_or(ErrorNumber::NOT_FOUND)?;
         Ok(())
     }
 
     fn remove_directory(&mut self, path: &str) -> Result<(), ErrorNumber> {
+        self.wait()?;
         let removed = self.directories.remove(path);
         removed.then_some(()).ok_or(ErrorNumber::NOT_FOUND)
     }
 
     fn rename(&mut self, from: &str, to: &str) -> Result<(), ErrorNumber> {
+        self.wait()?;
         let content = self.files.remove(from).ok_or(ErrorNumber::NOT_FOUND)?;
         self.files.insert(to.to_owned(), content);
         Ok(())
@@ -308,6 +344,7 @@ fn start(heap: &mut [MaybeUninit<u8>]) -> Option<Interpreter<'_>> {
 /// it can give each name another value.
 fn works(interpreter: &mut Interpreter<'_>, host: &mut Script<'_>) -> bool {
     host.polls = POLLS;
+    host.interrupts = &[];
     interpreter.run(host, |python| {
         match python
             .evaluate("(lambda value: value + 1)(1)")
@@ -324,6 +361,8 @@ fuzz_target!(|data: &[u8]| {
     let Some((&selector, source)) = data.split_last() else {
         return;
     };
+    let end = source.iter().position(|&byte| byte == 0);
+    let (source, interrupts) = source.split_at(end.unwrap_or(source.len()));
     let text = String::from_utf8_lossy(source);
     // A heap of the exact size, so that AddressSanitizer finds an access after its end.
     let size = LARGEST_HEAP - usize::from(selector ^ b'\n') * 248;
@@ -346,6 +385,8 @@ fuzz_target!(|data: &[u8]| {
         listings: HashMap::new(),
         opened: 0,
         polls: POLLS,
+        interrupts: interrupts.get(1..).unwrap_or_default(),
+        calls: 0,
         clock: 0,
     };
     interpreter.run(&mut host, |python| {

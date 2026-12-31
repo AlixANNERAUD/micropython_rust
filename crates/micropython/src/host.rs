@@ -56,7 +56,8 @@ pub enum Control {
     /// Each `finally` block that is active, and each `__exit__` and `__aexit__`, then runs. An interrupt
     /// can also come during such a clean-up, and it then skips the rest of it. This occurs if the
     /// clean-up contains one of the places above, for example a loop or a call of a Python function. The
-    /// start of `__exit__` and `__aexit__` is not such a place.
+    /// start of a function with the name `__exit__` or `__aexit__` is not such a place. The wrapper of a
+    /// decorator, a `lambda` and `__exit__ = release` have another name.
     ///
     /// All interrupts use one exception object. A second interrupt changes the traceback of an earlier
     /// `KeyboardInterrupt` that the program still holds as an [`Error`](crate::Error).
@@ -137,10 +138,15 @@ pub trait Host {
         None
     }
 
-    /// Wait. The interpreter divides a long sleep into calls of at most 10 milliseconds, and calls
-    /// [`poll`](Host::poll) after each of them. It measures the time with
+    /// Wait. The interpreter divides a long sleep into calls of at most
+    /// [`Limits::sleep_interval`](crate::Limits::sleep_interval) microseconds (10 milliseconds by
+    /// default), and calls [`poll`](Host::poll) after each of them. It measures the time with
     /// [`monotonic`](Host::monotonic), so a call can return late or early. Until this clock moves,
     /// the interpreter counts the requested time.
+    ///
+    /// A host that selects a long interval must wake for a stop and return early. It then needs a
+    /// clock that moves. Without a clock, an early return makes the sleep shorter, because the
+    /// requested time counts.
     ///
     /// The default returns immediately.
     fn sleep(&mut self, microseconds: u32) {
@@ -152,7 +158,8 @@ pub trait Host {
     /// each `random.seed()` without a number. The generator of the module is not for cryptography.
     ///
     /// [`ErrorNumber::NOT_READY`] has the same effect as for [`Files`]: the interpreter calls
-    /// [`poll`](Host::poll), then this function again. Another error raises `OSError` in the script.
+    /// [`poll`](Host::poll), then this function again if no interrupt or stop came. Another error raises
+    /// `OSError` in the script.
     ///
     /// The default gives [`ErrorNumber::NOT_SUPPORTED`]. A script can still call `random.seed` with a
     /// number.

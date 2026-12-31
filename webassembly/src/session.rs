@@ -73,6 +73,7 @@ fn call(script: fn() -> Outcome) -> i32 {
             (&raw mut top).cast(),
             STACK_LIMIT,
             1,
+            10_000,
         );
     }
     INSIDE.store(true, Ordering::Relaxed);
