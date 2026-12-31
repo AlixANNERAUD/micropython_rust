@@ -13,7 +13,8 @@ use crate::object::slice;
 ///
 /// **Waiting.** A function that would wait gives [`ErrorNumber::NOT_READY`]. The interpreter then
 /// calls [`Host::poll`](crate::Host::poll), and calls the function again with the same arguments. To
-/// save power, a function can first wait for a short time.
+/// save power, a function can first wait for a short time. The streams of `asyncio` need an answer at
+/// once: each such wait stops all tasks.
 ///
 /// The interpreter does not repeat the call after [`Control::Interrupt`](crate::Control::Interrupt),
 /// after [`Control::Stop`](crate::Control::Stop), after the timeout of the script, or for a socket that
@@ -50,6 +51,10 @@ pub trait Sockets {
     /// Send the start of `data`, and give the number of bytes that you sent. If it is less than the
     /// length of `data`, a script can send the other bytes with a second call. 0 for data raises
     /// `OSError`.
+    ///
+    /// Empty `data` asks if the connection is there: give 0 if it is,
+    /// [`ErrorNumber::NOT_READY`] while it is not, and its error if it failed. `open_connection` of
+    /// `asyncio` waits with this call.
     fn send(&mut self, socket: SocketNumber, data: &[u8]) -> Result<usize, ErrorNumber>;
 
     /// Receive the next bytes. The result is their number, and 0 if the other side closed the

@@ -2,6 +2,8 @@
 
 #[cfg(feature = "asyncio")]
 mod asyncio;
+#[cfg(all(feature = "asyncio", feature = "socket"))]
+mod asyncio_streams;
 #[cfg(feature = "bytecode")]
 mod bytecode;
 mod class;
