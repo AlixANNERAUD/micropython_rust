@@ -87,6 +87,8 @@
 //! | `input` | Function `input()` |
 //! | `extended-language` | Slices, f-strings, `%` with strings, `bytearray`, `async`, `await` and `:=` |
 //! | `extended-methods` | More methods of `str` and `bytes`, and more special methods of a class |
+//! | `random` | Module `random` and `os.urandom`, with the numbers of [`Host::random`] |
+//! | `environment` | `os.getenv`, with the variables of [`Host::environment_variable`] |
 //!
 //! # Guides
 //!

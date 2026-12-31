@@ -85,6 +85,10 @@ MP_NORETURN void micropython_abort(void);
 void micropython_close_file(void);
 // Remove the modules that MicroPython did not make completely.
 void micropython_forget_incomplete_modules(void);
+// Fill the buffer with random bytes of the host. An error of the host raises `OSError`.
+void micropython_random(uint8_t *buffer, size_t length);
+// Make the module `random` take a new seed at its next use.
+void micropython_random_reset(void);
 
 // The functions for tracebacks that `vm.c` and `obj.c` call. See `interface.c`.
 void micropython_add_traceback(mp_obj_t exception, qstr file, size_t line, qstr function);

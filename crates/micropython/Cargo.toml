@@ -27,6 +27,8 @@ sys = ["micropython-sys/sys"]
 input = ["micropython-sys/input"]
 extended-language = ["micropython-sys/extended-language"]
 extended-methods = ["micropython-sys/extended-methods"]
+random = ["micropython-sys/random"]
+environment = ["micropython-sys/environment"]
 
 [dependencies]
 # The exact version: the C interface is not stable, and both crates have the same version.

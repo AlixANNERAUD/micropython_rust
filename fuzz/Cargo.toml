@@ -17,6 +17,7 @@ path = "../crates/micropython"
 # Each feature, without `micropython-sys/collect-always`.
 features = [
     "import",
+    "files",
     "float",
     "big-integers",
     "json",
@@ -26,6 +27,8 @@ features = [
     "input",
     "extended-language",
     "extended-methods",
+    "random",
+    "environment",
 ]
 
 [[bin]]

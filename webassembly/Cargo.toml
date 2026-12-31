@@ -31,6 +31,8 @@ features = [
     "input",
     "extended-language",
     "extended-methods",
+    "random",
+    "environment",
 ]
 
 [profile.release]

@@ -94,6 +94,17 @@ typedef struct {
     int32_t (*call)(const void *function, const void *arguments, size_t count, micropython_cell_t **result);
     // Find a name in a table. On success without a result, the name does not exist.
     int32_t (*lookup)(const void *table, const uint8_t *name, size_t length, micropython_cell_t **result);
+    // Only the feature `random` calls the next function, and only `environment` the last one. They are
+    // always here, because a program can turn on a feature for this crate only.
+    //
+    // Fill the buffer with random bytes. The buffer is zeroed before the call. The result is 0, or a
+    // negative error number as for the functions for files: after `EAGAIN`, the interpreter calls
+    // `poll`, then it calls the function again.
+    int32_t (*random)(void *host, uint8_t *buffer, size_t length);
+    // The value of a variable, and its length in `*value_length`, or NULL if there is no variable. The
+    // value must be UTF-8. It must stay valid until the next call of a function of this structure:
+    // the interpreter copies it immediately.
+    const uint8_t *(*environment_variable)(void *host, const uint8_t *name, size_t name_length, size_t *value_length);
 } micropython_functions_t;
 
 // Start the interpreter in `heap`. The heap must stay valid until `micropython_stop`. The

@@ -307,6 +307,9 @@ int32_t micropython_start(void *heap, size_t length, void *stack_top, size_t sta
 void micropython_stop(void) {
     memset(&mp_state_ctx, 0, sizeof(mp_state_ctx));
     memset(&micropython_state, 0, sizeof(micropython_state));
+    #if MICROPY_PY_RANDOM
+    micropython_random_reset();
+    #endif
 }
 
 void micropython_enter(const micropython_functions_t *functions, void *host, void *stack_top, size_t stack_limit, uint32_t poll_interval) {
