@@ -40,7 +40,7 @@ release profile:
 
 ```toml
 [dependencies]
-micropython = { version = "0.1", features = ["float"] }
+micropython = { version = "0.2", features = ["float"] }
 
 [profile.release]
 opt-level = "s"
