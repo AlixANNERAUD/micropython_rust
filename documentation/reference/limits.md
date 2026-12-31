@@ -67,9 +67,12 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
   `Error::Memory`, or at other times, an object that nothing uses can stay in memory until the word changes. A new
   interpreter starts with an empty heap. This occurs more often in a debug build.
 - **The place of a `MemoryError`.** `Error::Memory` has the innermost line only, not the complete traceback. The place is
-  not known if no script was running. If the heap has no space for a traceback, the interpreter keeps the place of one
-  `MemoryError` only: when a script keeps two of these exceptions, the older one loses its place. On a 32-bit target, a
-  name after the first 65,535 names of the interpreter is not known.
+  not known if no script was running. On a 32-bit target, a name after the first 65,535 names of the interpreter is not
+  known. Two more limits apply when a script keeps an exception object and raises it again:
+  - The place is that of the first raise, until the program gets the error or the script sets `__traceback__` to `None`.
+  - If the heap has no space for a traceback, the interpreter keeps the place of one `MemoryError` only. If a second one
+    needs it, the first exception loses its place. It then gets no other place, also when memory is free again, until the
+    program gets the error or the script sets `__traceback__` to `None`.
 - **Time.** There is no time limit. Use [`Host::poll`](../how-to/stop-a-script.md).
 
 ## Restrictions of the build
