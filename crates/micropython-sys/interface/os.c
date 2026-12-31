@@ -4,7 +4,7 @@
 #include "py/objstr.h"
 #include "py/runtime.h"
 
-#if MICROPYTHON_FEATURE_RANDOM
+#if MICROPYTHON_FEATURE_RANDOM || MICROPYTHON_FEATURE_ENVIRONMENT
 
 #if MICROPYTHON_FEATURE_RANDOM
 
@@ -23,10 +23,31 @@ static MP_DEFINE_CONST_FUN_OBJ_1(os_urandom_obj, os_urandom);
 
 #endif
 
+#if MICROPYTHON_FEATURE_ENVIRONMENT
+
+// `getenv(name, default=None)`.
+static mp_obj_t os_getenv(size_t count, const mp_obj_t *arguments) {
+    size_t name_length;
+    const char *name = mp_obj_str_get_data(arguments[0], &name_length);
+    size_t length;
+    const uint8_t *value = micropython_state.functions->environment_variable(
+        micropython_state.host, (const uint8_t *)name, name_length, &length);
+    if (value == NULL) {
+        return count > 1 ? arguments[1] : mp_const_none;
+    }
+    return mp_obj_new_str((const char *)value, length);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(os_getenv_obj, 1, 2, os_getenv);
+
+#endif
+
 static const mp_rom_map_elem_t os_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_os) },
     #if MICROPYTHON_FEATURE_RANDOM
     { MP_ROM_QSTR(MP_QSTR_urandom), MP_ROM_PTR(&os_urandom_obj) },
+    #endif
+    #if MICROPYTHON_FEATURE_ENVIRONMENT
+    { MP_ROM_QSTR(MP_QSTR_getenv), MP_ROM_PTR(&os_getenv_obj) },
     #endif
 };
 static MP_DEFINE_CONST_DICT(os_globals, os_globals_table);

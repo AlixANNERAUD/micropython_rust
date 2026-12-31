@@ -66,6 +66,7 @@ input = []
 extended-language = []
 extended-methods = []
 random = []
+environment = []
 # For the tests only: a garbage collection at each allocation.
 collect-always = []
 

@@ -14,9 +14,10 @@ crate-type = ["cdylib"]
 [features]
 collect-always = ["micropython-sys/collect-always"]
 # `common.rs` of the tests of `micropython-sys` reads this name.
-default = ["import", "random"]
+default = ["import", "random", "environment"]
 import = []
 random = []
+environment = []
 
 [dependencies.micropython-sys]
 path = "../crates/micropython-sys"
@@ -33,6 +34,7 @@ features = [
     "extended-language",
     "extended-methods",
     "random",
+    "environment",
 ]
 
 [profile.release]

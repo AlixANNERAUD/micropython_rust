@@ -166,6 +166,16 @@ pub struct Functions {
     /// (`EAGAIN`) has the same effect as for the functions for files.
     #[cfg(feature = "random")]
     pub random: extern "C" fn(host: *mut c_void, buffer: *mut u8, length: usize) -> i32,
+    /// Give the value of a variable and write its length, or give null if there is no variable.
+    /// The value must be UTF-8, and it must stay valid until the next call of a function of this
+    /// structure.
+    #[cfg(feature = "environment")]
+    pub environment_variable: extern "C" fn(
+        host: *mut c_void,
+        name: *const u8,
+        name_length: usize,
+        value_length: *mut usize,
+    ) -> *const u8,
 }
 
 unsafe extern "C" {

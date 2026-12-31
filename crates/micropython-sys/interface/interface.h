@@ -98,6 +98,12 @@ typedef struct {
     // `poll`, then it calls the function again.
     int32_t (*random)(void *host, uint8_t *buffer, size_t length);
     #endif
+    #if MICROPYTHON_FEATURE_ENVIRONMENT
+    // The value of a variable, and its length in `*value_length`, or NULL if there is no variable. The
+    // value must be UTF-8. It must stay valid until the next call of a function of this structure:
+    // the interpreter copies it immediately.
+    const uint8_t *(*environment_variable)(void *host, const uint8_t *name, size_t name_length, size_t *value_length);
+    #endif
 } micropython_functions_t;
 
 // Start the interpreter in `heap`. The heap must stay valid until `micropython_stop`. The

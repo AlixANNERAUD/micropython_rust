@@ -5,6 +5,8 @@ mod common;
 mod conversions;
 #[cfg(unix)]
 mod coroutines;
+#[cfg(feature = "environment")]
+mod environment;
 mod errors;
 #[cfg(feature = "import")]
 mod files;

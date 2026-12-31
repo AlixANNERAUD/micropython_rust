@@ -120,6 +120,16 @@ pub trait Host {
         Err(ErrorNumber::NOT_SUPPORTED)
     }
 
+    /// Give the value of an environment variable, for `os.getenv` (feature `environment`). `None`:
+    /// there is no variable with this name, and `os.getenv` gives its default value. The interpreter
+    /// copies the value immediately. It does not call this function for a name that is not UTF-8.
+    ///
+    /// The default gives `None`.
+    fn environment_variable(&mut self, name: &str) -> Option<&str> {
+        let _ = name;
+        None
+    }
+
     /// The interpreter calls this function often. See
     /// [`Limits::poll_interval`](crate::Limits::poll_interval).
     ///
@@ -152,6 +162,8 @@ pub(crate) static FUNCTIONS: sys::Functions = sys::Functions {
     lookup,
     #[cfg(feature = "random")]
     random,
+    #[cfg(feature = "environment")]
+    environment_variable,
 };
 
 /// # Safety
@@ -211,4 +223,23 @@ extern "C" fn random(pointer: *mut c_void, buffer: *mut u8, length: usize) -> i3
     };
     host.random(buffer)
         .map_or_else(ErrorNumber::negative, |()| 0)
+}
+
+#[cfg(feature = "environment")]
+extern "C" fn environment_variable(
+    pointer: *mut c_void,
+    name: *const u8,
+    name_length: usize,
+    value_length: *mut usize,
+) -> *const u8 {
+    // SAFETY: The C code gives the pointer of `run`, and a name that is valid during the call.
+    let (host, name) = unsafe { (host(pointer), slice(name, name_length)) };
+    let value = core::str::from_utf8(name)
+        .ok()
+        .and_then(|name| host.environment_variable(name));
+    value.map_or(core::ptr::null(), |value| {
+        // SAFETY: The C code gives a valid place for the length.
+        unsafe { *value_length = value.len() };
+        value.as_ptr()
+    })
 }

@@ -258,12 +258,23 @@ pub static FUNCTIONS: Functions = Functions {
     lookup,
     #[cfg(feature = "random")]
     random,
+    #[cfg(feature = "environment")]
+    environment_variable,
 };
 
 // No test of this crate reads the values: the tests of `micropython` do.
 #[cfg(feature = "random")]
 extern "C" fn random(_: *mut c_void, _: *mut u8, _: usize) -> i32 {
     0
+}
+#[cfg(feature = "environment")]
+extern "C" fn environment_variable(
+    _: *mut c_void,
+    _: *const u8,
+    _: usize,
+    _: *mut usize,
+) -> *const u8 {
+    null()
 }
 
 /// Call the interface, and make handles of the result.
