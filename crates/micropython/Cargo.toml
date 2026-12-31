@@ -30,6 +30,7 @@ extended-methods = ["micropython-sys/extended-methods"]
 random = ["micropython-sys/random"]
 environment = ["micropython-sys/environment"]
 struct = ["micropython-sys/struct"]
+collections = ["micropython-sys/collections"]
 
 [dependencies]
 # The exact version: the C interface is not stable, and both crates have the same version.

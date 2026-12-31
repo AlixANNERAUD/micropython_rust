@@ -1,4 +1,4 @@
-//! The module `struct`.
+//! The modules `struct` and `collections`.
 
 use crate::common::*;
 
@@ -261,5 +261,273 @@ class Integer(int):
             run("import struct\nprint(struct.pack('<2B', 1), struct.pack('<B', 1, 2))").unwrap(),
             "b'\\x01\\x00' b'\\x01'\n"
         );
+    }
+}
+
+#[cfg(feature = "collections")]
+mod collection {
+    use super::*;
+
+    const START: &str = "from collections import deque, namedtuple, OrderedDict";
+
+    #[test]
+    fn named_tuple() {
+        let output = run(r"
+from collections import namedtuple
+print(namedtuple('P', 'x y')(1, 2).y)
+P = namedtuple('P', ('x', 'y'))
+p = P(1, y=2)
+a, b = p
+print(p, p.x, p[1], len(p), p == (1, 2), hash(p) == hash((1, 2)), a + b, list(p))
+")
+        .unwrap();
+        assert_eq!(output, "2\nP(x=1, y=2) 1 2 2 True True 3 [1, 2]\n");
+        raises(
+            "from collections import namedtuple\nP = namedtuple('P', 'x y')",
+            "TypeError",
+            &[
+                "P(1)",
+                "P(1, 2, 3)",
+                "P(1, z=2)",
+                "P(1, x=2)",
+                "namedtuple('P', 1)",
+                "namedtuple('P', (1,))",
+            ],
+        );
+        raises(START, "AttributeError", &["namedtuple('P', 'x')(1).x = 2"]);
+    }
+
+    #[test]
+    fn double_ended_queue() {
+        let output = run(r"
+from collections import deque
+d = deque((), 2)
+for i in (1, 2, 3):
+    d.append(i)
+print(len(d), list(d), d[0], d[-1], 3 in d, 1 in d, bool(d))
+d.appendleft(0)
+print(list(d))
+d[1] = 9
+print(d.pop(), d.popleft(), len(d), bool(d), list(d))
+e = deque(range(5), 3)
+e.extend('ab')
+print([x for x in e], sum(deque((1, 2), 2)), max(deque((1, 2), 2)))
+class Queue(deque):
+    pass
+q = Queue((1,), 2)
+q.append(2)
+print(list(q), len(q))
+nothing = deque((), 0)
+nothing.append(1)
+nothing.appendleft(1)
+print(len(nothing), list(nothing))
+")
+        .unwrap();
+        assert_eq!(
+            output,
+            "2 [2, 3] 2 3 True False True\n\
+             [0, 2]\n\
+             9 0 0 False []\n\
+             [4, 'a', 'b'] 3 2\n\
+             [1, 2] 2\n\
+             0 []\n"
+        );
+        raises(
+            START,
+            "IndexError",
+            &[
+                "deque((), 1).pop()",
+                "deque((), 1).popleft()",
+                "deque((1,), 1)[1]",
+                "deque((1,), 1)[-2]",
+                "deque((1,), 1, 1).append(2)",
+                "deque((1,), 1, 1).appendleft(2)",
+            ],
+        );
+        raises(START, "ValueError", &["deque((), -1)"]);
+        raises(
+            START,
+            "TypeError",
+            &["deque()", "deque(())", "deque.append(1, 2)"],
+        );
+    }
+
+    /// The number of places in bytes does not fit in 32 or 64 bits.
+    #[test]
+    fn large_maximum_length() {
+        raises(
+            START,
+            "MemoryError",
+            &[
+                "deque((), 536870911)",
+                "deque((), 1073741823)",
+                "deque((1,), 100000).append(1)",
+            ],
+        );
+        #[cfg(feature = "big-integers")]
+        {
+            raises(START, "MemoryError", &["deque((), 2147483647)"]);
+            // These do not fit in a word of 32 bits.
+            let exception = match usize::BITS {
+                32 => "OverflowError",
+                _ => "MemoryError",
+            };
+            raises(
+                START,
+                exception,
+                &[
+                    "deque((), 4294967295)",
+                    "deque((), 2305843009213693951)",
+                    "deque((), 4611686018427387903)",
+                    "deque((), 9223372036854775807)",
+                ],
+            );
+        }
+    }
+
+    /// The iterator of MicroPython reads places that the deque emptied, and `extend` of a deque with
+    /// itself never ends.
+    #[test]
+    fn change_during_a_loop() {
+        raises(
+            "from collections import deque\nd = deque((1, 2, 3), 5)\nfull = deque((1, 2), 2)",
+            "RuntimeError",
+            &[
+                "for x in d: d.popleft()",
+                "for x in d: d.pop()",
+                "for x in d: d.append(x)",
+                "for x in d: d.appendleft(x)",
+                "for x in full: full.append(x)",
+                "d.extend(d)",
+                "full.extend(full)",
+                "d.extend(iter(d))",
+                "any(map(d.append, d))",
+                "any(map(full.append, full))",
+                "i = iter(d)\nd.popleft()\nnext(i)",
+                "i = iter(d)\nd.pop()\nd.pop()\nd.pop()\nnext(i)",
+            ],
+        );
+    }
+
+    #[test]
+    fn index_that_changes_the_deque() {
+        let script = "
+from collections import deque
+d = deque((1, 2, 3), 3)
+class Index:
+    def __int__(self):
+        while d:
+            d.pop()
+        return 2
+for attempt in range(2):
+    d.extend((1, 2, 3))
+    try:
+        print(d[Index()])
+    except (TypeError, IndexError):
+        print('refused', len(d))
+";
+        assert_eq!(run(script).unwrap(), "refused 0\nrefused 0\n");
+    }
+
+    #[test]
+    fn ordered_dictionary() {
+        let output = run(r"
+from collections import OrderedDict
+d = OrderedDict()
+for i, key in enumerate('qwertyuiop'):
+    d[key] = i
+del d['w']
+d['w'] = 10
+print(''.join(d), list(d.values())[9], d.popitem(), d.pop('q'), ''.join(d.keys()))
+e = OrderedDict([('b', 1), ('a', 2)])
+same, other = OrderedDict([('b', 1), ('a', 2)]), OrderedDict([('a', 2), ('b', 1)])
+# CPython gives `True` for a `dict` with the same items.
+print(e, e == same, e == other, e == {'a': 2, 'b': 1}, isinstance(e, dict))
+c = e.copy()
+c['c'] = 3
+e.clear()
+e['z'] = 1
+print(c, e, len(c))
+")
+        .unwrap();
+        assert_eq!(
+            output,
+            "qertyuiopw 10 ('w', 10) 0 ertyuiop\n\
+             OrderedDict({'b': 1, 'a': 2}) True False False True\n\
+             OrderedDict({'b': 1, 'a': 2, 'c': 3}) OrderedDict({'z': 1}) 3\n"
+        );
+        raises(
+            START,
+            "KeyError",
+            &["OrderedDict().popitem()", "OrderedDict()['a']"],
+        );
+    }
+
+    /// `mp_map_lookup` of MicroPython counts the new places before it has them. After a
+    /// `MemoryError`, the next items would go after the end of the table.
+    #[test]
+    fn ordered_dictionary_in_a_full_heap() {
+        let script = "
+from collections import OrderedDict
+d = OrderedDict()
+# Each name and each object exists before the heap is full: a new one needs memory.
+keys = (-1, -2, -3, -4, -5)
+n = key = count = 0
+try:
+    while True:
+        d[n] = None
+        n += 1
+except MemoryError:
+    pass
+for key in keys:
+    try:
+        d[key] = None
+        print('added')
+    except MemoryError:
+        print('full')
+# A generator needs memory, and this loop does not.
+for key in d:
+    count += 1
+print(len(d) == n, count == n, n > 1000)
+";
+        assert_eq!(
+            run(script).unwrap(),
+            "full\nfull\nfull\nfull\nfull\nTrue True True\n"
+        );
+    }
+
+    /// Before `super().__init__()`, a function is in the place of the built-in object.
+    #[test]
+    fn not_initialised() {
+        let start = "
+from collections import deque, OrderedDict
+class Queue(deque):
+    def __init__(self, use):
+        use(self)
+class Table(OrderedDict):
+    def __init__(self, use):
+        use(self)
+";
+        for use_of_self in [
+            "Queue(lambda q: q.append(1))",
+            "Queue(lambda q: q.pop())",
+            "Queue(lambda q: q.extend((1,)))",
+            "Queue(lambda q: len(q))",
+            "Queue(lambda q: list(q))",
+            "Queue(lambda q: q[0])",
+            "Queue(lambda q: 1 in q)",
+            "Table(lambda t: t.update({}))",
+            "Table(lambda t: t.popitem())",
+            "Table(lambda t: list(t))",
+            "Table(lambda t: t['a'])",
+            "Table(lambda t: len(t))",
+        ] {
+            let script = format!("{start}{use_of_self}");
+            let error = run(&script).expect_err(&script);
+            assert!(
+                error.starts_with("TypeError") || error.starts_with("AttributeError"),
+                "{use_of_self}: {error}"
+            );
+        }
     }
 }

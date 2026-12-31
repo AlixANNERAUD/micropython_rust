@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 /// Each Cargo feature. `mpconfigport.h` reads `MICROPYTHON_FEATURE_<NAME>`.
-const FEATURES: [&str; 15] = [
+const FEATURES: [&str; 16] = [
     "IMPORT",
     "FILES",
     "FLOAT",
@@ -25,6 +25,7 @@ const FEATURES: [&str; 15] = [
     "RANDOM",
     "ENVIRONMENT",
     "STRUCT",
+    "COLLECTIONS",
     "COLLECT_ALWAYS",
 ];
 
@@ -348,6 +349,8 @@ fn main() {
     let mut sources = files(&micropython.join("py"), "c");
     sources.push(micropython.join("extmod/modjson.c"));
     sources.push(micropython.join("extmod/modtime.c"));
+    // `interface/deque.c` includes this file and replaces its type.
+    sources.retain(|path| !path.ends_with("objdeque.c"));
     sources.extend(files(&manifest.join("interface"), "c"));
 
     let mut build = configure(&manifest, &output, &target);
@@ -425,6 +428,8 @@ fn main() {
         ("EXTENDED_METHODS", "objstringio.c", "closed_string.h"),
         ("IMPORT", "vstr.c", "path_error.h"),
         ("STRUCT", "modstruct.c", "struct_checks.h"),
+        ("COLLECTIONS", "map.c", "ordered_dictionary.h"),
+        ("COLLECTIONS", "objnamedtuple.c", "field_names.h"),
     ] {
         if feature(name) {
             others.retain(|path| !path.ends_with(source));

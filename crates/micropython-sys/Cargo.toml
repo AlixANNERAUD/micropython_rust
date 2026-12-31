@@ -68,6 +68,7 @@ extended-methods = []
 random = []
 environment = []
 struct = []
+collections = []
 # For the tests only: a garbage collection at each allocation.
 collect-always = []
 
