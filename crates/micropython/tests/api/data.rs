@@ -1,4 +1,4 @@
-//! The modules `struct` and `collections`.
+//! The modules `struct`, `collections`, and the faults of `bytearray`.
 
 use crate::common::*;
 
@@ -529,5 +529,60 @@ class Table(OrderedDict):
                 "{use_of_self}: {error}"
             );
         }
+    }
+}
+
+/// MicroPython writes outside an array in these scripts.
+#[cfg(feature = "extended-language")]
+mod byte_array {
+    use super::*;
+
+    /// `__int__` and `__float__` of an item would run while MicroPython holds the place of the item.
+    #[test]
+    fn item_that_changes_the_array() {
+        raises(
+            r"
+a = bytearray(b'12345678')
+class Item:
+    def __int__(self):
+        for i in range(9):
+            a.append(i)
+        return 65
+items = []
+class Next:
+    def __int__(self):
+        if len(items) < 600:
+            items.append(Next())
+        return 65
+def construct():
+    items.append(Next())
+    bytearray(items)",
+            "TypeError",
+            &[
+                "a.append(Item())",
+                "a.extend([Item()])",
+                "a[0] = Item()",
+                "bytearray([Item()])",
+                "construct()",
+            ],
+        );
+    }
+
+    /// The other items of `extend` can add items too: they are not instances.
+    #[test]
+    fn grows_during_extend() {
+        let output = run(r"
+a = bytearray(b'ab')
+def items():
+    yield 99
+    a.extend(b'0123456789')
+    yield 100
+a.extend(items())
+a.extend(a)
+a += a
+print(len(a), a[:14])
+")
+        .unwrap();
+        assert_eq!(output, "56 bytearray(b'abc0123456789d')\n");
     }
 }

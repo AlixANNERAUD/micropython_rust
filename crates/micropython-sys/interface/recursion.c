@@ -76,8 +76,8 @@ bool micropython_checked_obj_equal(mp_obj_t left, mp_obj_t right) {
 // UPSTREAM(#16): `bytearray` allocates the length that `__len__` gives. It then writes
 // all items of the iterator, also after the end of that memory. With no length, it adds the items
 // one by one. `dict.fromkeys` in `objdict.c` calls this function too: it then starts with an empty
-// dictionary, which grows, and the result is the same. Remove this function, and `objarray.c` from
-// `CHECKED_SOURCES` in `build.rs`, when `bytearray` compares the number of items with the length.
+// dictionary, which grows, and the result is the same. `objarray.c` has its own function in
+// `array_checks.h`. Remove this function when `bytearray` compares the number of items with the length.
 mp_obj_t micropython_checked_obj_len_maybe(mp_obj_t object) {
     if (mp_obj_is_instance_type(mp_obj_get_type(object))) {
         return MP_OBJ_NULL;

@@ -474,6 +474,7 @@ fn main() {
     // `MICROPY_CPYTHON_COMPAT`, which `extended-methods` sets, adds a fault to three of them.
     for (needed, source, header) in [
         (true, "map.c", "table_growth.h"),
+        (true, "objarray.c", "array_checks.h"),
         (
             feature("EXTENDED_METHODS"),
             "objdict.c",

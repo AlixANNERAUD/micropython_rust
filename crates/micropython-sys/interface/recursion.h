@@ -4,7 +4,7 @@
 //
 // The first one is a stack check, for `sequence.c`, `objdict.c`, `objtuple.c`, `objtype.c` and
 // `compile.c`. The other corrections have no relation to the stack. For
-// `objmap.c`, see `micropython_checked_call_function_n_kw`. For `objarray.c`, see
+// `objmap.c`, see `micropython_checked_call_function_n_kw`. For `objdict.c`, see
 // `micropython_checked_obj_len_maybe`. For `modbuiltins.c`, see `micropython_checked_obj_cell_set`.
 // For `modjson.c`, see `micropython_native_stream`.
 //
