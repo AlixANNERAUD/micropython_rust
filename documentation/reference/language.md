@@ -168,7 +168,8 @@ argument of `enumerate`.
 
 ## Modules
 
-A script can import your [modules in Rust](../how-to/write-a-module.md), your
+A script can import your [modules in Rust](../how-to/write-a-module.md), also those that your program gives
+[at their import](../how-to/load-modules-on-demand.md) with the feature `dynamic-modules`, your
 [files](../how-to/import-files.md) with the feature `import`, `builtins`, and these:
 
 | Module | Feature | Content |

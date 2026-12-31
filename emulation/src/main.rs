@@ -81,6 +81,10 @@ impl Host for Console {
         (name == "BOARD").then_some("emulated")
     }
 
+    fn module(&mut self, name: &str) -> Option<ModuleSource> {
+        (name == "lazy").then_some(ModuleSource::Rust(&NEST))
+    }
+
     fn poll(&mut self) -> Control {
         match self.polls_left.checked_sub(1) {
             Some(left) => {
@@ -716,6 +720,18 @@ print(random.getrandbits(16), os.urandom(2), os.getenv('BOARD'))";
     Ok(())
 }
 
+fn host_gives_a_module(heap: &mut Heap) -> Check {
+    with(heap, &mut Console::new(), |python| {
+        ok!(python.execute(
+            "import lazy
+assert lazy.call(lambda: 6) == 6
+import lazy as again
+assert lazy is again"
+        ));
+        Ok(())
+    })
+}
+
 fn start_stop_start(heap: &mut Heap) -> Check {
     let mut second = [MaybeUninit::uninit(); 4096];
     for _ in 0..3 {
@@ -766,6 +782,7 @@ fn program() -> i32 {
         ),
         ("a memory error has its place", memory_error_has_its_place),
         ("start, stop, start", start_stop_start),
+        ("the host gives a module", host_gives_a_module),
         (
             "random numbers and environment variables",
             random_and_environment,

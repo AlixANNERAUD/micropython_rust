@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 /// Each Cargo feature. `mpconfigport.h` reads `MICROPYTHON_FEATURE_<NAME>`.
-const FEATURES: [&str; 14] = [
+const FEATURES: [&str; 15] = [
     "IMPORT",
     "FILES",
     "FLOAT",
@@ -24,6 +24,7 @@ const FEATURES: [&str; 14] = [
     "EXTENDED_METHODS",
     "RANDOM",
     "ENVIRONMENT",
+    "DYNAMIC_MODULES",
     "COLLECT_ALWAYS",
 ];
 
@@ -404,6 +405,21 @@ fn main() {
         .compile_intermediates()
     {
         build.object(object);
+    }
+
+    // With `dynamic-modules`, `builtinimport.c` calls two functions of `interface/interface.c`.
+    if feature("DYNAMIC_MODULES") {
+        let import = micropython.join("py/builtinimport.c");
+        sources.retain(|path| *path != import);
+        for object in build
+            .clone()
+            .define("mp_module_get_builtin", "micropython_find_module")
+            .define("mp_load_method_maybe", "micropython_load_path")
+            .file(import)
+            .compile_intermediates()
+        {
+            build.object(object);
+        }
     }
 
     let (checked_sources, mut others): (Vec<_>, Vec<_>) = sources

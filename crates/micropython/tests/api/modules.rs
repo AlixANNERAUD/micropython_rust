@@ -52,6 +52,61 @@ fn table() {
     assert_eq!(host.text(), "-30 the board 0 6\nFalse\n");
 }
 
+/// `import` reads `__path__` of the parent. Without `dynamic-modules`, the table raises for it.
+#[test]
+fn submodule_of_a_table() {
+    let expected = if cfg!(all(feature = "import", not(feature = "dynamic-modules"))) {
+        "AttributeError: module has no attribute '__path__'"
+    } else {
+        "ImportError: no module named 'board.part'"
+    };
+    with_module(&mut TestHost::default(), &BOARD, |python| {
+        let error = python.execute("import board.part").unwrap_err();
+        assert_eq!(error.to_string(), expected);
+    });
+}
+
+/// The exception of `__path__`: a table with this entry has the files of the directory as submodules.
+#[cfg(feature = "import")]
+#[test]
+fn table_with_a_path() {
+    const PACKAGE: Module = Module {
+        name: "package",
+        entries: &[("__path__", Value::Text("lib"))],
+    };
+    let mut host = TestHost::with_files(&[("lib/part.py", "NAME = 'part'")]);
+    with_module(&mut host, &PACKAGE, |python| {
+        python
+            .execute("import package.part\nprint(package.part.NAME)")
+            .unwrap();
+    });
+    assert_eq!(host.text(), "part\n");
+}
+
+/// Only an `AttributeError` for `__path__` means that a module has none.
+#[cfg(feature = "import")]
+#[test]
+fn error_for_the_path_of_a_module() {
+    let source = "def __getattr__(name):\n    raise ValueError(name)";
+    let mut host = TestHost::with_files(&[("value.py", source)]);
+    with(&mut host, |python| {
+        let error = python.execute("import value.x").unwrap_err();
+        assert!(error.is(ExceptionKind::ValueError), "{error}");
+    });
+}
+
+/// With an empty `sys.path` and the feature `import`, MicroPython does not look in the loaded
+/// modules. `dynamic-modules` finds a module with a table there.
+#[cfg(feature = "sys")]
+#[test]
+fn table_with_an_empty_path() {
+    let found = cfg!(any(feature = "dynamic-modules", not(feature = "import")));
+    with_module(&mut TestHost::default(), &BOARD, |python| {
+        python.execute("import sys\nsys.path.clear()").unwrap();
+        assert_eq!(python.execute("import board").is_ok(), found);
+    });
+}
+
 #[cfg(feature = "float")]
 #[test]
 fn float_constant() {

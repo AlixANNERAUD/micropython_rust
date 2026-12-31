@@ -314,6 +314,7 @@
 "print_exception("
 "stdout"
 "import host\x0a"
+"import lazy\x0a"
 "import module\x0a"
 "from module import *\x0a"
 "import math, json, time, sys\x0a"

@@ -4,7 +4,7 @@
 //! The last byte of the input selects the size of the heap. The other bytes are the script, which
 //! can use the module `host` without an `import`. They are also the file `module.py`, the input of
 //! `input()`, the source of the random bytes and the environment variable `SCRIPT`. For an odd last
-//! byte, the script runs as this file.
+//! byte, the script runs as this file. The host also gives the module `lazy` at its import.
 //!
 //! A null byte ends the script. Each byte after it is the number of calls of `poll` before the next
 //! `KeyboardInterrupt`.
@@ -71,6 +71,10 @@ impl Host for Script<'_> {
         let &first = self.source.first().ok_or(ErrorNumber::NOT_SUPPORTED)?;
         buffer.fill(first);
         Ok(())
+    }
+
+    fn module(&mut self, name: &str) -> Option<ModuleSource> {
+        (name == "lazy").then_some(ModuleSource::Rust(&HOST))
     }
 
     fn environment_variable(&mut self, name: &str) -> Option<&str> {

@@ -89,6 +89,7 @@
 //! | `extended-methods` | More methods of `str` and `bytes`, and more special methods of a class |
 //! | `random` | Module `random` and `os.urandom`, with the numbers of [`Host::random`] |
 //! | `environment` | `os.getenv`, with the variables of [`Host::environment_variable`] |
+//! | `dynamic-modules` | `import` of the modules that [`Host::module`] gives |
 //!
 //! # Guides
 //!
@@ -123,7 +124,7 @@ pub use error::{Error, ExceptionKind, MemoryPlace};
 pub use files::{FileNumber, Files, OpenMode, PathKind, SeekFrom, Status};
 pub use host::{Control, ErrorNumber, Host, Input};
 pub use interpreter::{Interpreter, Limits, SetupError};
-pub use module::{Arguments, Callable, Function, Module, Value};
+pub use module::{Arguments, Callable, Function, Module, ModuleSource, Value};
 pub use object::{Items, Object};
 pub use python::Python;
 

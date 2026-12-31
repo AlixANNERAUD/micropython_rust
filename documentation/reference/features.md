@@ -8,20 +8,21 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | --- | --- | --- |
 | `import` | `import` of Python files that the host supplies, and `Python::run_file` | 2,586 |
 | `files` | The function `open`, the object of an open file, the module `io`, and the module `os` with its functions for files and directories | 6,132 |
-| `float` | `float` in single precision, and the `/` operator | 6,764 |
+| `float` | `float` in single precision, and the `/` operator | 6,768 |
 | `big-integers` | Integers of any size | 5,068 |
-| `extended-language` | Slices, f-strings, `%` with strings, `bytearray`, `async`, `await` and `:=` | 7,056 |
+| `extended-language` | Slices, f-strings, `%` with strings, `bytearray`, `async`, `await` and `:=` | 7,060 |
 | `extended-methods` | More methods of `str` and `bytes`, the operator methods of a class, `__setattr__`, `__delattr__` and `NotImplemented`: see [the language page](language.md) | 2,804 |
 | `json` | The module `json`, and with it the module `io` | 3,892 |
-| `math` | The module `math`. It enables `float`, and the size includes `float` | 13,908 |
+| `math` | The module `math`. It enables `float`, and the size includes `float` | 13,912 |
 | `time` | The module `time`. `time.time()` also needs `big-integers` | 1,814 |
 | `sys` | The module `sys` | 828 |
-| `input` | The function `input()` | 212 |
+| `input` | The function `input()` | 216 |
 | `random` | The module `random` and `os.urandom`, with the numbers of `Host::random`. It also needs 13 bytes of static RAM | 1,116 |
-| `environment` | `os.getenv`, with the variables of `Host::environment_variable` | 808 |
+| `environment` | `os.getenv`, with the variables of `Host::environment_variable` | 812 |
+| `dynamic-modules` | `import` of the Rust modules that `Host::module` gives | 920 |
 
 The sizes of two features together can be smaller than their sum, because some of them use the same code. For example,
-`import`, `files` and `environment` all contain the check of UTF-8 text.
+`import`, `files`, `environment` and `dynamic-modules` all contain the check of UTF-8 text.
 
 ## Sizes of a program with no feature
 
@@ -31,10 +32,10 @@ The program starts the interpreter and runs a small script. In the repository, `
 
 | Target | Flash (bytes) | Static RAM (bytes) | Smallest heap (bytes) | Stack (bytes) |
 | --- | --- | --- | --- | --- |
-| `thumbv7em-none-eabihf` | 76,570 | 480 | 2,112 | 928 |
-| `riscv32imac-unknown-none-elf` | 90,366 | 480 | 2,112 | 1,048 |
-| `riscv32imafc-unknown-none-elf` | 90,366 | 480 | 2,112 | 1,048 |
-| `xtensa-esp32s3-none-elf` | 77,258 | 480 | 2,112 | 1,456 |
+| `thumbv7em-none-eabihf` | 76,598 | 480 | 2,112 | 928 |
+| `riscv32imac-unknown-none-elf` | 90,438 | 480 | 2,112 | 1,048 |
+| `riscv32imafc-unknown-none-elf` | 90,438 | 480 | 2,112 | 1,048 |
+| `xtensa-esp32s3-none-elf` | 77,282 | 480 | 2,112 | 1,456 |
 
 - **Flash:** the code and the constants that the interpreter adds to the program.
 - **Static RAM:** the variables of the interpreter outside the heap and the stack.

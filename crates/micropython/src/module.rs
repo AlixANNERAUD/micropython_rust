@@ -55,6 +55,15 @@ pub enum Value<'environment> {
     Function(Function<'environment>),
 }
 
+/// What [`Host::module`](crate::Host::module) gives for a name (feature `dynamic-modules`).
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub enum ModuleSource {
+    /// A table in Rust, as for [`Interpreter::register`](crate::Interpreter::register). It is
+    /// `'static`, because the module stays loaded after `run`.
+    Rust(&'static Module<'static>),
+}
+
 /// The type of a function or a closure that Python can call.
 ///
 /// A closure needs this type at its `let`. Without it, the compiler does not find the lifetimes.
@@ -185,8 +194,8 @@ pub(crate) extern "C" fn call(
     count: usize,
     result: *mut *mut sys::Cell,
 ) -> i32 {
-    // SAFETY: `lookup` gave this address of an entry of a registered module. `register` borrows the
-    // module for as long as the interpreter can be used.
+    // SAFETY: `lookup` gave this address of an entry of a module. `register` borrows the module for
+    // as long as the interpreter can be used, and a module of `Host::module` is `'static`.
     let function = unsafe { &*function.cast::<Function<'_>>() };
     // SAFETY: The C code calls this function only during a call of the interface, so during `run`.
     // The function accepts each lifetime, so it cannot keep a value with this one.
@@ -208,8 +217,8 @@ pub(crate) extern "C" fn lookup(
     length: usize,
     result: *mut *mut sys::Cell,
 ) -> i32 {
-    // SAFETY: `register` gave this address of a module, and borrows the module for as long as the
-    // interpreter can be used. The name is valid during the call.
+    // SAFETY: `register` or `Host::module` gave this address of a module, which stays valid as for
+    // `call`. The name is valid during the call.
     let (module, name) = unsafe { (&*table.cast::<Module<'_>>(), slice(name, length)) };
     // SAFETY: The C code calls this function only during a call of the interface, so during `run`.
     // The objects do not leave this function, except the cell of the result.

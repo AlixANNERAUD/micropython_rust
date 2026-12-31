@@ -7,7 +7,7 @@ use micropython_sys as sys;
 use crate::files::{Files, close, open, read, status};
 use crate::files::{change_path, next_entry, open_directory};
 use crate::files::{flush, seek, write_file};
-use crate::module::{call, lookup};
+use crate::module::{ModuleSource, call, lookup};
 use crate::object::slice;
 
 /// The number of an operating system error, as in the attribute `errno` of `OSError`.
@@ -123,6 +123,30 @@ pub trait Host {
         None
     }
 
+    /// Give a module at the `import` of a name that is not loaded (feature `dynamic-modules`).
+    /// Without the feature, the interpreter does not call this function. The order of the search is:
+    /// the loaded modules, the built-in modules, this function, then the files. `None`: the interpreter
+    /// looks for a file, and raises `ImportError` if there is none. It calls the function again at
+    /// the next `import` of the name. With an empty `sys.path`, it also calls it for a name that a
+    /// file already loaded.
+    ///
+    /// The module gets the name that the script asks for, so [`Module::name`](crate::Module::name)
+    /// has no effect. It stays loaded while the interpreter exists.
+    ///
+    /// The function gets no name with a dot. For `import a.b`, it gets `a` with the feature `import`
+    /// and nothing without it, and the script gets `ImportError`. Exception: with the feature
+    /// `import`, a table with the entry `__path__` (the name of a directory) loads its submodules from
+    /// the files of that directory.
+    ///
+    /// A script chooses the name: it can hold `/` or another character, so check it before you make a
+    /// path of it. The interpreter does not call this function for a name that is not UTF-8.
+    ///
+    /// The default gives `None`.
+    fn module(&mut self, name: &str) -> Option<ModuleSource> {
+        let _ = name;
+        None
+    }
+
     /// Give the microseconds of a clock that never goes back, for the module `time`. The clock must
     /// also run during [`sleep`](Host::sleep). If it moves in long steps, `time.sleep` can end up to
     /// one step early.
@@ -213,6 +237,7 @@ pub(crate) static FUNCTIONS: sys::Functions = sys::Functions {
     lookup,
     random,
     environment_variable,
+    module,
 };
 
 /// # Safety
@@ -268,8 +293,9 @@ extern "C" fn poll(pointer: *mut c_void) -> i32 {
     }
 }
 
-// Without the feature `random` or `environment`, only a program that turns it on for `micropython-sys`
-// alone can call these functions. They are then empty, to save flash.
+// Without the feature `random`, `environment` or `dynamic-modules`, only a program that turns it on
+// for `micropython-sys` alone can call these functions, or `module` below. They are then empty, to
+// save flash.
 
 extern "C" fn random(pointer: *mut c_void, buffer: *mut u8, length: usize) -> i32 {
     // SAFETY: The C code gives the pointer of `run`, and an initialized buffer that nothing else
@@ -303,4 +329,31 @@ extern "C" fn environment_variable(
         unsafe { *value_length = value.len() };
         value.as_ptr()
     })
+}
+
+extern "C" fn module(
+    pointer: *mut c_void,
+    name: *const u8,
+    name_length: usize,
+    data: *mut *const c_void,
+    _length: *mut usize,
+) -> i32 {
+    // SAFETY: The C code gives the pointer of `run`, and a name that is valid during the call.
+    let (host, name) = unsafe { (host(pointer), slice(name, name_length)) };
+    // MicroPython can give a name with a dot: a complete dotted name without the feature `import`,
+    // or a first part that starts with a dot.
+    let source = cfg!(feature = "dynamic-modules")
+        .then_some(name)
+        .and_then(|name| core::str::from_utf8(name).ok())
+        .filter(|name| name.bytes().all(|byte| byte != b'.'))
+        .and_then(|name| host.module(name));
+    match source {
+        Some(ModuleSource::Rust(table)) => {
+            // SAFETY: The C code gives a valid place. `lookup` reads the pointer as a `Module`, and
+            // the table is `'static`.
+            unsafe { *data = core::ptr::from_ref(table).cast() };
+            sys::MODULE_RUST
+        }
+        None => sys::MODULE_NONE,
+    }
 }
