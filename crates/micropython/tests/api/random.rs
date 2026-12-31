@@ -18,6 +18,8 @@ struct Numbers {
     polls: usize,
     /// `poll` stops the script after this number of calls.
     polls_before_stop: Option<usize>,
+    /// `poll` gives `Interrupt` at this call.
+    interrupt: Option<usize>,
     output: Vec<u8>,
 }
 
@@ -57,6 +59,7 @@ impl Host for Numbers {
         self.polls += 1;
         match self.polls_before_stop {
             Some(count) if self.polls > count => Control::Stop,
+            _ if self.interrupt == Some(self.polls) => Control::Interrupt,
             _ => Control::Continue,
         }
     }
@@ -217,6 +220,24 @@ fn waiting_random() {
     assert_eq!(host.text(), ready);
     assert_eq!(host.calls, [4, 4, 4, 4]);
     assert!(host.polls >= 3);
+}
+
+/// The interrupted call takes no seed, so the next one gives the first numbers.
+#[test]
+fn interrupt_while_random_waits() {
+    for script in [SCRIPT, "import os\nos.urandom(8)"] {
+        let mut host = Numbers {
+            not_ready: 9,
+            interrupt: Some(5),
+            ..Numbers::new(1)
+        };
+        start(&mut host, |python| {
+            let error = python.execute(script).unwrap_err();
+            assert_eq!(error.to_string(), "KeyboardInterrupt: ");
+            python.execute(SCRIPT).unwrap();
+        });
+        assert_eq!(host.text(), first_numbers(1), "{script}");
+    }
 }
 
 #[test]
