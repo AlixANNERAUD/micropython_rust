@@ -67,9 +67,12 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
   are `sum(range(10000000))`, a sort of a large list, a `replace` on a long string, or a calculation with very large
   integers. MicroPython sorts with a quicksort: a list that is already sorted is its slowest case.
 - **The real stack.** The crate does not compare `Limits::stack` with the stack of the program.
-- **Memory after an error.** The garbage collector reads the stack and cannot tell an old word from an address. After
-  `Error::Memory`, or at other times, an object that nothing uses can stay in memory until the word changes. A new
-  interpreter starts with an empty heap. This occurs more often in a debug build.
+- **Memory after an error.** The garbage collector reads the stack and cannot tell an old word from an address. An
+  object that nothing uses can thus stay in memory until the word changes. After a script catches `MemoryError`, it can
+  use the memory of the failed calls again. This is not certain in five cases: it then calls functions more deeply than
+  before the error, a generator catches the error, `exec`, `eval` or `import` runs the text, Rust starts the Python code
+  with another operation than `execute`, `evaluate`, `run_file` or `call`, or the C code has no optimisation. A new
+  interpreter starts with an empty heap.
 - **The place of a `MemoryError`.** `Error::Memory` has the innermost line only, not the complete traceback. The place is
   not known if no script was running. On a 32-bit target, a name after the first 65,535 names of the interpreter is not
   known. Three more limits apply when a script keeps an exception object and raises it again:

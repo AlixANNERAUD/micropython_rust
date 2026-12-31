@@ -126,7 +126,14 @@ void micropython_write(const char *text, size_t length);
 struct _mp_obj_fun_bc_t;
 void micropython_poll_start(const struct _mp_obj_fun_bc_t *function);
 void micropython_poll_jump(bool back);
-#define MICROPY_VM_HOOK_INIT micropython_poll_start(sp < code_state->state ? code_state->fun_bc : NULL);
+// After a caught exception, the first hook also clears the stack. At the start of a function, `exc_sp` is
+// below `exc_stack`, because no `try` block is active.
+void micropython_clear_stack(void);
+#define MICROPY_VM_HOOK_INIT \
+    micropython_poll_start(sp < code_state->state ? code_state->fun_bc : NULL); \
+    if (exc_sp >= exc_stack) { \
+        micropython_clear_stack(); \
+    }
 #if defined(__wasm__)
 // The collector runs only at safe points. `webassembly.c` has the reason. It counts the new blocks,
 // and it has a function around the virtual machine.

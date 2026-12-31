@@ -37,6 +37,10 @@ typedef struct {
     uint32_t file;
     // The last byte of the input was `\r`.
     bool after_return;
+    // The bottom of the frame of the outermost `protect`. The collector reads nothing above it.
+    void *outermost;
+    // The lowest address of the stack that the collector read since the last `micropython_clear_stack`.
+    char *lowest;
     // MicroPython code runs, so `protect` refuses a call. This is false during `call` and `lookup`,
     // and `FORMATTING` during `write` of `micropython_print`.
     uint8_t running;
@@ -111,6 +115,9 @@ static inline void micropython_keep_alive(const void *block) {
     __asm__ volatile ("" : : "r" (block) : "memory");
 }
 
+// Clear the part of the stack that is not in use now and that the collector read.
+void micropython_clear_stack(void);
+
 #if defined(__wasm__)
 // The start and the end of a call of the virtual machine or of a Rust function.
 void micropython_activate(micropython_activation_t *activation);
@@ -122,4 +129,6 @@ void *micropython_collector_start(void *heap, size_t *length);
 #if defined(__XTENSA_WINDOWED_ABI__)
 // Write the registers of all callers to the stack.
 void micropython_spill_windows(void);
+// Clear the registers of `depth` + 1 nested calls.
+void micropython_clear_windows(int depth);
 #endif

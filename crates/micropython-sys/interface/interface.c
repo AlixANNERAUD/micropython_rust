@@ -63,6 +63,8 @@ typedef struct {
     int64_t integer;
     void *output;
     bool (*write)(void *context, const uint8_t *text, size_t length);
+    // The operation runs a script or a function, so `protect` clears the place of its frames.
+    bool runs_code;
 } request_t;
 
 // The result is MP_OBJ_NULL if there is no object.
@@ -76,6 +78,46 @@ static int32_t exception_status(mp_obj_t exception) {
         return MICROPYTHON_EXIT;
     }
     return MICROPYTHON_EXCEPTION;
+}
+
+// The functions that ended left addresses on the stack. A later function can use this place and not
+// write each word of it. The collector then finds an old address there, and keeps garbage alive.
+//
+// Write 0 from the frame of this function down to `lowest`. The collector read this memory, or
+// `clear_next_frames` selected it.
+#if defined(__wasm__)
+// Without the guard of `-fstack-protector-all`, this function has no frame, and leaves no word out. No
+// interrupt uses the stack, so it can write below the frame of its caller.
+MP_NOINLINE __attribute__((no_stack_protector)) void micropython_clear_stack(void) {
+    char *frame = __builtin_frame_address(0);
+    for (; micropython_state.lowest < frame; micropython_state.lowest += sizeof(void *)) {
+        *(void *volatile *)micropython_state.lowest = NULL;
+    }
+}
+#else
+// For Xtensa, see `micropython_clear_windows`. In a measurement, an old address in a register kept garbage
+// alive, but no test fails without this call.
+MP_NOINLINE __attribute__((no_sanitize("address"))) void micropython_clear_stack(void) {
+    char *frame = __builtin_frame_address(0);
+    if (micropython_state.lowest < frame) {
+        // With this size and alignment, no gap stays between the block and the frame of this function.
+        size_t size = (size_t)(frame - micropython_state.lowest + 15) & ~(size_t)15;
+        char *words = __builtin_alloca_with_align(size, 8 * sizeof(void *));
+        memset(words, 0, size);
+        __asm__ volatile ("" : : "r" (words) : "memory");
+        #if defined(__XTENSA_WINDOWED_ABI__)
+        micropython_clear_windows(6);
+        #endif
+        micropython_state.lowest = frame;
+    }
+}
+#endif
+
+// Clear the place of the frames from the caller to the virtual machine. They exist until the script ends.
+// The size is less than the margin of the stack limit.
+static inline __attribute__((always_inline)) void clear_next_frames(void) {
+    micropython_state.lowest = (char *)__builtin_frame_address(0) - 512;
+    micropython_clear_stack();
 }
 
 // The place of a `MemoryError` when the heap is full.
@@ -158,7 +200,24 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
     if (micropython_state.running || mp_cstack_usage() >= MP_STATE_THREAD(stack_limit)) {
         return MICROPYTHON_STACK;
     }
+    // A coroutine stack can be an array in the range of `micropython_enter`. If it is above the last jump
+    // point, the collector would not read the frames that wait.
+    if (MP_STATE_THREAD(nlr_top) != NULL && (void *)MP_STATE_THREAD(nlr_top) < __builtin_frame_address(0)) {
+        return MICROPYTHON_STACK;
+    }
     micropython_state.running = true;
+    // The frame of this function and those of the program hold only cells and dictionaries, which are
+    // roots. An old word there can keep garbage alive for as long as the frame exists. The frame address
+    // is the top of the frame on some targets, but `alloca` always gives the bottom.
+    if (nlr_get_abort() == NULL) {
+        micropython_state.outermost = __builtin_alloca(sizeof(void *));
+    }
+    // A coroutine can have its own stack, so an address of another call has no meaning here.
+    char *lowest = micropython_state.lowest;
+    micropython_state.lowest = __builtin_frame_address(0);
+    if (request != NULL && request->runs_code) {
+        clear_next_frames();
+    }
     #if defined(__wasm__)
     micropython_safe_point();
     #endif
@@ -174,6 +233,7 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
     micropython_activation_t *activation = micropython_state.activation;
     #endif
     if (cell == NULL) {
+        micropython_state.lowest = lowest;
         micropython_state.running = false;
         return MICROPYTHON_MEMORY;
     }
@@ -191,18 +251,22 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
     uint16_t lock_depth = MP_STATE_THREAD(gc_lock_depth);
     nlr_buf_t *outer_abort = nlr_get_abort();
 
+    // The compiler must not put the body in this frame, which the collector does not read.
+    body_t volatile hidden_body = body;
     int32_t status;
     nlr_buf_t jump;
     if (nlr_push(&jump) == 0) {
         nlr_set_abort(&jump);
         mp_globals_set(MAIN_DICTIONARY);
         mp_locals_set(MAIN_DICTIONARY);
-        cell->object = body(request);
+        cell->object = hidden_body(request);
         nlr_pop();
         status = MICROPYTHON_OK;
     } else if (jump.ret_val == NULL) {
         status = MICROPYTHON_ABORT;
     } else {
+        // Only this frame holds the exception, and the collector does not read it. Allocate nothing until the
+        // cell holds the exception.
         mp_obj_t exception = MP_OBJ_FROM_PTR(jump.ret_val);
         status = exception_status(exception);
         if (status == MICROPYTHON_MEMORY) {
@@ -212,6 +276,9 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
         }
     }
 
+    // The outer call does not know the place that the collector reached during this one.
+    micropython_clear_stack();
+    micropython_state.lowest = lowest;
     mp_globals_set(globals);
     mp_locals_set(locals);
     MP_STATE_THREAD(gc_lock_depth) = lock_depth;
@@ -332,10 +399,8 @@ void micropython_enter(const micropython_functions_t *functions, void *host, voi
     set_stack(stack_top, micropython_state.interrupted ? 0 : stack_limit);
     #if defined(__wasm__)
     // Old addresses here can keep garbage alive. `webassembly.c` has the reason.
-    void *volatile *slot = (void *volatile *)((char *)MP_STATE_THREAD(stack_top) - MP_STATE_THREAD(stack_limit));
-    for (; slot < (void *volatile *)__builtin_frame_address(0); slot++) {
-        *slot = NULL;
-    }
+    micropython_state.lowest = MP_STATE_THREAD(stack_top) - MP_STATE_THREAD(stack_limit);
+    micropython_clear_stack();
     #endif
 }
 
@@ -371,16 +436,9 @@ static MP_NOINLINE mp_obj_t compile(mp_lexer_t *lexer, mp_parse_input_kind_t kin
     return mp_compile(&tree, source_name, false);
 }
 
-// The first functions of the script use this part of the stack, and do not write each word of it.
-static MP_NOINLINE void clear_stack(void) {
-    char words[512];
-    memset(words, 0, sizeof(words));
-    __asm__ volatile ("" : : "r" (words) : "memory");
-}
-
 static mp_obj_t execute(mp_lexer_t *lexer, mp_parse_input_kind_t kind) {
     mp_obj_t function = compile(lexer, kind);
-    clear_stack();
+    clear_next_frames();
     return mp_call_function_0(function);
 }
 
@@ -390,7 +448,7 @@ static mp_obj_t run_source_body(const request_t *request) {
 }
 
 int32_t micropython_run_source(const uint8_t *source, size_t length, bool evaluate, micropython_cell_t **result) {
-    request_t request = { .data = source, .length = length, .kind = evaluate ? MP_PARSE_EVAL_INPUT : MP_PARSE_FILE_INPUT };
+    request_t request = { .data = source, .length = length, .kind = evaluate ? MP_PARSE_EVAL_INPUT : MP_PARSE_FILE_INPUT, .runs_code = true };
     PREPARE_PARSER();
     return protect(run_source_body, &request, result);
 }
@@ -440,7 +498,7 @@ static mp_obj_t run_file_body(const request_t *request) {
 }
 
 int32_t micropython_run_file(const uint8_t *path, size_t length, const micropython_cell_t *arguments, micropython_cell_t **result) {
-    request_t request = { .data = path, .length = length, .value = arguments };
+    request_t request = { .data = path, .length = length, .value = arguments, .runs_code = true };
     PREPARE_PARSER();
     return protect(run_file_body, &request, result);
 }
@@ -816,7 +874,7 @@ static mp_obj_t call_body(const request_t *request) {
 }
 
 int32_t micropython_call(const micropython_cell_t *function, const micropython_cell_t *arguments, micropython_cell_t **result) {
-    request_t request = { .cell = function, .value = arguments };
+    request_t request = { .cell = function, .value = arguments, .runs_code = true };
     return protect(call_body, &request, result);
 }
 
