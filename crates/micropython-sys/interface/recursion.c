@@ -82,7 +82,10 @@ mp_obj_t micropython_checked_obj_len_maybe(mp_obj_t object) {
     if (mp_obj_is_instance_type(mp_obj_get_type(object))) {
         return MP_OBJ_NULL;
     }
-    return mp_obj_len_maybe(object);
+    // UPSTREAM(#80): on a 32-bit target, the length of a large `range` is not a small integer, and
+    // `bytearray` reads its address as the length.
+    mp_obj_t length = mp_obj_len_maybe(object);
+    return length != MP_OBJ_NULL && !mp_obj_is_small_int(length) ? MP_OBJ_NULL : length;
 }
 
 mp_obj_t micropython_checked_unary_op(mp_unary_op_t operation, mp_obj_t operand) {

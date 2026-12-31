@@ -476,6 +476,7 @@ fn main() {
     for (needed, source, header) in [
         (true, "map.c", "table_growth.h"),
         (true, "objarray.c", "array_checks.h"),
+        (feature("EXTENDED_LANGUAGE"), "objstr.c", "format_check.h"),
         (
             feature("EXTENDED_METHODS"),
             "objdict.c",

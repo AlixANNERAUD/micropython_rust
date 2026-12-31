@@ -271,6 +271,7 @@ The module `struct` differs from CPython:
 `bytearray` differs from CPython:
 
 - An item must not be an instance of a class, also not of a subclass of `int`: `TypeError`.
+- `format` raises `TypeError`. The method exists because `bytes` and `bytearray` share their methods.
 
 The module `collections` differs from CPython:
 

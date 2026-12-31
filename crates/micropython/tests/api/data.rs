@@ -585,6 +585,62 @@ print(len(a), a[:14])
         .unwrap();
         assert_eq!(output, "56 bytearray(b'abc0123456789d')\n");
     }
+    /// `__eq__` removes the key that MicroPython removes, so `len` becomes smaller than the number of keys.
+    #[test]
+    fn length_that_is_too_small() {
+        raises(
+            r"
+class Key:
+    armed = False
+    def __init__(self, other):
+        self.other = other
+    def __hash__(self):
+        return 1
+    def __eq__(self, x):
+        if Key.armed and type(x) is Key:
+            Key.armed = False
+            del d[x.other]
+        return True
+d = {i: 33 for i in range(100, 1100)}
+while len(d) >= 100:
+    stored = Key(None)
+    d[stored] = 0
+    Key.armed = True
+    try:
+        del d[Key(stored)]
+    except KeyError:
+        pass
+assert len(list(d)) == 1000",
+            "ValueError",
+            &["bytearray(d)"],
+        );
+    }
+
+    /// The iterator of a range near the largest integer wraps. On a 32-bit target, a length of 2^30
+    /// is not a small integer.
+    #[cfg(feature = "big-integers")]
+    #[test]
+    fn length_of_a_large_range() {
+        let top = isize::MAX;
+        let wraps = format!("bytearray(range({top} - 9, {top}, 100))");
+        raises("", "ValueError", &[&wraps]);
+        raises("", "MemoryError", &["bytearray(range(1 << 30))"]);
+    }
+
+    /// `__str__` can move the text that `format` reads.
+    #[test]
+    fn format() {
+        raises("", "TypeError", &["bytearray(b'{}').format(1)"]);
+    }
+
+    /// No collection frees the old items while a function in C runs, so they must not move often.
+    #[cfg(target_family = "wasm")]
+    #[test]
+    fn many_items_in_a_small_heap() {
+        let output = run("print(len(bytearray(len(str(i)) for i in range(4000))))").unwrap();
+        assert_eq!(output, "4000\n");
+    }
+
     /// These operations copy 0 bytes.
     #[test]
     fn empty() {
