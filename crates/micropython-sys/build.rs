@@ -438,7 +438,11 @@ fn main() {
     for (needed, source, header) in [
         (true, "map.c", "set_growth.h"),
         (feature("EXTENDED_METHODS"), "runtime.c", "star_import.h"),
-        (feature("EXTENDED_METHODS"), "objstringio.c", "closed_string.h"),
+        (
+            feature("EXTENDED_METHODS"),
+            "objstringio.c",
+            "closed_string.h",
+        ),
         (feature("IMPORT"), "vstr.c", "path_error.h"),
     ] {
         if needed {
