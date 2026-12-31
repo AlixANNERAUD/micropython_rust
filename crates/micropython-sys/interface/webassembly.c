@@ -30,8 +30,10 @@
 // Why garbage does not stay. The compiler reserves words in the frames that no function writes
 // (`-fstack-protector-all` adds many). Such a word keeps an old address. If the frame is at the same
 // place in each call, the object at this address stays forever, with all objects that it refers to.
-// The collection thus reads no frame below the innermost activation and no frame of the program above
-// the outermost `protect`, and `micropython_enter` clears the stack that is not in use.
+// The collection thus reads no frame below the innermost activation, and neither the frame of the
+// outermost `protect` nor the frames of the program above it. `micropython_enter` clears the stack that
+// is not in use. `protect`, `execute` after the compilation, and the virtual machine after a caught
+// exception clear the place of the next frames.
 //
 // An ordinary exception does not leave an activation: the virtual machine catches each one and
 // returns. An abort does, and `protect` then restores the innermost activation.
@@ -40,7 +42,8 @@
 // change. Then read the code again:
 //
 // - `MICROPY_VM_HOOK_LOOP` is only in `py/vm.c`, where the frame is complete and `sp` is in the array
-//   of `code_state`. The other hook of the virtual machine only calls `micropython_poll`.
+//   of `code_state`. The other hook of the virtual machine only calls `micropython_poll` and
+//   `micropython_clear_stack`.
 // - `micropython_poll` raises no ordinary exception. It only starts an abort. It is not a safe point,
 //   because `print` and the parser call it while they hold objects.
 // - `fun_bc_call` and the generator are the only callers of the virtual machine. After it returns,
@@ -172,12 +175,11 @@ static size_t collect(void) {
     // The frames of the C functions that wait for the innermost activation, up to the outermost
     // `protect`. The program is above it.
     if (STATE.activation != &STATE.program) {
-        nlr_buf_t *outermost = MP_STATE_THREAD(nlr_top);
-        while (outermost->prev != NULL) {
-            outermost = outermost->prev;
-        }
         void **slot = (void **)STATE.activation;
-        gc_collect_root(slot, (void **)outermost - slot);
+        if ((char *)slot < STATE.lowest) {
+            STATE.lowest = (char *)slot;
+        }
+        gc_collect_root(slot, (void **)STATE.outermost - slot);
     }
     // The older blocks that nothing in memory refers to.
     size_t kept = 0, before = 0, used = 0;

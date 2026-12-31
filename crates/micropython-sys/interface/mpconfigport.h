@@ -107,7 +107,10 @@ void micropython_write(const char *text, size_t length);
 // that a function catches. A recursion can have no jump and no return: each call can end with an
 // exception.
 void micropython_poll(void);
-#define MICROPY_VM_HOOK_INIT micropython_poll();
+// After a caught exception, the hook also clears the stack: `MICROPY_VM_HOOK_INIT` runs at both places,
+// but `exc_sp` is below `exc_stack` at the start of a function, because no `try` block is active.
+void micropython_clear_stack(void);
+#define MICROPY_VM_HOOK_INIT micropython_poll(); if (exc_sp >= exc_stack) { micropython_clear_stack(); }
 #if defined(__wasm__)
 // The collector runs only at safe points. `webassembly.c` has the reason. It counts the new blocks,
 // and it has a function around the virtual machine.

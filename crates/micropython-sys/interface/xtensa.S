@@ -31,6 +31,28 @@ micropython_spill_windows:
     retw
     .size micropython_spill_windows, . - micropython_spill_windows
 
+// void micropython_clear_windows(int depth)
+//
+// Write 0 to the registers of `depth` + 1 nested calls. With 6, these are all registers that the
+// caller does not use. A function does not write each of its registers, and a spill then puts the
+// values that an earlier function left there on the stack.
+    .align 4
+    .global micropython_clear_windows
+    .type micropython_clear_windows, @function
+micropython_clear_windows:
+    entry   a1, 32
+    movi    a3, 0
+    movi    a4, 0
+    movi    a5, 0
+    movi    a6, 0
+    movi    a7, 0
+    beqz    a2, 1f
+    addi    a10, a2, -1
+    call8   micropython_clear_windows
+1:
+    retw
+    .size micropython_clear_windows, . - micropython_clear_windows
+
     .align 4
 .Lspill:
     entry   a1, 32

@@ -183,15 +183,20 @@ fn usable_after_an_error() {
 #[test]
 #[cfg_attr(debug_assertions, ignore = "needs optimised C code")]
 fn usable_in_the_same_script() {
-    at_many_sizes(|size, interpreter, _| {
+    at_many_sizes(|size, interpreter, write_stack| {
         for round in 0..3 {
             interpreter.run(&mut TestHost::default(), |python| {
                 python.execute(FILL).unwrap();
+                write_stack();
                 let result = python.execute(
                     "for i in range(3):\n  try: fill()\n  except MemoryError: pass\n  \
                      for j in range(2): pass\nb = [0] * 100",
                 );
-                assert!(result.is_ok(), "{size}, round {round}");
+                assert!(
+                    result.is_ok(),
+                    "{size}, round {round}: {}",
+                    result.unwrap_err()
+                );
             });
         }
     });
@@ -233,8 +238,10 @@ fn usable_in_the_same_call() {
                          for j in range(2): pass\n    b = [0] * 100",
                     )
                     .unwrap();
-                let result = python.global("function").unwrap().unwrap().call(&[]);
-                assert!(result.is_ok(), "{size}, round {round}");
+                let function = python.global("function").unwrap().unwrap();
+                write_stack();
+                let result = function.call(&[]);
+                assert!(result.is_ok(), "{size}, round {round}: {}", result.unwrap_err());
             });
         }
     });
