@@ -17,7 +17,6 @@ mod text;
 
 use core::hint::black_box;
 use core::mem::MaybeUninit;
-use core::ops::ControlFlow;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use micropython::*;
@@ -54,6 +53,8 @@ struct Console {
     output: Text,
     /// `poll` stops the script after this number of calls.
     polls_left: u32,
+    /// `poll` gives `Interrupt` when this number of calls is left.
+    interrupt: Option<u32>,
 }
 
 impl Console {
@@ -61,6 +62,7 @@ impl Console {
         Self {
             output: Text::new(),
             polls_left: u32::MAX,
+            interrupt: None,
         }
     }
 }
@@ -83,13 +85,17 @@ impl Host for Console {
         (name == "lazy").then_some(ModuleSource::Rust(&NEST))
     }
 
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         match self.polls_left.checked_sub(1) {
             Some(left) => {
                 self.polls_left = left;
-                ControlFlow::Continue(())
+                if self.interrupt == Some(left) {
+                    Control::Interrupt
+                } else {
+                    Control::Continue
+                }
             }
-            None => ControlFlow::Break(()),
+            None => Control::Stop,
         }
     }
 }
@@ -123,8 +129,16 @@ impl OneFile {
 }
 
 impl Files for OneFile {
-    fn status(&mut self, _: &str) -> Result<Status, ErrorNumber> {
-        Err(ErrorNumber::NOT_FOUND)
+    fn status(&mut self, path: &str) -> Result<Status, ErrorNumber> {
+        // `import os` also asks for a file of this name.
+        if path != "file" {
+            return Err(ErrorNumber::NOT_FOUND);
+        }
+        Ok(Status {
+            kind: PathKind::File,
+            size: self.length as u64,
+            modified: Some(1 << 40),
+        })
     }
 
     fn open(&mut self, _: &str, _: OpenMode) -> Result<FileNumber, ErrorNumber> {
@@ -173,6 +187,7 @@ impl Files for OneFile {
 const LIMITS: Limits = Limits {
     stack: 32 * 1024,
     poll_interval: 16,
+    sleep_interval: 10_000,
 };
 
 type Heap = [MaybeUninit<u8>];
@@ -263,11 +278,14 @@ fn script_uses_a_file(heap: &mut Heap) -> Check {
     except OSError as error: print(error)
     f.seek(0)
     try: f.write('x' * 17)
-    except OSError as error: print(error)"
+    except OSError as error: print(error)
+import os
+print(os.stat('file')[6], os.stat('file')[9])"
         ));
         Ok(())
     })?;
-    check!(host.output.bytes() == b"7 789 1 12 2000000000 2000000000\n22\n5\n");
+    let expected = b"7 789 1 12 2000000000 2000000000\n22\n5\n16 1099511627776\n";
+    check!(host.output.bytes() == expected);
     Ok(())
 }
 
@@ -318,6 +336,33 @@ nest.call(middle)",
         check!(ok!(value.extract::<i32>()) == 42);
         Ok(())
     })
+}
+
+fn interrupt_runs_finally(heap: &mut Heap) -> Check {
+    for polls in 1..20 {
+        let mut console = Console::new();
+        console.polls_left = 100;
+        console.interrupt = Some(100 - polls);
+        with(heap, &mut console, |python| {
+            let result = python.execute(
+                "import nest
+def spin():
+    try:
+        while True:
+            pass
+    finally:
+        print('finally')
+try:
+    nest.call(spin)
+except KeyboardInterrupt:
+    print('caught')",
+            );
+            ok!(result);
+            Ok(())
+        })?;
+        check!(console.output.bytes() == b"finally\ncaught\n");
+    }
+    Ok(())
 }
 
 /// Much garbage. A heap of this test does not hold it, so the collector runs.
@@ -564,18 +609,75 @@ fn recursion_gives_an_error(heap: &mut Heap) -> Check {
     })
 }
 
-fn caught_error_frees_the_memory(heap: &mut Heap) -> Check {
-    for size in (8 * 1024..16 * 1024).step_by(520) {
-        with(&mut heap[..size], &mut Console::new(), |python| {
-            ok!(python.execute("def fill():\n    a = []\n    while True: a.append([a])"));
-            for _ in 0..3 {
-                ok!(python.execute(
-                    "for i in range(3):\n    try: fill()\n    except MemoryError: pass\n    \
-                     for j in range(2): pass\nb = [0] * 100"
-                ));
+/// Write addresses of the heap to the free part of the stack, as earlier calls do. A word that a
+/// later function does not write then always keeps an object alive, and not only with bad luck.
+#[inline(never)]
+fn write_stack(heap: &Heap) {
+    let mut words = [0; 2048];
+    for (word, block) in words.iter_mut().zip(heap.chunks_exact(16).cycle()) {
+        *word = block.as_ptr().addr();
+    }
+    black_box(&words);
+}
+
+/// Run the scripts with heaps of many sizes. `WORDS` moves the frames in the stack. `held` has addresses
+/// of the heap, as an old word in a frame of the program can have. The collector must not read it. The
+/// result is the number of failures.
+#[inline(never)]
+fn fill_and_continue<const WORDS: usize>(heap: &mut Heap, scripts: [&str; 2]) -> u32 {
+    let space = black_box([0u32; WORDS]);
+    let mut held = [0; 256];
+    for (word, block) in held.iter_mut().zip(heap.chunks_exact(32)) {
+        *word = block.as_ptr().addr();
+    }
+    black_box(&held);
+    write_stack(heap);
+    let mut failures = 0;
+    for size in (8 * 1024..16 * 1024).step_by(520 + 16 * WORDS) {
+        let result = with(&mut heap[..size], &mut Console::new(), |python| {
+            ok!(python.execute(scripts[0]));
+            for _ in 0..2 {
+                ok!(python.execute(scripts[1]));
+                if let Some(function) = ok!(python.global("attempt")) {
+                    ok!(function.call(&[]));
+                }
             }
             Ok(())
-        })?;
+        });
+        failures += u32::from(result.is_err());
+    }
+    black_box((&space, &held));
+    failures
+}
+
+/// `fill` calls itself first: the old addresses are then deeper in the stack. `make` reaches them.
+const FILL: &str = "
+def fill(depth):
+    if depth: fill(depth - 1)
+    a = []
+    while True: a.append([a])
+def make(depth): return make(depth - 1) if depth else [0] * 100
+";
+
+fn caught_error_frees_the_memory(heap: &mut Heap) -> Check {
+    for script in [
+        "for i in range(3):\n    try: fill(0)\n    except MemoryError: pass\nb = [0] * 100",
+        "for i in range(3):\n    try: fill(6)\n    except MemoryError: pass\n    make(5)",
+        "import nest\nfor i in range(3):\n    try: nest.call(lambda: fill(3))\n    \
+         except MemoryError: pass\n    make(5)",
+        "def attempt():\n    for i in range(3):\n        try: fill(0)\n        \
+         except MemoryError: pass\n    return [0] * 100",
+    ] {
+        let failures = [
+            fill_and_continue::<0>(heap, [FILL, script]),
+            fill_and_continue::<1>(heap, [FILL, script]),
+            fill_and_continue::<2>(heap, [FILL, script]),
+            fill_and_continue::<7>(heap, [FILL, script]),
+        ];
+        if failures != [0; 4] {
+            println!("{failures:?} failures: {script}");
+            return Err(line!());
+        }
     }
     Ok(())
 }
@@ -656,6 +758,10 @@ fn program() -> i32 {
         (
             "poll stops nested Rust and Python calls",
             poll_stops_nested_calls,
+        ),
+        (
+            "an interrupt runs each finally block",
+            interrupt_runs_finally,
         ),
         ("objects that Rust holds stay alive", objects_stay_alive),
         ("arguments that C holds stay alive", arguments_stay_alive),

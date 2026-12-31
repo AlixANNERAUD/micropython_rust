@@ -1,7 +1,6 @@
 //! A panic in a function that C calls stops the process. It must not unwind into C.
 
 use std::fmt;
-use std::ops::ControlFlow;
 use std::os::unix::process::ExitStatusExt;
 use std::process::Command;
 
@@ -39,9 +38,9 @@ struct Suspends<'yielder>(&'yielder Yielder<(), ()>);
 
 impl Host for Suspends<'_> {
     fn write(&mut self, _: &[u8]) {}
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         self.0.suspend(());
-        ControlFlow::Continue(())
+        Control::Continue
     }
 }
 

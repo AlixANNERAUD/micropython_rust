@@ -99,6 +99,18 @@ With `files`, these results also differ from CPython:
 - A file that the script does not close stays open until `Interpreter::run` returns. The collector does not close it.
 - A file has the methods `read`, `readinto`, `readline`, `readlines`, `write`, `seek`, `tell`, `flush` and `close`, and
   it works with `for` and `with`. It has no attribute such as `name` or `closed`, and no `writelines` or `truncate`.
+- `os` has `listdir`, `ilistdir`, `stat`, `mkdir`, `remove`, `rmdir` and `rename` for files. There is no `os.path`,
+  `chdir`, `getcwd`, `makedirs`, `scandir`, `replace`, `sep` or `statvfs`. These functions take only paths: no keyword
+  argument, and no `mode` for `mkdir`.
+- `os.ilistdir` does not exist in CPython. As in MicroPython, it gives `(name, type, 0)` for each entry. The type is
+  `0x4000` for a directory and `0x8000` for a file.
+- `os.listdir` gives each name as `str`, also for a path in `bytes`. `os.listdir(None)` raises `TypeError`. The program
+  selects the order of the names.
+- `os.stat` gives a plain tuple of 10 items, with no names such as `st_size`. The first item has only the type, with no
+  permissions. The items 2 to 6 are 0. The last three items are all the time of the last change, as an integer.
+- The time is 0 if the program does not know it, or if it does not fit: a 32-bit target needs `big-integers`. A size
+  that does not fit raises `OverflowError`.
+- The program decides what `os.rename` does when the new path exists.
 
 ## Special methods
 
@@ -165,7 +177,7 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), also th
 | `json` | `json` | `dump`, `dumps`, `load`, `loads` |
 | `io` | `json` or `files` | `BytesIO`, `StringIO`, `open` |
 | `math` | `math` | `acos`, `asin`, `atan`, `atan2`, `ceil`, `copysign`, `cos`, `degrees`, `e`, `exp`, `fabs`, `floor`, `fmod`, `frexp`, `isfinite`, `isinf`, `isnan`, `ldexp`, `log`, `modf`, `pi`, `pow`, `radians`, `sin`, `sqrt`, `tan`, `trunc` |
-| `os` | `random` or `environment` | `urandom` (`random`), `getenv` (`environment`) |
+| `os` | `files`, `random` or `environment` | `listdir`, `ilistdir`, `stat`, `mkdir`, `remove`, `rmdir`, `rename` (`files`), `urandom` (`random`), `getenv` (`environment`) |
 | `random` | `random` | `choice`, `getrandbits`, `randint`, `randrange`, `seed`. With `float` also `random` and `uniform` |
 | `time` | `time` | `sleep`, `sleep_ms`, `sleep_us`, `ticks_ms`, `ticks_us`, `ticks_cpu`, `ticks_add`, `ticks_diff`. With `big-integers` also `time` and `time_ns` |
 | `sys` | `sys` | `argv`, `byteorder`, `exit`, `implementation`, `path`, `print_exception`, `version`, `version_info`. There is no `stdin`, `stdout`, `stderr`, `modules` or `platform` |

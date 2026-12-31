@@ -35,6 +35,10 @@ dynamic-modules = ["micropython-sys/dynamic-modules"]
 # The exact version: the C interface is not stable, and both crates have the same version.
 micropython-sys = { path = "../micropython-sys", version = "=0.1.1" }
 
+# Only for the example `desktop`.
+[target.'cfg(any(unix, windows))'.dev-dependencies]
+ctrlc = "3.4"
+
 # Not for the bare-metal targets, where `std` does not exist.
 [target.'cfg(unix)'.dev-dependencies]
 corosensei = "0.3"

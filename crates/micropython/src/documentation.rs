@@ -39,3 +39,6 @@ struct ChooseHeapAndStack;
 
 #[doc = include_str!("../documentation/how-to/recover-a-lost-interpreter.md")]
 struct RecoverALostInterpreter;
+
+#[doc = include_str!("../documentation/how-to/move-from-0.1-to-0.2.md")]
+struct MoveToVersion02;

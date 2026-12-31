@@ -24,17 +24,26 @@ typedef struct {
     void *host;
     uint32_t poll_interval;
     uint32_t poll_count;
+    #if MICROPY_PY_TIME
+    uint32_t sleep_interval;
+    #endif
     // An abort started, and the outermost entry from Rust has not returned yet.
     bool aborting;
+    // `poll` asked for a `KeyboardInterrupt`, and nothing raised it yet.
+    bool keyboard_interrupt;
     #if MICROPYTHON_FEATURE_FILES
     // The number of calls of `micropython_enter`.
     uint32_t run;
     #endif
-    // The parser reads the file with the number `file`.
+    // The parser reads the file with the number `file`, or `os` reads the directory with this number.
     bool file_open;
     uint32_t file;
     // The last byte of the input was `\r`.
     bool after_return;
+    // The bottom of the frame of the outermost `protect`. The collector reads nothing above it.
+    void *outermost;
+    // The lowest address of the stack that the collector read since the last `micropython_clear_stack`.
+    char *lowest;
     // MicroPython code runs, so `protect` refuses a call. This is false during `call` and `lookup`,
     // and `FORMATTING` during `write` of `micropython_print`.
     uint8_t running;
@@ -77,11 +86,19 @@ extern micropython_state_t micropython_state;
 
 // True if the result of the host is `-EAGAIN` and the program did not stop the script. Then call the host again.
 bool micropython_wait_for_host(int32_t result);
+// The same, and raise `KeyboardInterrupt` if `poll` asked for it.
+bool micropython_wait_in_script(int32_t result);
 // The error number in a negative result of the host.
 int32_t micropython_error_number(int32_t result);
+// Call `poll` of the host, but not each time.
+void micropython_poll(void);
 // Stop the script. The jump goes to the innermost entry from Rust.
 MP_NORETURN void micropython_abort(void);
-// Close the file that the parser did not close, if there is one.
+// Raise `KeyboardInterrupt` if `poll` asked for it. Call this only where the caller can raise any other
+// exception: a loop that waits in a function of a script. `print` and the parser hold a state, so they only
+// call `poll`.
+void micropython_raise_interrupt(void);
+// Close the file that the parser did not close, or the directory that `os` did not close, if there is one.
 void micropython_close_file(void);
 // Remove the modules that MicroPython did not make completely.
 void micropython_forget_incomplete_modules(void);
@@ -105,6 +122,9 @@ static inline void micropython_keep_alive(const void *block) {
     __asm__ volatile ("" : : "r" (block) : "memory");
 }
 
+// Clear the part of the stack that is not in use now and that the collector read.
+void micropython_clear_stack(void);
+
 #if defined(__wasm__)
 // The start and the end of a call of the virtual machine or of a Rust function.
 void micropython_activate(micropython_activation_t *activation);
@@ -116,4 +136,6 @@ void *micropython_collector_start(void *heap, size_t *length);
 #if defined(__XTENSA_WINDOWED_ABI__)
 // Write the registers of all callers to the stack.
 void micropython_spill_windows(void);
+// Clear the registers of `depth` + 1 nested calls.
+void micropython_clear_windows(int depth);
 #endif
