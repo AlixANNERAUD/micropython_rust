@@ -17,15 +17,16 @@
 // `mp_set_rehash` has a variable with this name. In `mp_set_init`, the set has no old table.
 enum { old_alloc = 0 };
 
-// Get a table for `set->alloc` objects. If the heap is full, give the set its old size again. A set
-// grows only when each place of its table has an object.
-static inline mp_obj_t *micropython_new_set_table(mp_set_t *set, size_t old_size) {
-    size_t bytes = sizeof(mp_obj_t) * set->alloc;
-    mp_obj_t *table = m_malloc_maybe(bytes);
-    if (table == NULL && bytes != 0) {
+// Get a table for `size` objects. If the heap is full, give the set its old size again.
+static inline mp_obj_t *micropython_new_set_table(mp_set_t *set, size_t old_size, size_t size) {
+    mp_obj_t *table = m_malloc_maybe(sizeof(mp_obj_t) * size);
+    if (table == NULL && size != 0) {
         set->alloc = old_size;
-        set->used = old_size;
-        m_malloc_fail(bytes);
+        // `mp_set_rehash` also lost this number.
+        for (size_t i = 0; i < old_size; i++) {
+            set->used += mp_set_slot_is_filled(set, i);
+        }
+        m_malloc_fail(sizeof(mp_obj_t) * size);
     }
     return table;
 }
@@ -34,7 +35,7 @@ static inline mp_obj_t *micropython_new_set_table(mp_set_t *set, size_t old_size
 #undef m_new0
 #define m_new0(type, count) MICROPYTHON_NEW_##type(count)
 #define MICROPYTHON_NEW_mp_map_elem_t(count) ((mp_map_elem_t *)m_malloc0(sizeof(mp_map_elem_t) * (count)))
-#define MICROPYTHON_NEW_mp_obj_t(count) micropython_new_set_table(set, old_alloc)
+#define MICROPYTHON_NEW_mp_obj_t(count) micropython_new_set_table(set, old_alloc, count)
 
 #if MICROPY_PY_COLLECTIONS_ORDEREDDICT
 // Make the table of `map` larger. If the heap is full, give the map its old size again.
