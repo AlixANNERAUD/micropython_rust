@@ -11,4 +11,5 @@ def run():
                 multiple += number
     report(count)
 
+
 run()

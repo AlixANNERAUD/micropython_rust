@@ -4,4 +4,5 @@ def run():
         total += number % 7
     report(total)
 
+
 run()

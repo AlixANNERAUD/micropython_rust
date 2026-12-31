@@ -44,7 +44,7 @@ webassembly = "target/wasm32-unknown-unknown/release/micropython_webassembly.was
 webassembly_suite = "--release --target wasm32-wasip1 --manifest-path ../Cargo.toml -p micropython -p micropython-sys --test api --test interface"
 
 [tasks.fmt]
-description = "Check the format of the workspace, of emulation/, of fuzz/, of webassembly/ and of the Python files, and check the Python code"
+description = "Check the format of the workspace, of emulation/, of fuzz/, of webassembly/, of comparison/ and of the Python files, and check the Python code"
 # A fixed version: another release can change the format.
 tools = { ruff = "0.17.8" }
 run = [
@@ -52,6 +52,7 @@ run = [
   "cargo fmt --manifest-path emulation/Cargo.toml --all --check",
   "cargo fmt --manifest-path fuzz/Cargo.toml --all --check",
   "cargo fmt --manifest-path webassembly/Cargo.toml --all --check",
+  "cargo fmt --manifest-path comparison/Cargo.toml --all --check",
   "ruff format --check",
   "ruff check",
 ]
