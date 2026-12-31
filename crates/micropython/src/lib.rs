@@ -110,6 +110,8 @@
 // docs.rs sets `docsrs`. Each item then shows the feature that it needs.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+#[cfg(feature = "bytecode")]
+mod bytecode;
 mod convert;
 mod error;
 mod files;
@@ -119,6 +121,8 @@ mod module;
 mod object;
 mod python;
 
+#[cfg(feature = "bytecode")]
+pub use bytecode::Bytecode;
 pub use convert::{FromObject, ToObject};
 pub use error::{Error, ExceptionKind, MemoryPlace};
 pub use files::{FileNumber, Files, OpenMode, PathKind, SeekFrom, Status};

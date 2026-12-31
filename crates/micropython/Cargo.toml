@@ -30,6 +30,7 @@ extended-methods = ["micropython-sys/extended-methods"]
 random = ["micropython-sys/random"]
 environment = ["micropython-sys/environment"]
 dynamic-modules = ["micropython-sys/dynamic-modules"]
+bytecode = ["dynamic-modules", "micropython-sys/bytecode"]
 
 [dependencies]
 # The exact version: the C interface is not stable, and both crates have the same version.

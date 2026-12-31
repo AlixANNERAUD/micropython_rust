@@ -52,6 +52,8 @@ pub const DICTIONARY: i32 = 1;
 pub const MODULE_NONE: i32 = 0;
 /// Module of the host: a table for [`Functions::lookup`].
 pub const MODULE_RUST: i32 = 1;
+/// Module of the host: bytecode (feature `bytecode`).
+pub const MODULE_BYTECODE: i32 = 2;
 
 /// Output of `str(object)`.
 pub const PRINT_STRING: i32 = 0;
@@ -178,9 +180,11 @@ pub struct Functions {
         name_length: usize,
         value_length: *mut usize,
     ) -> *const u8,
-    /// Give a module for a name that is not loaded: [`MODULE_NONE`], or [`MODULE_RUST`] with the
-    /// table in `*data`. The table must stay valid until `micropython_stop`. `*length` has no
-    /// meaning for [`MODULE_RUST`]. Only the feature `dynamic-modules` calls this function.
+    /// Give a module for a name that is not loaded: [`MODULE_NONE`], [`MODULE_RUST`] with the
+    /// table in `*data`, or [`MODULE_BYTECODE`] with the bytes in `*data` and `*length`. The table
+    /// or the bytes must stay valid until `micropython_stop`. `*length` has no meaning for
+    /// [`MODULE_RUST`]. The bytes must be the unchanged output of `mpy-cross` of the same release:
+    /// other data can corrupt memory. Only the feature `dynamic-modules` calls this function.
     pub module: extern "C" fn(
         host: *mut c_void,
         name: *const u8,

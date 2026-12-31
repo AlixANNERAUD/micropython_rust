@@ -38,6 +38,7 @@ static TESTS: &[(&str, fn())] = &[
     ("a Rust function that allocates in a loop", rust_loop),
     ("a full heap, then a usable interpreter", full_heap),
     ("import of a file", import),
+    ("import of bytecode", import_bytecode),
     ("start, stop, start", restart),
     ("another stack", another_stack),
 ];
@@ -353,6 +354,33 @@ fn import() {
         assert!(run_file("main.py", None).is_ok());
     });
     assert_eq!(host.output, "27000\n");
+}
+
+/// The loader holds its objects only in local variables, and has no safe point.
+fn import_bytecode() {
+    let modules: [(_, &[u8], _); 2] = [
+        (
+            "objects",
+            include_bytes!("../../crates/micropython/tests/api/bytecode/objects.mpy"),
+            "import objects\nprint(objects.total)",
+        ),
+        (
+            "counter",
+            include_bytes!("../../crates/micropython/tests/api/bytecode/counter.mpy"),
+            "import counter\nprint(sum(counter.Counter(400).rest()), counter.NAMES)",
+        ),
+    ];
+    let mut output = String::new();
+    for (name, data, source) in modules {
+        let mut host = Host {
+            bytecode: Some((name, data)),
+            ..Host::default()
+        };
+        with_heap(96 * 1024, &mut host, || succeed(source));
+        output += &host.output;
+    }
+    let names = "('one', 'two', ('three', b'\\x00four'))";
+    assert_eq!(output, format!("39800\n80200 {names}\n"));
 }
 
 fn restart() {

@@ -559,13 +559,20 @@ void micropython_forget_incomplete_modules(void) {
     }
 }
 
-// A module whose names come from a table of the program. Each step can raise, so `import` finds the
-// module only when it is complete.
-static mp_obj_t add_module(qstr name, const void *table) {
+// A module that `import` does not find yet.
+static mp_module_context_t *new_module(qstr name) {
     mp_module_context_t *module = mp_obj_malloc(mp_module_context_t, &mp_type_module);
     mp_obj_t globals = mp_obj_new_dict(2);
     module->module.globals = MP_OBJ_TO_PTR(globals);
     mp_obj_dict_store(globals, MP_OBJ_NEW_QSTR(MP_QSTR___name__), MP_OBJ_NEW_QSTR(name));
+    return module;
+}
+
+// A module whose names come from a table of the program. Each step can raise, so `import` finds the
+// module only when it is complete.
+static mp_obj_t add_module(qstr name, const void *table) {
+    mp_module_context_t *module = new_module(name);
+    mp_obj_t globals = MP_OBJ_FROM_PTR(module->module.globals);
     mp_obj_dict_store(globals, MP_OBJ_NEW_QSTR(MP_QSTR___getattr__), new_rust_object(&table_type, table));
     mp_obj_dict_store(MP_OBJ_FROM_PTR(&MP_STATE_VM(mp_loaded_modules_dict)), MP_OBJ_NEW_QSTR(name), MP_OBJ_FROM_PTR(module));
     return MP_OBJ_FROM_PTR(module);
@@ -583,9 +590,17 @@ mp_obj_t micropython_find_module(qstr name, bool extensible) {
     }
     #if MICROPY_ENABLE_EXTERNAL_IMPORT && MICROPY_PY_SYS
     // MicroPython does not look in the loaded modules if `sys.path` is empty. A module of the program
-    // has a table. A module of a file stays hidden.
+    // has a table or bytecode. A module of a file stays hidden.
     mp_map_elem_t *elem = mp_map_lookup(&MP_STATE_VM(mp_loaded_modules_dict).map, MP_OBJ_NEW_QSTR(name), MP_MAP_LOOKUP);
     if (elem != NULL) {
+        #if MICROPYTHON_FEATURE_BYTECODE
+        // Only the loader of bytecode writes the constants of a module object: a file has them in
+        // another object. A script cannot change them. The allocator clears each block.
+        _Static_assert(MICROPY_GC_CONSERVATIVE_CLEAR, "the constants of a new module are not NULL");
+        if (((mp_module_context_t *)MP_OBJ_TO_PTR(elem->value))->constants.qstr_table != NULL) {
+            return elem->value;
+        }
+        #endif
         mp_map_t *globals = &mp_obj_module_get_globals(elem->value)->map;
         mp_map_elem_t *table = mp_map_lookup(globals, MP_OBJ_NEW_QSTR(MP_QSTR___getattr__), MP_MAP_LOOKUP);
         if (table != NULL && mp_obj_is_type(table->value, &table_type)) {
@@ -597,9 +612,17 @@ mp_obj_t micropython_find_module(qstr name, bool extensible) {
     const byte *text = qstr_data(name, &length);
     const void *data;
     size_t data_length;
-    if (HOST(module, text, length, &data, &data_length) == MICROPYTHON_MODULE_NONE) {
+    int32_t kind = HOST(module, text, length, &data, &data_length);
+    if (kind == MICROPYTHON_MODULE_NONE) {
         return MP_OBJ_NULL;
     }
+    #if MICROPYTHON_FEATURE_BYTECODE
+    if (kind == MICROPYTHON_MODULE_BYTECODE) {
+        mp_module_context_t *module = new_module(name);
+        micropython_run_bytecode(module, name, data, data_length);
+        return MP_OBJ_FROM_PTR(module);
+    }
+    #endif
     return add_module(name, data);
 }
 

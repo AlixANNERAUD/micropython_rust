@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 /// Each Cargo feature. `mpconfigport.h` reads `MICROPYTHON_FEATURE_<NAME>`.
-const FEATURES: [&str; 15] = [
+const FEATURES: [&str; 16] = [
     "IMPORT",
     "FILES",
     "FLOAT",
@@ -25,6 +25,7 @@ const FEATURES: [&str; 15] = [
     "RANDOM",
     "ENVIRONMENT",
     "DYNAMIC_MODULES",
+    "BYTECODE",
     "COLLECT_ALWAYS",
 ];
 
@@ -391,8 +392,12 @@ fn main() {
     // `interface/interface.c` has the two functions that these files call for a traceback.
     let tracebacks = ["py/vm.c", "py/obj.c"].map(|path| micropython.join(path));
     sources.retain(|path| !tracebacks.contains(path));
-    for object in build
-        .clone()
+    let mut traced = build.clone();
+    if feature("BYTECODE") {
+        // The opcode for a slice. `interface/bytecode.c` has the reason. `obj.c` does not read the option.
+        traced.define("MICROPY_PY_BUILTINS_SLICE", "1");
+    }
+    for object in traced
         .define(
             "mp_obj_exception_add_traceback",
             "micropython_add_traceback",
@@ -416,6 +421,25 @@ fn main() {
             .define("mp_module_get_builtin", "micropython_find_module")
             .define("mp_load_method_maybe", "micropython_load_path")
             .file(import)
+            .compile_intermediates()
+        {
+            build.object(object);
+        }
+    }
+
+    // The loader of bytecode. `mpconfigport.h` says why the other files do not have its option. With
+    // `MICROPY_VFS_ROM`, names, strings and code stay in the data of the program. For all files, this
+    // option needs a file system of MicroPython. `interface/bytecode.c` has the two functions.
+    if feature("BYTECODE") {
+        let loader = ["py/persistentcode.c", "py/qstr.c"].map(|path| micropython.join(path));
+        sources.retain(|path| !loader.contains(path));
+        for object in build
+            .clone()
+            .define("MICROPY_PERSISTENT_CODE_LOAD", "1")
+            .define("MICROPY_VFS_ROM", "1")
+            .define("mp_reader_try_read_rom", "micropython_checked_try_read_rom")
+            .define("mp_obj_new_tuple", "micropython_checked_new_tuple")
+            .files(loader)
             .compile_intermediates()
         {
             build.object(object);

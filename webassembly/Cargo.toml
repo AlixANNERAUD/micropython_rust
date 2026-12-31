@@ -34,6 +34,7 @@ features = [
     "random",
     "environment",
     "dynamic-modules",
+    "bytecode",
 ]
 
 [profile.release]

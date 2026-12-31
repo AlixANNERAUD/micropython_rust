@@ -56,7 +56,7 @@ enum {
     MICROPYTHON_VALUE_ERROR,
 };
 // The kind of module that `module` gives.
-enum { MICROPYTHON_MODULE_NONE, MICROPYTHON_MODULE_RUST };
+enum { MICROPYTHON_MODULE_NONE, MICROPYTHON_MODULE_RUST, MICROPYTHON_MODULE_BYTECODE };
 
 // The functions that the Rust program supplies. None of them unwinds. Only `call` and
 // `lookup` can call this interface. During the other functions, and during `write` of
@@ -111,8 +111,11 @@ typedef struct {
     //
     // A module for a name that is not loaded, at its `import`: `MICROPYTHON_MODULE_NONE` if there is
     // none. For `MICROPYTHON_MODULE_RUST`, `*data` is the table for `lookup`, and `*length` has no
-    // meaning. The table must stay valid until `micropython_stop`. The name comes from the
-    // script: it can hold any byte, also a dot, and it is UTF-8 only if the script gave UTF-8.
+    // meaning. For `MICROPYTHON_MODULE_BYTECODE`, which needs the feature `bytecode`, `*data` and
+    // `*length` are the unchanged output of `mpy-cross` of the same release. MicroPython does not verify
+    // it: other data can corrupt memory. Both must stay valid and unchanged until `micropython_stop`. The
+    // name comes from the script: it can hold any byte, also a dot, and it is UTF-8 only if the script
+    // gave UTF-8.
     int32_t (*module)(void *host, const uint8_t *name, size_t name_length, const void **data, size_t *length);
 } micropython_functions_t;
 

@@ -6,10 +6,13 @@
 
 #define MICROPY_CONFIG_ROM_LEVEL (MICROPY_CONFIG_ROM_LEVEL_MINIMUM)
 
-// The source is compiled on the device. Precompiled files are not loaded, because
-// MicroPython does not verify bytecode.
+// The source is compiled on the device. A script cannot load precompiled files, because MicroPython
+// does not verify bytecode. For the feature `bytecode`, the build script sets
+// `MICROPY_PERSISTENT_CODE_LOAD` for `persistentcode.c` only: the other files, such as
+// `builtinimport.c`, then have no code for such files. The compiler, the virtual machine and the loader
+// must use the same form of bytecode.
 #define MICROPY_ENABLE_COMPILER (1)
-#define MICROPY_PERSISTENT_CODE_LOAD (0)
+#define MICROPY_EMIT_BYTECODE_USES_QSTR_TABLE (MICROPYTHON_FEATURE_BYTECODE)
 #define MICROPY_ENABLE_GC (1)
 #define MICROPY_ENABLE_FINALISER (0)
 
@@ -57,7 +60,10 @@
 #define MICROPY_PY_TIME (MICROPYTHON_FEATURE_TIME)
 #define MICROPY_PY_RANDOM (MICROPYTHON_FEATURE_RANDOM)
 #define MICROPY_PY_RANDOM_EXTRA_FUNCS (MICROPYTHON_FEATURE_RANDOM)
+#ifndef MICROPY_PY_BUILTINS_SLICE
+// The build script sets it for `vm.c` with the feature `bytecode`. See `bytecode.c`.
 #define MICROPY_PY_BUILTINS_SLICE (MICROPYTHON_FEATURE_EXTENDED_LANGUAGE)
+#endif
 #define MICROPY_PY_FSTRINGS (MICROPYTHON_FEATURE_EXTENDED_LANGUAGE)
 #define MICROPY_PY_BUILTINS_STR_OP_MODULO (MICROPYTHON_FEATURE_EXTENDED_LANGUAGE)
 #define MICROPY_PY_BUILTINS_BYTEARRAY (MICROPYTHON_FEATURE_EXTENDED_LANGUAGE)

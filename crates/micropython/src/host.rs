@@ -277,7 +277,7 @@ extern "C" fn module(
     name: *const u8,
     name_length: usize,
     data: *mut *const c_void,
-    _length: *mut usize,
+    #[cfg_attr(not(feature = "bytecode"), expect(unused_variables))] length: *mut usize,
 ) -> i32 {
     // SAFETY: The C code gives the pointer of `run`, and a name that is valid during the call.
     let (host, name) = unsafe { (host(pointer), slice(name, name_length)) };
@@ -294,6 +294,16 @@ extern "C" fn module(
             // the table is `'static`.
             unsafe { *data = core::ptr::from_ref(table).cast() };
             sys::MODULE_RUST
+        }
+        #[cfg(feature = "bytecode")]
+        Some(ModuleSource::Bytecode(bytecode)) => {
+            // SAFETY: The C code gives valid places. The data is `'static`, and `Bytecode::new` has the
+            // conditions for its content.
+            unsafe {
+                *data = bytecode.0.as_ptr().cast();
+                *length = bytecode.0.len();
+            }
+            sys::MODULE_BYTECODE
         }
         None => sys::MODULE_NONE,
     }
