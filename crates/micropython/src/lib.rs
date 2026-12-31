@@ -129,6 +129,7 @@ mod interpreter;
 mod module;
 mod object;
 mod python;
+mod sockets;
 
 #[cfg(feature = "bytecode")]
 pub use bytecode::Bytecode;
@@ -141,6 +142,7 @@ pub use interpreter::{Interpreter, Limits, SetupError};
 pub use module::{Arguments, Callable, Function, Module, ModuleSource, Value};
 pub use object::{Items, Object};
 pub use python::Python;
+pub use sockets::{SocketKind, SocketNumber, Sockets};
 
 #[cfg(doctest)]
 mod documentation;

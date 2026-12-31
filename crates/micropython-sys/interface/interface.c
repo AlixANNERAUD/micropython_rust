@@ -387,7 +387,7 @@ void micropython_stop(void) {
 void micropython_enter(const micropython_functions_t *functions, void *host, void *stack_top, size_t stack_limit, uint32_t poll_interval, uint32_t sleep_interval) {
     micropython_state.functions = functions;
     micropython_state.host = host;
-    #if MICROPYTHON_FEATURE_FILES
+    #if MICROPYTHON_FEATURE_FILES || MICROPYTHON_FEATURE_SOCKET
     micropython_state.run++;
     #endif
     micropython_state.poll_interval = poll_interval;

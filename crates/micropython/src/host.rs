@@ -9,6 +9,7 @@ use crate::files::{change_path, next_entry, open_directory};
 use crate::files::{flush, seek, write_file};
 use crate::module::{ModuleSource, call, lookup};
 use crate::object::slice;
+use crate::sockets::{Sockets, socket};
 
 /// The number of an operating system error, as in the attribute `errno` of `OSError`.
 ///
@@ -120,6 +121,14 @@ pub trait Host {
     /// The default gives `None`. Each operation on a file then raises `OSError`, and `import` finds no
     /// file.
     fn files(&mut self) -> Option<&mut dyn Files> {
+        None
+    }
+
+    /// Give the network that a script can use (feature `socket`). The interpreter calls this function
+    /// before each operation on a socket.
+    ///
+    /// The default gives `None`. Each operation then raises `OSError`.
+    fn sockets(&mut self) -> Option<&mut dyn Sockets> {
         None
     }
 
@@ -238,6 +247,7 @@ pub(crate) static FUNCTIONS: sys::Functions = sys::Functions {
     random,
     environment_variable,
     module,
+    socket,
 };
 
 /// # Safety

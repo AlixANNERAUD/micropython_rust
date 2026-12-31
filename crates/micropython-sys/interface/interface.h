@@ -40,6 +40,16 @@ enum {
     MICROPYTHON_OPEN_CREATE_NEW = 16,
     MICROPYTHON_OPEN_TRUNCATE = 32,
 };
+// The operations of `socket`.
+enum {
+    MICROPYTHON_SOCKET_OPEN,
+    MICROPYTHON_SOCKET_CONNECT,
+    MICROPYTHON_SOCKET_SEND,
+    MICROPYTHON_SOCKET_RECEIVE,
+    MICROPYTHON_SOCKET_CLOSE,
+};
+// The kinds of socket.
+enum { MICROPYTHON_SOCKET_STREAM = 1, MICROPYTHON_SOCKET_DATAGRAM = 2 };
 // The results of `poll`.
 enum { MICROPYTHON_CONTINUE, MICROPYTHON_INTERRUPT, MICROPYTHON_STOP };
 enum {
@@ -75,6 +85,21 @@ enum {
     MICROPYTHON_CHANGE_REMOVE_DIRECTORY,
     MICROPYTHON_CHANGE_RENAME,
 };
+
+// One operation on a socket. Each operation uses only its members.
+typedef struct {
+    int32_t operation;
+    // The number of the socket. `OPEN` writes the number of the new one.
+    uint32_t socket;
+    // The kind of `OPEN`, or the port of `CONNECT`.
+    uint32_t value;
+    // The host of `CONNECT`. It can be other bytes than UTF-8.
+    const char *host;
+    size_t host_length;
+    // `SEND` reads these bytes, and `RECEIVE` writes them.
+    uint8_t *data;
+    size_t length;
+} micropython_socket_request_t;
 
 // The functions that the Rust program supplies. None of them unwinds. Only `call` and
 // `lookup` can call this interface. During the other functions, and during `write` of
@@ -151,6 +176,14 @@ typedef struct {
     // name comes from the script: it can hold any byte, also a dot, and it is UTF-8 only if the script
     // gave UTF-8.
     int32_t (*module)(void *host, const uint8_t *name, size_t name_length, const void **data, size_t *length);
+    // Only the feature `socket` calls this function. It is always here, as `random`.
+    //
+    // `SEND` and `RECEIVE` return the number of bytes, and `RECEIVE` returns 0 at the end of the
+    // connection. The other operations return 0. A negative result is a negative error number. After
+    // `EAGAIN`, the interpreter calls `poll`, then it calls the function again with the same request.
+    // It does not repeat the call after an interrupt, a stop, a timeout or on a socket that does not
+    // block. It repeats `CLOSE` until the host closed the socket, or a stop comes.
+    int32_t (*socket)(void *host, micropython_socket_request_t *request);
 } micropython_functions_t;
 
 // Start the interpreter in `heap`. The heap must stay valid until `micropython_stop`. The

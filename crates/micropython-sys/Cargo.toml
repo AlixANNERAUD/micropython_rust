@@ -75,6 +75,7 @@ asyncio = ["bytecode", "extended-language", "time"]
 array = []
 binascii = []
 interactive = []
+socket = []
 # For the tests only: a garbage collection at each allocation, and a small limit of names.
 collect-always = []
 
