@@ -26,6 +26,8 @@ all = [
     "extended-methods",
     "random",
     "environment",
+    "struct",
+    "collections",
 ]
 import = ["micropython/import"]
 files = ["micropython/files"]
@@ -40,6 +42,8 @@ extended-language = ["micropython/extended-language"]
 extended-methods = ["micropython/extended-methods"]
 random = ["micropython/random"]
 environment = ["micropython/environment"]
+struct = ["micropython/struct"]
+collections = ["micropython/collections"]
 
 [dependencies]
 micropython = { path = "../crates/micropython" }

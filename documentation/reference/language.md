@@ -32,7 +32,7 @@ With the feature `extended-methods`: `super().__init__()` in a class with no bas
 
 ## Behaviour that differs
 
-- A dictionary does **not** keep the order of insertion.
+- A dictionary does **not** keep the order of insertion. `collections.OrderedDict` keeps it.
 - `list.sort` and `sorted` do not keep the order of items with equal keys.
 - `bool` is not a subclass of `int`: `isinstance(True, int)` is `False`. `True + 1` is 2.
 - `range(5) == range(5)` is `False`.
@@ -173,16 +173,18 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), your
 
 | Module | Feature | Content |
 | --- | --- | --- |
+| `collections` | `collections` | `deque`, `namedtuple`, `OrderedDict` |
 | `json` | `json` | `dump`, `dumps`, `load`, `loads` |
 | `io` | `json` or `files` | `BytesIO`, `StringIO`, `open` |
 | `math` | `math` | `acos`, `asin`, `atan`, `atan2`, `ceil`, `copysign`, `cos`, `degrees`, `e`, `exp`, `fabs`, `floor`, `fmod`, `frexp`, `isfinite`, `isinf`, `isnan`, `ldexp`, `log`, `modf`, `pi`, `pow`, `radians`, `sin`, `sqrt`, `tan`, `trunc` |
 | `os` | `files`, `random` or `environment` | `listdir`, `ilistdir`, `stat`, `mkdir`, `remove`, `rmdir`, `rename` (`files`), `urandom` (`random`), `getenv` (`environment`) |
 | `random` | `random` | `choice`, `getrandbits`, `randint`, `randrange`, `seed`. With `float` also `random` and `uniform` |
 | `time` | `time` | `sleep`, `sleep_ms`, `sleep_us`, `ticks_ms`, `ticks_us`, `ticks_cpu`, `ticks_add`, `ticks_diff`. With `big-integers` also `time` and `time_ns` |
+| `struct` | `struct` | `calcsize`, `pack`, `pack_into`, `unpack`, `unpack_from` |
 | `sys` | `sys` | `argv`, `byteorder`, `exit`, `implementation`, `path`, `print_exception`, `version`, `version_info`. There is no `stdin`, `stdout`, `stderr`, `modules` or `platform` |
 
-No other module of CPython or MicroPython exists. There is no `asyncio`, `re`, `collections`, `struct`, `array` or
-`gc`, and no module for hardware such as `machine`. A script cannot use a package with compiled extensions, such as
+No other module of CPython or MicroPython exists. There is no `asyncio`, `re`, `array` or `gc`, and no module for
+hardware such as `machine`. A script cannot use a package with compiled extensions, such as
 NumPy.
 
 The modules `random` and `os` differ from CPython:
@@ -195,5 +197,34 @@ The modules `random` and `os` differ from CPython:
 - Each number that `randrange` and `randint` get, and the length of the sequence of `choice`, is from
   -2147483647 to 2147483647. A larger one raises `OverflowError`.
 - `os.getenv` takes no keyword argument. There is no `os.environ`.
+
+The module `struct` differs from CPython:
+
+- The letters are `x`, `s`, `b`, `B`, `h`, `H`, `i`, `I`, `l`, `L`, `q`, `Q`, and with `float` also `e`, `f` and `d`.
+  The first character can be `@`, `<`, `>` or `!`. `=` works only for `x` and `s`. A format has no spaces.
+- An error raises `ValueError` or `TypeError`. There is no `struct.error`, `struct.Struct` or `iter_unpack`.
+- `pack` and `pack_into` do not check the number of values or their range. A missing value is 0, a value that is too
+  many is ignored, and a number that is too large loses its high bits. With `float`, it becomes infinity.
+- `unpack` also accepts a buffer that is longer than the format.
+- A number must not be an instance of a class, also not of a subclass of `int` or `float`: `TypeError`. This also
+  applies to the offset.
+- A format whose bytes do not fit in the heap, or whose values do not fit in a tuple in the heap, raises
+  `ValueError`.
+- `pack_into` needs a `bytearray` (feature `extended-language`).
+
+The module `collections` differs from CPython:
+
+- `namedtuple` takes a list, a tuple, or names with spaces between them, not commas. It does not check the names.
+  It takes no keyword argument. A named tuple has no `count`, `index`, `_fields`, `_make`, `_replace` or `_asdict`.
+- `deque` takes `deque(iterable, maxlen)`, both as positional arguments, and `maxlen` is necessary. A deque allocates
+  all its places at the start: one that does not fit raises `MemoryError`. With a third argument of `1`, `append` to a
+  full deque raises `IndexError`.
+- A `deque` has `append`, `appendleft`, `extend`, `pop`, `popleft`, `len`, an index and iteration. There is no
+  `clear`, `copy`, `count`, `extendleft`, `index`, `insert`, `remove`, `reverse`, `rotate`, `maxlen`, slice, `del` or
+  comparison. `print` shows `<deque>`.
+- `d.extend(d)` raises `RuntimeError`.
+- `OrderedDict` has no `move_to_end` or `fromkeys`, and `popitem` takes no argument: it removes the last item.
+  `reversed` does not work on it. An `OrderedDict` is not equal to a `dict`, and it accepts a key that has no hash.
+- `json.dumps` of a named tuple or of a deque gives text that is not JSON.
 
 Threads, native code emitters and `.mpy` files are not available.

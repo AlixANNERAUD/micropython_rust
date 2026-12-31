@@ -29,6 +29,8 @@ features = [
     "extended-methods",
     "random",
     "environment",
+    "struct",
+    "collections",
 ]
 
 [[bin]]

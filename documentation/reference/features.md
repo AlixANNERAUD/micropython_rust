@@ -19,6 +19,8 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | `input` | The function `input()` | 212 |
 | `random` | The module `random` and `os.urandom`, with the numbers of `Host::random`. It also needs 13 bytes of static RAM | 1,116 |
 | `environment` | `os.getenv`, with the variables of `Host::environment_variable` | 808 |
+| `struct` | The module `struct` | 2,116 |
+| `collections` | The module `collections`: `namedtuple`, `deque` and `OrderedDict` | 2,112 |
 
 The sizes of two features together can be smaller than their sum, because some of them use the same code. For example,
 `import`, `files` and `environment` all contain the check of UTF-8 text.

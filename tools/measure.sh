@@ -9,7 +9,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../emulation"
 
-features=(import files float big-integers json math time sys input extended-language extended-methods random environment)
+features=(import files float big-integers json math time sys input extended-language extended-methods random environment struct collections)
 all=$(IFS=,; echo "${features[*]}")
 # The features of the reference build of the specification.
 reference=import,float,json,math,time,sys

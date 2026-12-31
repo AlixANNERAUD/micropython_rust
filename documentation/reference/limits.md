@@ -20,6 +20,8 @@
 | Floating-point numbers | Single precision |
 | Numbers that `random.randrange` and `random.randint` get, and the length for `random.choice` | From -2147483647 to 2147483647. A larger one raises `OverflowError` |
 | Bits of `random.getrandbits` | At most 32 |
+| Size of a format of `struct` | At most the size of the heap. A larger one raises `ValueError` |
+| Maximum length of a `deque` | At most the size of the heap divided by the size of a pointer. A larger one raises `MemoryError`, or `OverflowError` if it does not fit in a machine word |
 
 A stack limit that is not much larger than the margin gives `SetupError::StackTooSmall`, `Error::Stack` or
 `RuntimeError`. The text of the exception can then be `<unprintable object>`.

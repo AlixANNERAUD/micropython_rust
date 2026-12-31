@@ -89,6 +89,8 @@
 //! | `extended-methods` | More methods of `str` and `bytes`, and more special methods of a class |
 //! | `random` | Module `random` and `os.urandom`, with the numbers of [`Host::random`] |
 //! | `environment` | `os.getenv`, with the variables of [`Host::environment_variable`] |
+//! | `struct` | Module `struct` |
+//! | `collections` | Module `collections`: `namedtuple`, `deque` and `OrderedDict` |
 //!
 //! # Guides
 //!

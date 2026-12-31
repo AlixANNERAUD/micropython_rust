@@ -94,6 +94,12 @@ jobs:
           - name: environment
             key: environment
             command: mise run test -- --features environment
+          - name: struct
+            key: struct
+            command: mise run test -- --features struct
+          - name: collections
+            key: collections
+            command: mise run test -- --features collections
           - name: all features
             key: all-features
             command: mise run test-all-features
