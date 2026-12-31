@@ -114,6 +114,18 @@ mp_obj_t micropython_import(size_t count, const mp_obj_t *arguments) {
     return mp_builtin___import___default(count, arguments);
 }
 
+#if MICROPY_ENABLE_EXTERNAL_IMPORT || MICROPYTHON_FEATURE_FILES
+
+// This function runs after an abort or an exception, so it does not wait for the host.
+void micropython_close_file(void) {
+    if (micropython_state.file_open) {
+        micropython_state.file_open = false;
+        HOST(close, micropython_state.file);
+    }
+}
+
+#endif
+
 #if MICROPYTHON_FEATURE_RANDOM
 
 void micropython_random(uint8_t *buffer, size_t length) {
@@ -140,14 +152,6 @@ typedef struct {
     bool end;
     uint8_t data[FILE_BLOCK_SIZE];
 } file_reader_t;
-
-// This function runs after an abort or an exception, so it does not wait for the host.
-void micropython_close_file(void) {
-    if (micropython_state.file_open) {
-        micropython_state.file_open = false;
-        HOST(close, micropython_state.file);
-    }
-}
 
 // Read bytes into the free part of the block.
 static void read_block(file_reader_t *reader) {
@@ -218,7 +222,7 @@ mp_lexer_t *mp_lexer_new_from_file(qstr name) {
 mp_import_stat_t mp_import_stat(const char *path) {
     int32_t kind;
     do {
-        kind = HOST(path_kind, (const uint8_t *)path, strlen(path));
+        kind = HOST(status, (const uint8_t *)path, strlen(path), NULL);
     } while (micropython_wait_for_host(kind));
     switch (kind) {
         case MICROPYTHON_PATH_DIRECTORY:

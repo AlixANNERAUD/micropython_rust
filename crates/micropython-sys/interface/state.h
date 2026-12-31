@@ -35,7 +35,7 @@ typedef struct {
     // The number of calls of `micropython_enter`.
     uint32_t run;
     #endif
-    // The parser reads the file with the number `file`.
+    // The parser reads the file with the number `file`, or `os` reads the directory with this number.
     bool file_open;
     uint32_t file;
     // The last byte of the input was `\r`.
@@ -98,7 +98,7 @@ MP_NORETURN void micropython_abort(void);
 // exception: a loop that waits in a function of a script. `print` and the parser hold a state, so they only
 // call `poll`.
 void micropython_raise_interrupt(void);
-// Close the file that the parser did not close, if there is one.
+// Close the file that the parser did not close, or the directory that `os` did not close, if there is one.
 void micropython_close_file(void);
 // Remove the modules that MicroPython did not make completely.
 void micropython_forget_incomplete_modules(void);

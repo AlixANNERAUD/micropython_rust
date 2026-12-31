@@ -109,6 +109,24 @@ pub const TYPE_ERROR: i32 = 11;
 /// Exception type: `ValueError`.
 pub const VALUE_ERROR: i32 = 12;
 
+/// Operation of `change_path`: make a directory.
+pub const CHANGE_CREATE_DIRECTORY: i32 = 0;
+/// Operation of `change_path`: remove a file.
+pub const CHANGE_REMOVE_FILE: i32 = 1;
+/// Operation of `change_path`: remove an empty directory.
+pub const CHANGE_REMOVE_DIRECTORY: i32 = 2;
+/// Operation of `change_path`: give a file or a directory a new path, the second one.
+pub const CHANGE_RENAME: i32 = 3;
+
+/// What `status` writes.
+#[repr(C)]
+pub struct Status {
+    /// The number of bytes of a file.
+    pub size: u64,
+    /// The time of the last change in seconds since 1970, or a negative number if it is not known.
+    pub modified: i64,
+}
+
 /// The functions that the Rust program supplies. Only `call` and `lookup` can call this crate.
 #[repr(C)]
 pub struct Functions {
@@ -117,11 +135,16 @@ pub struct Functions {
     /// Give the next byte of the input, `-1` at the end, or `-11` (`EAGAIN`) if the interpreter must
     /// call `poll` and then call this function again.
     pub read_input: extern "C" fn(host: *mut c_void) -> i32,
-    /// Give one of the `PATH_*` constants, or a negative error number. The functions for files give
-    /// `-11` (`EAGAIN`) if the interpreter must call `poll` and then call them again. After an interrupt
-    /// or a stop, it does not repeat the call, and the next call can have other arguments.
-    /// It repeats `close` and the calls of an `import` after an interrupt.
-    pub path_kind: extern "C" fn(host: *mut c_void, path: *const u8, length: usize) -> i32,
+    /// Give one of the `PATH_*` constants, or a negative error number, and write `status` if it is not
+    /// null. The functions for files give `-11` (`EAGAIN`) if the interpreter must call `poll` and then
+    /// call them again. After an interrupt or a stop, it does not repeat the call, and the next call can
+    /// have other arguments. It repeats `close` and the calls of an `import` after an interrupt.
+    pub status: extern "C" fn(
+        host: *mut c_void,
+        path: *const u8,
+        length: usize,
+        status: *mut Status,
+    ) -> i32,
     /// Open a file, and write its number. A negative result is a negative error number.
     pub open: extern "C" fn(
         host: *mut c_void,
@@ -149,6 +172,30 @@ pub struct Functions {
     ) -> i32,
     /// Send the written data to its destination.
     pub flush: extern "C" fn(host: *mut c_void, file: u32) -> i32,
+    /// Open a directory, and write its number. `close` closes it.
+    pub open_directory: extern "C" fn(
+        host: *mut c_void,
+        path: *const u8,
+        length: usize,
+        directory: *mut u32,
+    ) -> i32,
+    /// Write the next name and its kind. The result is the length of the name, or 0 at the end.
+    pub next_entry: extern "C" fn(
+        host: *mut c_void,
+        directory: u32,
+        name: *mut u8,
+        length: usize,
+        kind: *mut i32,
+    ) -> i32,
+    /// Do one of the `CHANGE_*` operations. The second path is only for [`CHANGE_RENAME`].
+    pub change_path: extern "C" fn(
+        host: *mut c_void,
+        operation: i32,
+        path: *const u8,
+        length: usize,
+        other_path: *const u8,
+        other_length: usize,
+    ) -> i32,
     /// Give the microseconds of a clock that never goes back.
     pub monotonic: extern "C" fn(host: *mut c_void) -> u64,
     /// Give the seconds since 1970, or a negative number if there is no wall clock.

@@ -4,7 +4,8 @@ use core::ffi::c_void;
 
 use micropython_sys as sys;
 
-use crate::files::{Files, close, open, path_kind, read};
+use crate::files::{Files, close, open, read, status};
+use crate::files::{change_path, next_entry, open_directory};
 use crate::files::{flush, seek, write_file};
 use crate::module::{call, lookup};
 use crate::object::slice;
@@ -48,9 +49,10 @@ pub enum Control {
     /// catches it, the operation gives [`Error::Exception`](crate::Error::Exception) with a traceback.
     ///
     /// The exception comes when a loop starts its next turn, at the next start of a function, or in a
-    /// sleep, an `input()`, or an operation on a file or `random` that waits. If the operation of Rust
-    /// that started the script ends first, the interrupt has no effect. While the interpreter reads the
-    /// file of an `import`, only `Stop` ends the script.
+    /// sleep, an `input()`, or an operation on a file or `random` that waits. `os.listdir` and
+    /// `os.ilistdir` can also raise it when they do not wait. If the operation of Rust that started the
+    /// script ends first, the interrupt has no effect. While the interpreter reads the file of an
+    /// `import`, only `Stop` ends the script.
     ///
     /// Each `finally` block that is active, and each `__exit__` and `__aexit__`, then runs. An interrupt
     /// can also come during such a clean-up, and it then skips the rest of it. This occurs if the
@@ -193,13 +195,16 @@ pub trait Host {
 pub(crate) static FUNCTIONS: sys::Functions = sys::Functions {
     write,
     read_input,
-    path_kind,
+    status,
     open,
     read,
     close,
     write_file,
     seek,
     flush,
+    open_directory,
+    next_entry,
+    change_path,
     monotonic,
     wall_clock,
     sleep,

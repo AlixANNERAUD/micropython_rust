@@ -58,6 +58,21 @@ enum {
     MICROPYTHON_VALUE_ERROR,
 };
 
+// What `status` writes: the size of a file, and the time of its last change in seconds since 1970, or a
+// negative number if the time is not known.
+typedef struct {
+    uint64_t size;
+    int64_t modified;
+} micropython_status_t;
+
+// The operations of `change_path`.
+enum {
+    MICROPYTHON_CHANGE_CREATE_DIRECTORY,
+    MICROPYTHON_CHANGE_REMOVE_FILE,
+    MICROPYTHON_CHANGE_REMOVE_DIRECTORY,
+    MICROPYTHON_CHANGE_RENAME,
+};
+
 // The functions that the Rust program supplies. None of them unwinds. Only `call` and
 // `lookup` can call this interface. During the other functions, and during `write` of
 // `micropython_print`, each function with a `result` returns STACK: MicroPython holds objects that
@@ -72,8 +87,9 @@ typedef struct {
     // call, and the next call can have other arguments.
     // It repeats `close` and the calls of an `import` after an interrupt.
     //
-    // `path_kind` returns one of the `MICROPYTHON_PATH_*` constants.
-    int32_t (*path_kind)(void *host, const uint8_t *path, size_t length);
+    // `status` returns one of the `MICROPYTHON_PATH_*` constants. If `status` is not NULL, it also writes
+    // `*status`.
+    int32_t (*status)(void *host, const uint8_t *path, size_t length, micropython_status_t *status);
     // On success, `open` writes the number of the file.
     int32_t (*open)(void *host, const uint8_t *path, size_t length, uint32_t mode, uint32_t *file);
     // `read` returns the number of bytes, and 0 at the end of the file.
@@ -87,6 +103,15 @@ typedef struct {
     // `seek` writes the new position.
     int32_t (*seek)(void *host, uint32_t file, int64_t offset, int32_t origin, uint64_t *position);
     int32_t (*flush)(void *host, uint32_t file);
+    // As the three functions above, only `files` calls the next three. `open_directory` writes the number of
+    // the directory, and `close` closes it.
+    int32_t (*open_directory)(void *host, const uint8_t *path, size_t length, uint32_t *directory);
+    // `next_entry` writes a name and its `MICROPYTHON_PATH_*` constant, and returns the length of the name,
+    // or 0 at the end.
+    int32_t (*next_entry)(void *host, uint32_t directory, uint8_t *name, size_t length, int32_t *kind);
+    // `change_path` does one of the `MICROPYTHON_CHANGE_*` operations. Only `MICROPYTHON_CHANGE_RENAME`
+    // has a second path.
+    int32_t (*change_path)(void *host, int32_t operation, const uint8_t *path, size_t length, const uint8_t *other_path, size_t other_length);
     // Microseconds of a clock that never goes back.
     uint64_t (*monotonic)(void *host);
     // Seconds since 1970, or a negative number if there is no wall clock.

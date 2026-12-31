@@ -9,9 +9,9 @@ use crate::object::slice;
 
 /// The files of a [`Host`](crate::Host), which gives them in [`Host::files`](crate::Host::files).
 ///
-/// The interpreter uses them for `import`, for [`Python::run_file`](crate::Python::run_file), and for
-/// the function `open` of a script with the feature `files`. `import` opens one file at a time, and only
-/// to read it. A script can open many files.
+/// The interpreter uses them for `import`, for [`Python::run_file`](crate::Python::run_file), and, with
+/// the feature `files`, for the function `open` and the module `os` of a script. `import` opens one file at
+/// a time, and only to read it. A script can open many files.
 ///
 /// Four functions are required. The defaults of the others are correct for files that cannot change.
 ///
@@ -21,7 +21,7 @@ use crate::object::slice;
 ///
 /// After [`Control::Interrupt`](crate::Control::Interrupt) or [`Control::Stop`](crate::Control::Stop),
 /// the interpreter does not repeat the call. The next call can then have other arguments: do not give it
-/// the result of the operation that waited. If this operation opened a file, close the file. An
+/// the result of the operation that waited. If this operation opened a file or a directory, close it. An
 /// interrupt has no such effect on [`close`](Files::close) and during an `import`: the interpreter
 /// repeats these calls.
 ///
@@ -32,11 +32,11 @@ use crate::object::slice;
 /// absolute path or a path with `..`. If you do not trust the script, check the path.
 ///
 /// **Closing.** An open file belongs to one call of [`Interpreter::run`](crate::Interpreter::run).
-/// When this function returns, close all files that are still open: a script can forget to close a
-/// file, and a stop closes no file of a script. A file object of a script does not work in the next
-/// call of `run`, and does not call this trait. If a stop or an error ends an `import`, the
-/// interpreter calls [`close`](Files::close) one time only, also if the result is
-/// [`ErrorNumber::NOT_READY`].
+/// When this function returns, close all files and directories that are still open: a script can
+/// forget to close a file, and a stop closes no file of a script. A file object of a script does not
+/// work in the next call of `run`, and does not call this trait. If a stop ends an `import`,
+/// `os.listdir` or `os.ilistdir`, or an error ends an `import`, the interpreter calls
+/// [`close`](Files::close) one time only, also if the result is [`ErrorNumber::NOT_READY`].
 ///
 /// **Modes.** The interpreter calls [`read`](Files::read) only if [`OpenMode::read`] is true, and
 /// [`write`](Files::write) only if [`OpenMode::write`] is true.
@@ -46,7 +46,8 @@ use crate::object::slice;
 pub trait Files {
     /// Tell what `path` refers to. If there is nothing, give [`ErrorNumber::NOT_FOUND`].
     ///
-    /// `import` uses only [`Status::kind`]. It continues its search after each error.
+    /// `import` uses only [`Status::kind`]. It continues its search after each error. `os.stat` of a
+    /// script gives all of it.
     fn status(&mut self, path: &str) -> Result<Status, ErrorNumber>;
 
     /// Open a file, and give a number for it. The next functions receive this number.
@@ -93,9 +94,71 @@ pub trait Files {
         let _ = file;
         Ok(())
     }
+
+    /// Open a directory to read its entries, for `os.listdir` and `os.ilistdir`. Give a number for it,
+    /// which [`next_entry`](Files::next_entry) and then [`close`](Files::close) receive. The interpreter
+    /// reads all entries and closes the directory before the function of the script returns.
+    ///
+    /// A script can have open files at this time, and `close` receives both kinds of numbers. Give a
+    /// number that no open file has.
+    ///
+    /// The default gives [`ErrorNumber::NOT_SUPPORTED`].
+    fn open_directory(&mut self, path: &str) -> Result<FileNumber, ErrorNumber> {
+        let _ = path;
+        Err(ErrorNumber::NOT_SUPPORTED)
+    }
+
+    /// Write the name of the next entry of the directory to `name`, and give the length of the name and
+    /// the kind of the entry. `None` is the end. Do not give `.` and `..`.
+    ///
+    /// A name must be UTF-8 and not empty. `name` has 256 bytes. For a longer name, give an error, such as
+    /// 36 (`ENAMETOOLONG`): a length that is larger than `name` raises `OSError`.
+    ///
+    /// The default gives [`ErrorNumber::NOT_SUPPORTED`].
+    fn next_entry(
+        &mut self,
+        directory: FileNumber,
+        name: &mut [u8],
+    ) -> Result<Option<(usize, PathKind)>, ErrorNumber> {
+        let _ = (directory, name);
+        Err(ErrorNumber::NOT_SUPPORTED)
+    }
+
+    /// Make a directory, for `os.mkdir`.
+    ///
+    /// The default gives [`ErrorNumber::READ_ONLY`].
+    fn create_directory(&mut self, path: &str) -> Result<(), ErrorNumber> {
+        let _ = path;
+        Err(ErrorNumber::READ_ONLY)
+    }
+
+    /// Remove a file, for `os.remove`. For a directory, give an error.
+    ///
+    /// The default gives [`ErrorNumber::READ_ONLY`].
+    fn remove_file(&mut self, path: &str) -> Result<(), ErrorNumber> {
+        let _ = path;
+        Err(ErrorNumber::READ_ONLY)
+    }
+
+    /// Remove an empty directory, for `os.rmdir`.
+    ///
+    /// The default gives [`ErrorNumber::READ_ONLY`].
+    fn remove_directory(&mut self, path: &str) -> Result<(), ErrorNumber> {
+        let _ = path;
+        Err(ErrorNumber::READ_ONLY)
+    }
+
+    /// Give a file or a directory a new path, for `os.rename`. Your program selects what occurs if `to`
+    /// exists.
+    ///
+    /// The default gives [`ErrorNumber::READ_ONLY`].
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), ErrorNumber> {
+        let _ = (from, to);
+        Err(ErrorNumber::READ_ONLY)
+    }
 }
 
-/// The number of an open file. The program selects it.
+/// The number of an open file or directory. The program selects it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FileNumber(pub u32);
 
@@ -198,8 +261,11 @@ unsafe fn path_text<'call>(data: *const u8, length: usize) -> Result<&'call str,
 unsafe fn files<'call>(
     pointer: *mut c_void,
 ) -> Result<&'call mut (dyn Files + 'call), ErrorNumber> {
+    // Without `import` and `files`, only a program that turns one of them on for `micropython-sys`
+    // alone can use a file. The result is then an error at once, to save flash.
+    let pointer = cfg!(any(feature = "import", feature = "files")).then_some(pointer);
     // SAFETY: By the condition above.
-    unsafe { host(pointer) }
+    unsafe { host(pointer.ok_or(ErrorNumber::NOT_SUPPORTED)?) }
         .files()
         .ok_or(ErrorNumber::NOT_SUPPORTED)
 }
@@ -208,14 +274,32 @@ fn number(result: Result<i32, ErrorNumber>) -> i32 {
     result.unwrap_or_else(ErrorNumber::negative)
 }
 
-pub(crate) extern "C" fn path_kind(pointer: *mut c_void, path: *const u8, length: usize) -> i32 {
-    // SAFETY: The C code gives the pointer of `run`, and a path that is valid during the call.
-    let (files, path) = unsafe { (files(pointer), path_text(path, length)) };
+fn kind_number(kind: PathKind) -> i32 {
+    match kind {
+        PathKind::Directory => sys::PATH_DIRECTORY,
+        PathKind::File => sys::PATH_FILE,
+    }
+}
+
+pub(crate) extern "C" fn status(
+    pointer: *mut c_void,
+    path: *const u8,
+    length: usize,
+    status: *mut sys::Status,
+) -> i32 {
+    // SAFETY: The C code gives the pointer of `run`.
+    let files = unsafe { files(pointer) };
     number(files.and_then(|files| {
-        Ok(match files.status(path?)?.kind {
-            PathKind::Directory => sys::PATH_DIRECTORY,
-            PathKind::File => sys::PATH_FILE,
-        })
+        // SAFETY: The C code gives a path that is valid during the call.
+        let found = files.status(unsafe { path_text(path, length) }?)?;
+        // SAFETY: The C code gives a null pointer or a valid and initialized place for the status.
+        // `import` gives a null pointer. Without `files`, the rest would cost flash.
+        if let Some(status) = unsafe { status.as_mut() }.filter(|_| cfg!(feature = "files")) {
+            status.size = found.size;
+            let modified = found.modified.and_then(|time| i64::try_from(time).ok());
+            status.modified = modified.unwrap_or(-1);
+        }
+        Ok(kind_number(found.kind))
     }))
 }
 
@@ -226,10 +310,11 @@ pub(crate) extern "C" fn open(
     mode: u32,
     file: *mut u32,
 ) -> i32 {
-    // SAFETY: The C code gives the pointer of `run`, and a path that is valid during the call.
-    let (files, path) = unsafe { (files(pointer), path_text(path, length)) };
+    // SAFETY: The C code gives the pointer of `run`.
+    let files = unsafe { files(pointer) };
     number(files.and_then(|files| {
-        let opened = files.open(path?, OpenMode(mode))?;
+        // SAFETY: The C code gives a path that is valid during the call.
+        let opened = files.open(unsafe { path_text(path, length) }?, OpenMode(mode))?;
         // SAFETY: The C code gives a valid place for the number.
         unsafe { *file = opened.0 };
         Ok(0)
@@ -319,4 +404,78 @@ pub(crate) extern "C" fn flush(pointer: *mut c_void, file: u32) -> i32 {
     // SAFETY: The C code gives the pointer of `run`.
     let files = unsafe { script_files(pointer) };
     number(files.and_then(|files| files.flush(FileNumber(file)).map(|()| 0)))
+}
+
+pub(crate) extern "C" fn open_directory(
+    pointer: *mut c_void,
+    path: *const u8,
+    length: usize,
+    directory: *mut u32,
+) -> i32 {
+    // SAFETY: The C code gives the pointer of `run`.
+    let files = unsafe { script_files(pointer) };
+    number(files.and_then(|files| {
+        // Read the path here: without the feature, the UTF-8 check would cost flash.
+        // SAFETY: The C code gives a path that is valid during the call.
+        let opened = files.open_directory(unsafe { path_text(path, length) }?)?;
+        // SAFETY: The C code gives a valid place for the number.
+        unsafe { *directory = opened.0 };
+        Ok(0)
+    }))
+}
+
+pub(crate) extern "C" fn next_entry(
+    pointer: *mut c_void,
+    directory: u32,
+    name: *mut u8,
+    length: usize,
+    kind: *mut i32,
+) -> i32 {
+    // SAFETY: The C code gives the pointer of `run`, and an initialized buffer that nothing else
+    // uses during the call.
+    let (files, name) = unsafe {
+        (
+            script_files(pointer),
+            core::slice::from_raw_parts_mut(name, length),
+        )
+    };
+    number(files.and_then(|files| {
+        let Some((count, found)) = files.next_entry(FileNumber(directory), name)? else {
+            return Ok(0);
+        };
+        // 0 is the end for the C code, which refuses a number that is larger than the buffer.
+        let count = i32::try_from(count).ok().filter(|&count| count > 0);
+        let count = count.ok_or(ErrorNumber::INPUT_OUTPUT)?;
+        // SAFETY: The C code gives a valid place for the kind.
+        unsafe { *kind = kind_number(found) };
+        Ok(count)
+    }))
+}
+
+pub(crate) extern "C" fn change_path(
+    pointer: *mut c_void,
+    operation: i32,
+    path: *const u8,
+    length: usize,
+    other_path: *const u8,
+    other_length: usize,
+) -> i32 {
+    // SAFETY: The C code gives the pointer of `run`.
+    let files = unsafe { script_files(pointer) };
+    number(files.and_then(|files| {
+        // Read the paths here: without the feature, the UTF-8 check would cost flash.
+        // SAFETY: The C code gives paths that are valid during the call. Without a second path, the
+        // length is 0.
+        let (path, other) =
+            unsafe { (path_text(path, length), path_text(other_path, other_length)) };
+        let (path, other) = (path?, other?);
+        match operation {
+            sys::CHANGE_CREATE_DIRECTORY => files.create_directory(path),
+            sys::CHANGE_REMOVE_FILE => files.remove_file(path),
+            sys::CHANGE_REMOVE_DIRECTORY => files.remove_directory(path),
+            // `sys::CHANGE_RENAME`.
+            _ => files.rename(path, other),
+        }
+        .map(|()| 0)
+    }))
 }
