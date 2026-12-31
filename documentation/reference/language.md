@@ -55,6 +55,7 @@ With the feature `extended-methods`: `super().__init__()` in a class with no bas
 - A script cannot add a property to a class that has a subclass: `AttributeError`.
 - Without `extended-methods`, `return` outside a function gives no `SyntaxError`. MicroPython ignores the value.
 - `str.upper` and `str.lower` change ASCII letters only.
+- In the `else` block of `async for`, a `break` or a `continue` of the loop around it gives `SyntaxError`.
 - At [a prompt](../how-to/offer-a-prompt.md), the name `_` does not get the last value. A statement must start on the
   first line of its text.
 - Private names such as `self.__x` are not renamed.
