@@ -12,6 +12,7 @@ The API reference is on [docs.rs](https://docs.rs/micropython). These pages add 
 - [Run scripts in a web browser](how-to/run-in-a-web-browser.md)
 - [Run a script file and import other files](how-to/import-files.md)
 - [Let a script open files](how-to/give-files-to-scripts.md)
+- [Give a script network access](how-to/give-network-access.md)
 - [Write a Python module in Rust](how-to/write-a-module.md)
 - [Give objects with methods to scripts](how-to/give-objects-to-scripts.md)
 - [Load Rust modules on demand](how-to/load-modules-on-demand.md)

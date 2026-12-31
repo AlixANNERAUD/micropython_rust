@@ -108,7 +108,7 @@ The exception does not always come immediately:
   the script.
 
 It can also come during a clean-up, and then skip the rest of it. This occurs if a `finally` block, `__exit__` or
-`__aexit__` contains a loop, a sleep, an `input()`, a file or `random` that waits, `os.listdir`, a `__next__` of an
+`__aexit__` contains a loop, a sleep, an `input()`, a file, a socket or `random` that waits, `os.listdir`, a `__next__` of an
 object of your program, or a call of a Python function. The start of a function with the name `__exit__` or `__aexit__`
 does not raise the exception. The wrapper of a decorator, a `lambda` and `__exit__ = release` have another name, so
 their start raises it.

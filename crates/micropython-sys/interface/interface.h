@@ -147,7 +147,7 @@ typedef struct {
     void (*sleep)(void *host, uint32_t microseconds);
     // One of the constants above. STOP ends the script. INTERRUPT raises `KeyboardInterrupt` in it, at
     // the next jump of a loop, at the next start of a function, or in a sleep, an `input()`, or an
-    // operation on a file or `random` that waits. If the outermost call of this interface ends first, the
+    // operation on a file, a socket or `random` that waits. If the outermost call of this interface ends first, the
     // interrupt has no effect.
     int32_t (*poll)(void *host);
     // Call a Rust function. It returns a status and writes `*result`, as the functions of this

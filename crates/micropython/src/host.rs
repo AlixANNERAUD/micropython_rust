@@ -50,7 +50,7 @@ pub enum Control {
     /// catches it, the operation gives [`Error::Exception`](crate::Error::Exception) with a traceback.
     ///
     /// The exception comes when a loop starts its next turn, at the next start of a function, or in a
-    /// sleep, an `input()`, or an operation on a file or `random` that waits. `os.listdir` and
+    /// sleep, an `input()`, or an operation on a file, a socket or `random` that waits. `os.listdir` and
     /// `os.ilistdir` can also raise it when they do not wait. If the operation of Rust that started the
     /// script ends first, the interrupt has no effect. While the interpreter reads the file of an
     /// `import`, only `Stop` ends the script.

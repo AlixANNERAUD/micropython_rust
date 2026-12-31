@@ -21,6 +21,10 @@ struct ImportFiles;
 #[doc = include_str!("../documentation/how-to/give-files-to-scripts.md")]
 struct GiveFilesToScripts;
 
+#[cfg(feature = "socket")]
+#[doc = include_str!("../documentation/how-to/give-network-access.md")]
+struct GiveNetworkAccess;
+
 #[doc = include_str!("../documentation/how-to/write-a-module.md")]
 struct WriteAModule;
 
