@@ -17,6 +17,7 @@
 
 use core::fmt::{self, Write};
 use core::mem::MaybeUninit;
+use core::net::{IpAddr, SocketAddr};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -292,6 +293,19 @@ impl Script<'_> {
         assert!(self.sockets.contains(&socket.0), "the socket is not open");
         Ok(())
     }
+
+    /// An address of the other side, of each length, from the input.
+    fn peer(&self) -> SocketAddr {
+        let mut bytes = [0xff; 16];
+        let count = self.input.len().min(16);
+        bytes[..count].copy_from_slice(&self.input[..count]);
+        let address = if count % 2 == 0 {
+            IpAddr::from(bytes)
+        } else {
+            IpAddr::from([bytes[0], bytes[1], bytes[2], bytes[3]])
+        };
+        SocketAddr::new(address, u16::from_le_bytes([bytes[4], bytes[5]]))
+    }
 }
 
 impl Sockets for Script<'_> {
@@ -333,6 +347,43 @@ impl Sockets for Script<'_> {
         self.socket(socket)?;
         self.sockets.remove(&socket.0);
         Ok(())
+    }
+
+    fn bind(&mut self, socket: SocketNumber, _: &str, port: u16) -> Result<(), ErrorNumber> {
+        self.socket(socket)?;
+        if port == 0 {
+            return Err(ErrorNumber(98));
+        }
+        Ok(())
+    }
+
+    fn listen(&mut self, socket: SocketNumber, _: u32) -> Result<(), ErrorNumber> {
+        self.socket(socket)
+    }
+
+    fn accept(&mut self, socket: SocketNumber) -> Result<(SocketNumber, SocketAddr), ErrorNumber> {
+        self.socket(socket)?;
+        let peer = self.peer();
+        Ok((Sockets::open(self, SocketKind::Stream)?, peer))
+    }
+
+    fn send_to(
+        &mut self,
+        socket: SocketNumber,
+        data: &[u8],
+        _: &str,
+        _: u16,
+    ) -> Result<usize, ErrorNumber> {
+        self.send(socket, data)
+    }
+
+    fn receive_from(
+        &mut self,
+        socket: SocketNumber,
+        buffer: &mut [u8],
+    ) -> Result<(usize, SocketAddr), ErrorNumber> {
+        let count = self.receive(socket, buffer)?;
+        Ok((count, self.peer()))
     }
 }
 

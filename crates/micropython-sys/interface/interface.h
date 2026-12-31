@@ -47,6 +47,11 @@ enum {
     MICROPYTHON_SOCKET_SEND,
     MICROPYTHON_SOCKET_RECEIVE,
     MICROPYTHON_SOCKET_CLOSE,
+    MICROPYTHON_SOCKET_BIND,
+    MICROPYTHON_SOCKET_LISTEN,
+    MICROPYTHON_SOCKET_ACCEPT,
+    MICROPYTHON_SOCKET_SEND_TO,
+    MICROPYTHON_SOCKET_RECEIVE_FROM,
 };
 // The kinds of socket.
 enum { MICROPYTHON_SOCKET_STREAM = 1, MICROPYTHON_SOCKET_DATAGRAM = 2 };
@@ -89,16 +94,21 @@ enum {
 // One operation on a socket. Each operation uses only its members.
 typedef struct {
     int32_t operation;
-    // The number of the socket. `OPEN` writes the number of the new one.
+    // The number of the socket. `OPEN` and `ACCEPT` write the number of the new one.
     uint32_t socket;
-    // The kind of `OPEN`, or the port of `CONNECT`.
+    // The kind of `OPEN`, the backlog of `LISTEN`, or the port of `CONNECT`, `BIND` and `SEND_TO`.
     uint32_t value;
-    // The host of `CONNECT`. It can be other bytes than UTF-8.
+    // The host of `CONNECT`, `BIND` and `SEND_TO`. It can be other bytes than UTF-8.
     const char *host;
     size_t host_length;
-    // `SEND` reads these bytes, and `RECEIVE` writes them.
+    // `SEND` and `SEND_TO` read these bytes, and `RECEIVE` and `RECEIVE_FROM` write them.
     uint8_t *data;
     size_t length;
+    // `ACCEPT` and `RECEIVE_FROM` write the address of the other side here: its 4 or 16 bytes, their number and its
+    // port.
+    uint8_t peer[16];
+    uint8_t peer_length;
+    uint16_t peer_port;
 } micropython_socket_request_t;
 
 // The functions that the Rust program supplies. None of them unwinds. Only `call` and
@@ -178,8 +188,8 @@ typedef struct {
     int32_t (*module)(void *host, const uint8_t *name, size_t name_length, const void **data, size_t *length);
     // Only the feature `socket` calls this function. It is always here, as `random`.
     //
-    // `SEND` and `RECEIVE` return the number of bytes, and `RECEIVE` returns 0 at the end of the
-    // connection. The other operations return 0. A negative result is a negative error number. After
+    // The operations that send or receive return the number of bytes, and `RECEIVE` returns 0 at the
+    // end of the connection. The other operations return 0. A negative result is a negative error number. After
     // `EAGAIN`, the interpreter calls `poll`, then it calls the function again with the same request.
     // It does not repeat the call after an interrupt, a stop, a timeout or on a socket that does not
     // block. It repeats `CLOSE` until the host closed the socket, or a stop comes.

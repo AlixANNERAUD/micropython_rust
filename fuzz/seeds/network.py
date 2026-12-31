@@ -17,3 +17,13 @@ with s.makefile("rwb", 0) as f:
         )
     except OSError as error:
         print(error.errno)
+
+try:
+    server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    server.bind(("", 8000))
+    server.listen(2)
+    connection, address = server.accept()
+    connection.connect(address)
+    print(address, server.sendto(b"request", address), server.recvfrom(8))
+except OSError as error:
+    print(error.errno)

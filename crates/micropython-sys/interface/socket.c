@@ -1,6 +1,7 @@
 // The module `socket` of a script, with the feature `socket`.
 #include "state.h"
 #include "py/mperrno.h"
+#include "py/objstr.h"
 #include "py/runtime.h"
 #include "py/stream.h"
 
@@ -36,6 +37,15 @@ static int32_t check(int32_t result) {
     return result;
 }
 
+// A socket object without a socket of the host. Its caller sets the number and `open`.
+static socket_object_t *new_socket(void) {
+    socket_object_t *self = mp_obj_malloc(socket_object_t, &socket_type);
+    self->run = micropython_state.run;
+    self->open = false;
+    self->timeout = NO_TIMEOUT;
+    return self;
+}
+
 // Do an operation of an open socket, and wait as the socket permits. The result is that of the host, or a
 // negative error number. No script runs here, so the addresses in the request stay valid.
 static int32_t operate(const socket_object_t *self, micropython_socket_request_t *request) {
@@ -57,20 +67,75 @@ static int32_t operate(const socket_object_t *self, micropython_socket_request_t
 }
 
 // Send or receive at most `size` bytes. The result is their number, or a negative error number.
-static int32_t transfer(const socket_object_t *self, int32_t operation, const void *data, size_t size) {
-    micropython_socket_request_t request = {
-        .operation = operation,
-        .data = (uint8_t *)data,
-        // The result of the host has 32 bits.
-        .length = MIN(size, INT32_MAX),
-    };
-    int32_t result = operate(self, &request);
+static int32_t transfer_request(const socket_object_t *self, micropython_socket_request_t *request, const void *data, size_t size) {
+    request->data = (uint8_t *)data;
+    // The result of the host has 32 bits.
+    request->length = MIN(size, INT32_MAX);
+    int32_t result = operate(self, request);
     // The host cannot move more than the data. A `send` that moves nothing would repeat forever.
-    if (result >= 0 && ((size_t)result > request.length
-        || (operation == MICROPYTHON_SOCKET_SEND && result == 0 && size != 0))) {
+    if (result >= 0 && ((size_t)result > request->length
+        || (request->operation == MICROPYTHON_SOCKET_SEND && result == 0 && size != 0))) {
         return -MP_EIO;
     }
     return result;
+}
+
+static int32_t transfer(const socket_object_t *self, int32_t operation, const void *data, size_t size) {
+    micropython_socket_request_t request = { .operation = operation };
+    return transfer_request(self, &request, data, size);
+}
+
+// The longest text of an address has 39 bytes, and a zero ends it.
+#define ADDRESS_ROOM (40)
+
+// A tuple `(host, port)` that `set_address` fills. All its parts exist before the host call, so a full
+// heap then loses no connection.
+static mp_obj_tuple_t *new_address(void) {
+    mp_obj_str_t *host = mp_obj_malloc(mp_obj_str_t, &mp_type_str);
+    // The heap clears each new block.
+    host->data = m_new(byte, ADDRESS_ROOM);
+    mp_obj_t items[] = { MP_OBJ_FROM_PTR(host), MP_OBJ_NEW_SMALL_INT(0) };
+    return MP_OBJ_TO_PTR(mp_obj_new_tuple(2, items));
+}
+
+// Write the address of the other side as `core::net` of Rust does (RFC 5952).
+static void set_address(mp_obj_tuple_t *tuple, const micropython_socket_request_t *request) {
+    mp_obj_str_t *host = MP_OBJ_TO_PTR(tuple->items[0]);
+    vstr_t text;
+    vstr_init_fixed_buf(&text, ADDRESS_ROOM, (char *)host->data);
+    const uint8_t *peer = request->peer;
+    bool ends_as_ipv4 = request->peer_length == 4;
+    if (!ends_as_ipv4) {
+        // The first of the longest runs of two or more groups of zeros becomes `::`.
+        int start = 8, length = 1;
+        for (int i = 0, run = 0; i < 8; i++) {
+            run = peer[2 * i] | peer[2 * i + 1] ? 0 : run + 1;
+            if (run > length) {
+                length = run;
+                start = i - run + 1;
+            }
+        }
+        // An address of IPv4 in IPv6 ends as IPv4.
+        ends_as_ipv4 = start == 0 && length == 5 && (peer[10] & peer[11]) == 0xff;
+        for (int i = 0; i < (ends_as_ipv4 ? 6 : 8); i++) {
+            if (i == start) {
+                vstr_add_str(&text, "::");
+                i += length - 1;
+            } else {
+                vstr_printf(&text, "%s%x", i != 0 && i != start + length ? ":" : "", peer[2 * i] << 8 | peer[2 * i + 1]);
+            }
+        }
+        if (ends_as_ipv4) {
+            vstr_add_char(&text, ':');
+            peer += 12;
+        }
+    }
+    if (ends_as_ipv4) {
+        vstr_printf(&text, "%u.%u.%u.%u", peer[0], peer[1], peer[2], peer[3]);
+    }
+    host->len = text.len;
+    host->hash = qstr_compute_hash(host->data, text.len);
+    tuple->items[1] = MP_OBJ_NEW_SMALL_INT(request->peer_port);
 }
 
 // Read `(host, port)`. This can run a script, so call it before the socket is used.
@@ -87,15 +152,52 @@ static void read_address(mp_obj_t address, micropython_socket_request_t *request
     request->host = mp_obj_str_get_data(host, &request->host_length);
 }
 
-static mp_obj_t socket_connect(mp_obj_t self_in, mp_obj_t address) {
-    micropython_socket_request_t request = { .operation = MICROPYTHON_SOCKET_CONNECT };
+static int32_t address_operation(mp_obj_t self_in, mp_obj_t address, int32_t operation) {
+    micropython_socket_request_t request = { .operation = operation };
     read_address(address, &request);
-    int32_t result = operate(MP_OBJ_TO_PTR(self_in), &request);
+    return operate(MP_OBJ_TO_PTR(self_in), &request);
+}
+
+static mp_obj_t socket_connect(mp_obj_t self_in, mp_obj_t address) {
+    int32_t result = address_operation(self_in, address, MICROPYTHON_SOCKET_CONNECT);
     // As CPython for a socket that does not block.
     check(result == -MP_EAGAIN ? -MP_EINPROGRESS : result);
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(connect_object, socket_connect);
+
+static mp_obj_t socket_bind(mp_obj_t self_in, mp_obj_t address) {
+    check(address_operation(self_in, address, MICROPYTHON_SOCKET_BIND));
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(bind_object, socket_bind);
+
+// `listen(backlog=128)`.
+static mp_obj_t socket_listen(size_t count, const mp_obj_t *arguments) {
+    mp_int_t backlog = count > 1 ? mp_obj_get_int(arguments[1]) : 128;
+    micropython_socket_request_t request = {
+        .operation = MICROPYTHON_SOCKET_LISTEN,
+        .value = MIN(MAX(backlog, 0), INT32_MAX),
+    };
+    check(operate(MP_OBJ_TO_PTR(arguments[0]), &request));
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(listen_object, 1, 2, socket_listen);
+
+static mp_obj_t socket_accept(mp_obj_t self_in) {
+    micropython_socket_request_t request = { .operation = MICROPYTHON_SOCKET_ACCEPT };
+    // Allocate everything first: a full heap then loses no connection.
+    socket_object_t *connection = new_socket();
+    mp_obj_tuple_t *address = new_address();
+    mp_obj_t items[] = { MP_OBJ_FROM_PTR(connection), MP_OBJ_FROM_PTR(address) };
+    mp_obj_t result = mp_obj_new_tuple(2, items);
+    check(operate(MP_OBJ_TO_PTR(self_in), &request));
+    connection->number = request.socket;
+    connection->open = true;
+    set_address(address, &request);
+    return result;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(accept_object, socket_accept);
 
 static mp_obj_t socket_send(mp_obj_t self_in, mp_obj_t data) {
     mp_buffer_info_t buffer;
@@ -116,18 +218,48 @@ static mp_obj_t socket_send_all(mp_obj_t self_in, mp_obj_t data) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(send_all_object, socket_send_all);
 
-static mp_obj_t socket_receive(mp_obj_t self_in, mp_obj_t size_in) {
+static mp_obj_t socket_send_to(mp_obj_t self_in, mp_obj_t data, mp_obj_t address) {
+    micropython_socket_request_t request = { .operation = MICROPYTHON_SOCKET_SEND_TO };
+    // The address can run a script, so read the data after it.
+    read_address(address, &request);
+    mp_buffer_info_t buffer;
+    mp_get_buffer_raise(data, &buffer, MP_BUFFER_READ);
+    int32_t count = check(transfer_request(MP_OBJ_TO_PTR(self_in), &request, buffer.buf, buffer.len));
+    return MP_OBJ_NEW_SMALL_INT(count);
+}
+static MP_DEFINE_CONST_FUN_OBJ_3(send_to_object, socket_send_to);
+
+// A buffer for `recv(size)` and `recvfrom(size)`.
+static void new_bytes(vstr_t *bytes, mp_obj_t size_in) {
     mp_int_t size = mp_obj_get_int(size_in);
     if (size < 0) {
         mp_raise_ValueError(NULL);
     }
     // The heap clears each new block.
+    vstr_init_len(bytes, size);
+}
+
+static mp_obj_t socket_receive(mp_obj_t self_in, mp_obj_t size_in) {
     vstr_t bytes;
-    vstr_init_len(&bytes, size);
-    bytes.len = check(transfer(MP_OBJ_TO_PTR(self_in), MICROPYTHON_SOCKET_RECEIVE, bytes.buf, size));
+    new_bytes(&bytes, size_in);
+    bytes.len = check(transfer(MP_OBJ_TO_PTR(self_in), MICROPYTHON_SOCKET_RECEIVE, bytes.buf, bytes.len));
     return mp_obj_new_bytes_from_vstr(&bytes);
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(receive_object, socket_receive);
+
+static mp_obj_t socket_receive_from(mp_obj_t self_in, mp_obj_t size_in) {
+    micropython_socket_request_t request = { .operation = MICROPYTHON_SOCKET_RECEIVE_FROM };
+    vstr_t bytes;
+    new_bytes(&bytes, size_in);
+    mp_obj_tuple_t *address = new_address();
+    mp_obj_t items[] = { mp_const_empty_bytes, MP_OBJ_FROM_PTR(address) };
+    mp_obj_tuple_t *result = MP_OBJ_TO_PTR(mp_obj_new_tuple(2, items));
+    bytes.len = check(transfer_request(MP_OBJ_TO_PTR(self_in), &request, bytes.buf, bytes.len));
+    set_address(address, &request);
+    result->items[0] = mp_obj_new_bytes_from_vstr(&bytes);
+    return MP_OBJ_FROM_PTR(result);
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(receive_from_object, socket_receive_from);
 
 // `recv_into(buffer, size=0)`.
 static mp_obj_t socket_receive_into(size_t count, const mp_obj_t *arguments) {
@@ -240,10 +372,15 @@ static mp_uint_t socket_control(mp_obj_t object, mp_uint_t control, uintptr_t ar
 
 static const mp_rom_map_elem_t socket_names_table[] = {
     { MP_ROM_QSTR(MP_QSTR_connect), MP_ROM_PTR(&connect_object) },
+    { MP_ROM_QSTR(MP_QSTR_bind), MP_ROM_PTR(&bind_object) },
+    { MP_ROM_QSTR(MP_QSTR_listen), MP_ROM_PTR(&listen_object) },
+    { MP_ROM_QSTR(MP_QSTR_accept), MP_ROM_PTR(&accept_object) },
     { MP_ROM_QSTR(MP_QSTR_send), MP_ROM_PTR(&send_object) },
     { MP_ROM_QSTR(MP_QSTR_sendall), MP_ROM_PTR(&send_all_object) },
     { MP_ROM_QSTR(MP_QSTR_recv), MP_ROM_PTR(&receive_object) },
     { MP_ROM_QSTR(MP_QSTR_recv_into), MP_ROM_PTR(&receive_into_object) },
+    { MP_ROM_QSTR(MP_QSTR_sendto), MP_ROM_PTR(&send_to_object) },
+    { MP_ROM_QSTR(MP_QSTR_recvfrom), MP_ROM_PTR(&receive_from_object) },
     { MP_ROM_QSTR(MP_QSTR_settimeout), MP_ROM_PTR(&set_timeout_object) },
     { MP_ROM_QSTR(MP_QSTR_setblocking), MP_ROM_PTR(&set_blocking_object) },
     { MP_ROM_QSTR(MP_QSTR_setsockopt), MP_ROM_PTR(&set_option_object) },
@@ -280,10 +417,7 @@ static mp_obj_t module_socket(size_t count, const mp_obj_t *arguments) {
         mp_raise_OSError(MP_EOPNOTSUPP);
     }
     // Allocate the object first: a full heap then loses no socket.
-    socket_object_t *self = mp_obj_malloc(socket_object_t, &socket_type);
-    self->run = micropython_state.run;
-    self->open = false;
-    self->timeout = NO_TIMEOUT;
+    socket_object_t *self = new_socket();
     micropython_socket_request_t request = { .operation = MICROPYTHON_SOCKET_OPEN, .value = kind };
     int32_t result;
     do {

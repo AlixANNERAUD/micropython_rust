@@ -17,6 +17,7 @@ mod text;
 
 use core::hint::black_box;
 use core::mem::MaybeUninit;
+use core::net::SocketAddr;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 use micropython::*;
@@ -848,6 +849,42 @@ impl Sockets for Echo {
     fn close(&mut self, _: SocketNumber) -> Result<(), ErrorNumber> {
         Ok(())
     }
+
+    // The server has one connection, whose data is that of the client.
+    fn bind(&mut self, _: SocketNumber, _: &str, _: u16) -> Result<(), ErrorNumber> {
+        Ok(())
+    }
+
+    fn listen(&mut self, _: SocketNumber, _: u32) -> Result<(), ErrorNumber> {
+        Ok(())
+    }
+
+    fn accept(&mut self, _: SocketNumber) -> Result<(SocketNumber, SocketAddr), ErrorNumber> {
+        Ok((SocketNumber(4), peer()))
+    }
+
+    fn send_to(
+        &mut self,
+        socket: SocketNumber,
+        data: &[u8],
+        _: &str,
+        _: u16,
+    ) -> Result<usize, ErrorNumber> {
+        self.send(socket, data)
+    }
+
+    fn receive_from(
+        &mut self,
+        socket: SocketNumber,
+        buffer: &mut [u8],
+    ) -> Result<(usize, SocketAddr), ErrorNumber> {
+        Ok((self.receive(socket, buffer)?, peer()))
+    }
+}
+
+/// An address of IPv6, whose text the adapter formats.
+fn peer() -> SocketAddr {
+    SocketAddr::from(([0x2001, 0xdb8, 0, 0, 0, 0, 0, 1], 5000))
 }
 
 fn script_uses_a_socket(heap: &mut Heap) -> Check {
@@ -870,6 +907,19 @@ with socket.socket() as s:
         Ok(())
     })?;
     check!(echo.output.bytes() == b"b'ping\\n' b'rest'\n");
+
+    echo.output = Text::new();
+    interpreter.run(&mut echo, |python| {
+        ok!(python.execute(
+            "s = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
+s.bind(('', 5000))
+s.listen()
+connection, address = s.accept()
+print(address, s.sendto(b'data', address), s.recvfrom(9)[0])"
+        ));
+        Ok(())
+    })?;
+    check!(echo.output.bytes() == b"('2001:db8::1', 5000) 4 b'data'\n");
     Ok(())
 }
 

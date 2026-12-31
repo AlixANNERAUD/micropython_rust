@@ -43,8 +43,9 @@ that the data is correct. A script cannot load bytecode, not from a file and not
 what the script can read: see [how to import files](../how-to/import-files.md). With the feature `files`, a script can
 also write, remove and rename files, and list directories: see [how to let a script open files](../how-to/give-files-to-scripts.md).
 
-**Addresses of a network.** With the feature `socket`, a script chooses each host and port that `Sockets::connect`
-receives, also addresses of your local network. Your program decides which connections a script can make: see
+**Addresses of a network.** With the feature `socket`, a script chooses each host and port that `Sockets::connect`,
+`Sockets::bind` and `Sockets::send_to` receive, also addresses of your local network. Your program decides which
+connections a script can make and accept: see
 [how to give a script network access](../how-to/give-network-access.md).
 
 **Time and memory of an attack.** One long operation in C does not call `poll`. Memory can stay in use after

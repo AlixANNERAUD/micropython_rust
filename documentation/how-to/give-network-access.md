@@ -18,7 +18,8 @@ cargo add micropython --features socket
 ## 2. Give the network to the interpreter
 
 Implement the trait `Sockets`, and give it in `Host::sockets`. `open` gives a number for a new socket. The other
-functions receive this number. A TCP client needs `open`, `connect`, `send`, `receive` and `close`.
+functions receive this number. A TCP client needs `open`, `connect`, `send`, `receive` and `close`. The other functions
+of the trait have a default, which raises `OSError`: see [servers and UDP](#servers-and-udp).
 
 This program permits one address, a server on the same machine that answers one request. It uses `std::net`:
 
@@ -161,6 +162,27 @@ your program resolves a name: a name can give an address of your own machine or 
 The crate has no TLS, and there is no module `ssl`. Your program can make an encrypted connection in `connect`, for
 example for port 443.
 
+## Servers and UDP
+
+To let a script accept connections or use UDP, also implement these functions:
+
+| Script | Function |
+| --- | --- |
+| `bind(address)` | `bind`. An empty host means all addresses of the machine |
+| `listen(backlog)` | `listen`. Without an argument, `backlog` is 128 |
+| `accept()` | `accept`. Give a new number and the address of the other side |
+| `sendto(data, address)` | `send_to`. Send `data` as one datagram |
+| `recvfrom(size)` | `receive_from`. Give one datagram and the address of its sender |
+
+`open` receives `SocketKind::Datagram` for `socket.SOCK_DGRAM`. Such a socket also uses `connect`, `send` and `receive`.
+`receive` then gives one datagram without its sender. Many scripts, for example a client for the time of the network,
+call `sendto` and then `recv`, with no `bind`. Your `send_to` must thus give a free port to a socket that has none.
+
+A script that listens makes your machine reachable. Check the host and the port of `bind`, as for `connect`.
+
+`std::net::TcpListener::bind` also listens. A program that uses it can keep the address in `bind`, and make the
+listener in `listen`. Call `set_nonblocking(true)`, so that `accept` gives `NOT_READY` while there is no connection.
+
 ## If an operation would wait
 
 Give `ErrorNumber::NOT_READY`. The interpreter then calls `Host::poll`, and calls the function again with the same
@@ -181,8 +203,8 @@ A script can leave sockets open, also after an exception. No collection of garba
 
 ## Result
 
-- `socket.socket`, `socket.getaddrinfo`, `connect`, `send`, `sendall`, `recv`, `recv_into`, `settimeout`,
-  `setblocking`, `makefile`, `close` and `with` work.
+- `socket.socket`, `socket.getaddrinfo`, `connect`, `bind`, `listen`, `accept`, `send`, `sendall`, `sendto`, `recv`,
+  `recv_into`, `recvfrom`, `settimeout`, `setblocking`, `makefile`, `close` and `with` work.
 - A socket is also a stream: `read`, `readinto`, `readline` and `write` work.
 - An error of your functions raises `OSError` with its number.
 - See [the differences from CPython](../reference/language.md#behaviour-that-differs).

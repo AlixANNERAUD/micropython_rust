@@ -120,10 +120,10 @@ With `socket`, these results also differ from CPython:
 - `socket.socket` is a function, not a class: no subclass, no `isinstance`, and no keyword argument. The family and the
   protocol have no effect. An address is `(host, port)` only, with a port as an integer, also for IPv6.
 - `socket.getaddrinfo` does not resolve a name. It gives one entry with the same host and port.
-- A socket has `connect`, `send`, `sendall`, `recv`, `recv_into`, `settimeout`, `setblocking`, `setsockopt`, `makefile`,
-  `close`, `read`, `readinto`, `readline` and `write`. It works with `with`, but not with `for`. There is no
-  `gettimeout`, `shutdown` or `fileno`. `send` and `recv` take no flags. `setsockopt` accepts `SO_REUSEADDR` only, which
-  has no effect.
+- A socket has `connect`, `bind`, `listen`, `accept`, `send`, `sendall`, `sendto`, `recv`, `recv_into`, `recvfrom`,
+  `settimeout`, `setblocking`, `setsockopt`, `makefile`, `close`, `read`, `readinto`, `readline` and `write`. It works
+  with `with`, but not with `for`. There is no `gettimeout`, `shutdown` or `fileno`. `send`, `sendto`, `recv` and
+  `recvfrom` take no flags. `setsockopt` accepts `SO_REUSEADDR` only, which has no effect.
 - `read`, `readinto`, `readline` and `write` of a socket behave as in MicroPython: `read()` reads to the end of the
   connection, `read(n)` waits for `n` bytes, and `write` sends all of the data. Without blocking, they give the part that
   is ready, or `None`. `makefile` gives the socket itself, so `close` of its result closes the socket.

@@ -491,3 +491,8 @@
 ".close()"
 "getaddrinfo("
 "socket.SOCK_DGRAM"
+".bind(("
+".listen("
+".accept()"
+".sendto("
+".recvfrom("

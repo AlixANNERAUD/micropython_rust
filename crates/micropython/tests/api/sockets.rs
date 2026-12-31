@@ -1,5 +1,7 @@
 //! The module `socket` of a script, with a network in memory.
 
+use std::net::SocketAddr;
+
 use micropython::*;
 
 use crate::common::{LIMITS, heap, lock};
@@ -32,6 +34,8 @@ pub(crate) struct Network {
     /// The microseconds that each call of `poll` adds to the clock.
     pub(crate) tick: u64,
     pub(crate) clock: u64,
+    /// The address that `accept` and `receive_from` give.
+    pub(crate) peer: SocketAddr,
 }
 
 impl Default for Network {
@@ -51,6 +55,7 @@ impl Default for Network {
             control: Control::Continue,
             tick: 1000,
             clock: 0,
+            peer: SocketAddr::from(([192, 0, 2, 1], 5000)),
         }
     }
 }
@@ -158,6 +163,41 @@ impl Sockets for Network {
             self.open.retain(|open| *open != socket);
         }
         result
+    }
+    fn bind(&mut self, socket: SocketNumber, host: &str, port: u16) -> Result<(), ErrorNumber> {
+        self.call("bind", socket, &format!(" {host} {port}"))
+    }
+    fn listen(&mut self, socket: SocketNumber, backlog: u32) -> Result<(), ErrorNumber> {
+        self.call("listen", socket, &format!(" {backlog}"))
+    }
+    fn accept(&mut self, socket: SocketNumber) -> Result<(SocketNumber, SocketAddr), ErrorNumber> {
+        self.call("accept", socket, "")?;
+        let new = SocketNumber(u32::MAX - self.opened);
+        self.opened += 1;
+        self.open.push(new);
+        Ok((new, self.peer))
+    }
+    fn send_to(
+        &mut self,
+        socket: SocketNumber,
+        data: &[u8],
+        host: &str,
+        port: u16,
+    ) -> Result<usize, ErrorNumber> {
+        self.call("send_to", socket, &format!(" {host} {port}"))?;
+        self.sent.extend_from_slice(data);
+        Ok(self.count.unwrap_or(data.len()))
+    }
+    fn receive_from(
+        &mut self,
+        socket: SocketNumber,
+        buffer: &mut [u8],
+    ) -> Result<(usize, SocketAddr), ErrorNumber> {
+        self.call("receive_from", socket, "")?;
+        let count = buffer.len().min(self.block).min(self.incoming.len());
+        buffer[..count].copy_from_slice(&self.incoming[..count]);
+        self.incoming.drain(..count);
+        Ok((self.count.unwrap_or(count), self.peer))
     }
 }
 
