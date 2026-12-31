@@ -98,7 +98,7 @@ static mp_obj_tuple_t *new_address(void) {
     return MP_OBJ_TO_PTR(mp_obj_new_tuple(2, items));
 }
 
-// Write the address of the other side as CPython does (RFC 5952).
+// Write the address of the other side as `core::net` of Rust does (RFC 5952).
 static void set_address(mp_obj_tuple_t *tuple, const micropython_socket_request_t *request) {
     mp_obj_str_t *host = MP_OBJ_TO_PTR(tuple->items[0]);
     vstr_t text;

@@ -174,7 +174,9 @@ To let a script accept connections or use UDP, also implement these functions:
 | `sendto(data, address)` | `send_to`. Send `data` as one datagram |
 | `recvfrom(size)` | `receive_from`. Give one datagram and the address of its sender |
 
-`open` receives `SocketKind::Datagram` for `socket.SOCK_DGRAM`.
+`open` receives `SocketKind::Datagram` for `socket.SOCK_DGRAM`. Such a socket also uses `connect`, `send` and `receive`.
+`receive` then gives one datagram without its sender. Many scripts, for example a client for the time of the network,
+call `sendto` and then `recv`, with no `bind`. Your `send_to` must thus give a free port to a socket that has none.
 
 A script that listens makes your machine reachable. Check the host and the port of `bind`, as for `connect`.
 

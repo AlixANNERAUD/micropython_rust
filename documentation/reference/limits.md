@@ -94,6 +94,8 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
   before the error, a generator catches the error, `exec`, `eval` or `import` runs the text, Rust starts the Python code
   with another operation than `execute`, `evaluate`, `run_file` or `call`, or the C code has no optimisation. A new
   interpreter starts with an empty heap.
+- **Received data in a full heap.** `recv` and `recvfrom` of a socket can raise `MemoryError` after the program gave the
+  data. This data is lost. `recv_into` and `readinto` do not have this limit.
 - **The place of a `MemoryError`.** `Error::Memory` has the innermost line only, not the complete traceback. The place is
   not known if no script was running. Three more limits apply when a script keeps an exception object and raises it again:
   - The place is that of the first raise, until the program gets the error or the script sets `__traceback__` to `None`.

@@ -25,6 +25,11 @@ use crate::object::slice;
 /// repeat continues. [`send`](Sockets::send) and [`receive`](Sockets::receive) then give
 /// [`ErrorNumber::NOT_READY`] until the connection is there, and its error if it fails.
 ///
+/// **Datagrams.** A socket of the kind [`SocketKind::Datagram`] also receives [`connect`](Sockets::connect),
+/// [`send`](Sockets::send) and [`receive`](Sockets::receive). `receive` then gives one datagram without
+/// its sender. A script can call [`send_to`](Sockets::send_to) before [`bind`](Sockets::bind): give the
+/// socket a free port of your machine.
+///
 /// **Errors.** An error raises `OSError` with its number.
 ///
 /// **Hosts and ports.** The host is the text of the script: a name, an address, or any other text.
@@ -48,7 +53,7 @@ pub trait Sockets {
     fn send(&mut self, socket: SocketNumber, data: &[u8]) -> Result<usize, ErrorNumber>;
 
     /// Receive the next bytes. The result is their number, and 0 if the other side closed the
-    /// connection. A number that is larger than the length of `buffer` raises `OSError`.
+    /// connection or sent an empty datagram. A number that is larger than the length of `buffer` raises `OSError`.
     ///
     /// `readline` of a script asks for one byte in each call. If a call is slow, keep a block of the
     /// data in memory.
@@ -63,6 +68,7 @@ pub trait Sockets {
 
     /// Give the socket a port of your machine, for [`listen`](Sockets::listen) or
     /// [`receive_from`](Sockets::receive_from). An empty host means all addresses of the machine.
+    /// You do not receive the family of the socket, `AF_INET` or `AF_INET6`: for an empty host, select it.
     ///
     /// The default of this function and of the functions below gives
     /// [`ErrorNumber::NOT_SUPPORTED`]: a program that needs only clients does not implement them.
@@ -79,7 +85,8 @@ pub trait Sockets {
     }
 
     /// Accept a connection. Give a number for its socket and the address of the other side. The
-    /// script has this socket, or your function did not accept the connection.
+    /// script has this socket, or your function did not accept the connection. It does not see the
+    /// scope of an IPv6 address.
     fn accept(&mut self, socket: SocketNumber) -> Result<(SocketNumber, SocketAddr), ErrorNumber> {
         let _ = socket;
         Err(ErrorNumber::NOT_SUPPORTED)
