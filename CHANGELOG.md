@@ -5,6 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.2+micropython.1.29.0](https://github.com/AlixANNERAUD/micropython_rust/compare/v0.3.1+micropython.1.29.0...v0.3.2+micropython.1.29.0) - 2026-12-31
+
+### Added
+
+- add the modules hashlib and heapq ([#111](https://github.com/AlixANNERAUD/micropython_rust/pull/111)) ([#111](https://github.com/AlixANNERAUD/micropython_rust/pull/111))
+- add the module re ([#114](https://github.com/AlixANNERAUD/micropython_rust/pull/114))
+
 ## [0.3.1+micropython.1.29.0](https://github.com/AlixANNERAUD/micropython_rust/compare/v0.3.0+micropython.1.29.0...v0.3.1+micropython.1.29.0) - 2026-12-31
 
 ### Added
