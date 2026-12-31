@@ -14,6 +14,7 @@ mod errors;
 mod files;
 mod handles;
 mod host;
+mod interrupt;
 #[cfg(feature = "extended-language")]
 mod language;
 mod lifecycle;
@@ -26,6 +27,8 @@ mod module_source;
 mod modules;
 #[cfg(feature = "files")]
 mod open;
+#[cfg(feature = "files")]
+mod os;
 #[cfg(unix)]
 mod panics;
 mod printing;

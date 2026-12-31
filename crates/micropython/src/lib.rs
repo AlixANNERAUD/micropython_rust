@@ -78,7 +78,7 @@
 //! | Feature | Python |
 //! | --- | --- |
 //! | `import` | `import` of files, and `Python::run_file` |
-//! | `files` | Function `open` and the object of an open file, and module `io` |
+//! | `files` | Function `open` and the object of an open file, module `io`, and functions of `os` for files and directories |
 //! | `float` | `float` |
 //! | `big-integers` | Integers of any size |
 //! | `json` | Module `json` |
@@ -128,7 +128,7 @@ pub use bytecode::Bytecode;
 pub use convert::{FromObject, ToObject};
 pub use error::{Error, ExceptionKind, MemoryPlace};
 pub use files::{FileNumber, Files, OpenMode, PathKind, SeekFrom, Status};
-pub use host::{ErrorNumber, Host};
+pub use host::{Control, ErrorNumber, Host, Input};
 pub use interpreter::{Interpreter, Limits, SetupError};
 pub use module::{Arguments, Callable, Function, Module, ModuleSource, Value};
 pub use object::{Items, Object};

@@ -7,6 +7,7 @@
 #include "py/lexer.h"
 #include "py/mperrno.h"
 #include "py/mphal.h"
+#include "py/objfun.h"
 #include "py/reader.h"
 #include "py/runtime.h"
 
@@ -33,16 +34,52 @@ size_t micropython_check_stack(size_t size) {
     return size;
 }
 
-static void check_poll(void) {
-    if (HOST(poll)) {
-        micropython_abort();
+// The interrupt needs no heap. The collector finds the traceback, because the object is a root.
+MP_REGISTER_ROOT_POINTER(mp_obj_exception_t micropython_keyboard_interrupt);
+
+void micropython_raise_interrupt(void) {
+    if (micropython_state.keyboard_interrupt) {
+        micropython_state.keyboard_interrupt = false;
+        // The traceback starts here, and not when `poll` asks for the interrupt: until then, the object
+        // can be the exception of an earlier interrupt, on its way through the `finally` blocks.
+        mp_obj_exception_t *exception = &MP_STATE_VM(micropython_keyboard_interrupt);
+        exception->base.type = &mp_type_KeyboardInterrupt;
+        exception->traceback_data = NULL;
+        exception->args = (mp_obj_tuple_t *)&mp_const_empty_tuple_obj;
+        nlr_raise(MP_OBJ_FROM_PTR(exception));
     }
 }
 
+static void check_poll(void) {
+    int32_t control = HOST(poll);
+    if (control == MICROPYTHON_STOP) {
+        micropython_abort();
+    }
+    micropython_state.keyboard_interrupt |= control == MICROPYTHON_INTERRUPT;
+}
+
+// `print` and the parser call this function while they hold objects, so it raises no exception.
 void micropython_poll(void) {
     if (++micropython_state.poll_count >= micropython_state.poll_interval) {
         micropython_state.poll_count = 0;
         check_poll();
+    }
+}
+
+void micropython_poll_jump(bool back) {
+    micropython_poll();
+    if (back) {
+        micropython_raise_interrupt();
+    }
+}
+
+void micropython_poll_start(const mp_obj_fun_bc_t *function) {
+    micropython_poll();
+    if (micropython_state.keyboard_interrupt && function != NULL) {
+        qstr name = mp_obj_fun_bc_get_name(function);
+        if (name != MP_QSTR___exit__ && name != MP_QSTR___aexit__) {
+            micropython_raise_interrupt();
+        }
     }
 }
 
@@ -59,6 +96,14 @@ bool micropython_wait_for_host(int32_t result) {
     return true;
 }
 
+bool micropython_wait_in_script(int32_t result) {
+    bool again = micropython_wait_for_host(result);
+    if (again) {
+        micropython_raise_interrupt();
+    }
+    return again;
+}
+
 int32_t micropython_error_number(int32_t result) {
     // The negation of INT32_MIN does not fit.
     return result == INT32_MIN ? MP_EIO : -result;
@@ -69,13 +114,25 @@ mp_obj_t micropython_import(size_t count, const mp_obj_t *arguments) {
     return mp_builtin___import___default(count, arguments);
 }
 
+#if MICROPY_ENABLE_EXTERNAL_IMPORT || MICROPYTHON_FEATURE_FILES
+
+// This function runs after an abort or an exception, so it does not wait for the host.
+void micropython_close_file(void) {
+    if (micropython_state.file_open) {
+        micropython_state.file_open = false;
+        HOST(close, micropython_state.file);
+    }
+}
+
+#endif
+
 #if MICROPYTHON_FEATURE_RANDOM
 
 void micropython_random(uint8_t *buffer, size_t length) {
     int32_t result;
     do {
         result = HOST(random, buffer, length);
-    } while (micropython_wait_for_host(result));
+    } while (micropython_wait_in_script(result));
     if (result < 0) {
         mp_raise_OSError(micropython_error_number(result));
     }
@@ -95,14 +152,6 @@ typedef struct {
     bool end;
     uint8_t data[FILE_BLOCK_SIZE];
 } file_reader_t;
-
-// This function runs after an abort or an exception, so it does not wait for the host.
-void micropython_close_file(void) {
-    if (micropython_state.file_open) {
-        micropython_state.file_open = false;
-        HOST(close, micropython_state.file);
-    }
-}
 
 // Read bytes into the free part of the block.
 static void read_block(file_reader_t *reader) {
@@ -173,7 +222,7 @@ mp_lexer_t *mp_lexer_new_from_file(qstr name) {
 mp_import_stat_t mp_import_stat(const char *path) {
     int32_t kind;
     do {
-        kind = HOST(path_kind, (const uint8_t *)path, strlen(path));
+        kind = HOST(status, (const uint8_t *)path, strlen(path), NULL);
     } while (micropython_wait_for_host(kind));
     switch (kind) {
         case MICROPYTHON_PATH_DIRECTORY:
@@ -207,7 +256,11 @@ MP_DEFINE_CONST_FUN_OBJ_KW(mp_builtin_open_obj, 0, mp_builtin_open);
 int micropython_read_line(vstr_t *line, const char *prompt) {
     (void)prompt;
     for (;;) {
+        micropython_raise_interrupt();
         int32_t byte = HOST(read_input);
+        if (micropython_wait_for_host(byte)) {
+            continue;
+        }
         if (byte < 0) {
             return CHAR_CTRL_D;
         }
@@ -230,18 +283,18 @@ int micropython_read_line(vstr_t *line, const char *prompt) {
 
 #if MICROPY_PY_TIME
 
-// The longest time without a call of `poll` during a sleep.
-#define SLEEP_SLICE_MICROSECONDS (10000)
-
 static void sleep_microseconds(uint64_t microseconds) {
     uint64_t start = HOST(monotonic);
     uint64_t requested = 0;
     uint64_t passed = 0;
+    // The host asked for the interrupt before the sleep, for example during a `print`.
+    micropython_raise_interrupt();
     do {
-        uint32_t slice = MIN(microseconds - passed, SLEEP_SLICE_MICROSECONDS);
+        uint32_t slice = MIN(microseconds - passed, micropython_state.sleep_interval);
         HOST(sleep, slice);
         requested += slice;
         check_poll();
+        micropython_raise_interrupt();
         // A host can have no clock. The requested time also counts until a clock with long steps moves.
         uint64_t now = HOST(monotonic);
         passed = now > start ? now - start : requested;

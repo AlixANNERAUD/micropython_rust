@@ -40,7 +40,7 @@ release profile:
 
 ```toml
 [dependencies]
-micropython = { version = "0.1", features = ["float"] }
+micropython = { version = "0.2", features = ["float"] }
 
 [profile.release]
 opt-level = "s"
@@ -72,11 +72,11 @@ const OUTPUT_LIMIT: usize = 20_000;
 ```
 
 ```rust,ignore
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         if now() < self.end && self.output < OUTPUT_LIMIT {
-            ControlFlow::Continue(())
+            Control::Continue
         } else {
-            ControlFlow::Break(())
+            Control::Stop
         }
     }
 ```
@@ -99,7 +99,7 @@ With the feature `time`, `Host::sleep` must block. A worker can do this with `At
 
 The example uses two methods:
 
-- **Limits in `poll`.** `Host::poll` gives `ControlFlow::Break`, and the script ends with `Error::Abort`. The program
+- **Limits in `poll`.** `Host::poll` gives `Control::Stop`, and the script ends with `Error::Abort`. The program
   stays usable. `poll` cannot receive a message of the page, because the worker is busy. One long operation in C does
   not call `poll`.
 - **`worker.terminate()` in the page.** The button **Stop** does this. It stops the script at any place. The page then

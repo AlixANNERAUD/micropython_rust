@@ -2,7 +2,6 @@
 
 use std::cell::Cell;
 use std::fmt::Write;
-use std::ops::ControlFlow;
 
 use micropython::*;
 
@@ -69,6 +68,33 @@ fn input() {
             .to_string()
     });
     assert_eq!(host.text(), "? ['first', 'second']\n");
+}
+
+/// The interpreter calls `poll` after each `NotReady`, so a program can stop a script that waits.
+#[cfg(feature = "input")]
+#[test]
+fn input_that_is_not_ready() {
+    let mut host = TestHost {
+        input: b"one\n".to_vec(),
+        not_ready: (vec!["read_input"], 3),
+        ..TestHost::default()
+    };
+    with(&mut host, |python| {
+        python.execute("print(input())").unwrap();
+    });
+    assert_eq!(host.text(), "one\n");
+    assert!(host.polls > 4 * 3);
+
+    let mut host = TestHost {
+        not_ready: (vec!["read_input"], usize::MAX),
+        polls_before_stop: Some(5),
+        ..TestHost::default()
+    };
+    with(&mut host, |python| {
+        let error = python.execute("input()").unwrap_err();
+        assert!(matches!(error, Error::Abort), "{error}");
+    });
+    assert_eq!(host.polls, 6);
 }
 
 /// A terminal can send each of the three line ends.
@@ -140,7 +166,45 @@ struct Clock {
     duration: Function,
     /// The time that the clock shows, from the exact time.
     shown: Function,
-    sleeps: usize,
+    /// The time that the interpreter asks for, in each call of `sleep`.
+    sleeps: Vec<u32>,
+    /// `poll` stops the script after a sleep.
+    stop: bool,
+}
+
+#[cfg(feature = "time")]
+const EXACT: Function = |time| time;
+
+#[cfg(feature = "time")]
+impl Clock {
+    fn new(duration: Function, shown: Function) -> Self {
+        Self {
+            now: 5,
+            duration,
+            shown,
+            sleeps: Vec::new(),
+            stop: false,
+        }
+    }
+
+    /// Run a script with this host.
+    fn run(&mut self, sleep_interval: u32, script: &str) -> Result<(), String> {
+        let _lock = lock();
+        let mut heap = heap(65536);
+        let limits = Limits {
+            sleep_interval,
+            ..LIMITS
+        };
+        Interpreter::new(&mut heap, limits)
+            .unwrap()
+            .run(self, |python| {
+                python.execute(script).map_err(|error| error.to_string())
+            })
+    }
+
+    fn total(&self) -> u64 {
+        self.sleeps.iter().copied().map(u64::from).sum()
+    }
 }
 
 #[cfg(feature = "time")]
@@ -150,42 +214,113 @@ impl Host for Clock {
         (self.shown)(self.now)
     }
     fn sleep(&mut self, microseconds: u32) {
-        assert!(microseconds <= 10_000);
-        self.sleeps += 1;
+        assert!(self.sleeps.len() < 100_000, "the sleep does not end");
+        self.sleeps.push(microseconds);
         self.now += (self.duration)(microseconds.into());
+    }
+    fn poll(&mut self) -> Control {
+        if self.stop && !self.sleeps.is_empty() {
+            Control::Stop
+        } else {
+            Control::Continue
+        }
     }
 }
 
 #[cfg(feature = "time")]
 #[test]
 fn sleep_measures_the_time() {
-    let exact: Function = |time| time;
     let cases: [(Function, Function, _, _); 7] = [
-        (exact, exact, 1_000_000, 100),
-        (|time| time + 1_000, exact, 1_001_000, 91),
-        (|time| time.div_ceil(2), exact, 1_000_000, 212),
+        (EXACT, EXACT, 1_000_000, 100),
+        (|time| time + 1_000, EXACT, 1_001_000, 91),
+        (|time| time.div_ceil(2), EXACT, 1_000_000, 212),
         // Clocks with long steps.
-        (exact, |now| now / 15_625 * 15_625, 1_000_000, 100),
-        (exact, |now| now / 100_000 * 100_000, 1_000_000, 100),
+        (EXACT, |now| now / 15_625 * 15_625, 1_000_000, 100),
+        (EXACT, |now| now / 100_000 * 100_000, 1_000_000, 100),
         // A clock that does not move, and one that goes back: the requested time counts.
-        (exact, |_| 5, 1_000_000, 100),
-        (exact, |now| 2_000_000 - now, 1_000_000, 100),
+        (EXACT, |_| 5, 1_000_000, 100),
+        (EXACT, |now| 2_000_000 - now, 1_000_000, 100),
     ];
     for (duration, shown, end, sleeps) in cases {
-        let mut host = Clock {
-            now: 5,
-            duration,
-            shown,
-            sleeps: 0,
-        };
-        let _lock = lock();
-        let mut heap = heap(65536);
-        Interpreter::new(&mut heap, LIMITS)
-            .unwrap()
-            .run(&mut host, |python| {
-                python.execute("import time\ntime.sleep(1)").unwrap();
-            });
-        assert_eq!((host.now - 5, host.sleeps), (end, sleeps));
+        let mut host = Clock::new(duration, shown);
+        host.run(10_000, "import time\ntime.sleep(1)").unwrap();
+        assert_eq!((host.now - 5, host.sleeps.len()), (end, sleeps));
+        assert!(host.sleeps.iter().all(|&time| time <= 10_000));
+    }
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn default_interval() {
+    let interval = Limits::default().sleep_interval;
+    let mut host = Clock::new(EXACT, EXACT);
+    host.run(interval, "import time\ntime.sleep(1)").unwrap();
+    assert_eq!(host.sleeps, [10_000; 100]);
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn one_long_sleep() {
+    let mut host = Clock::new(EXACT, EXACT);
+    host.run(u32::MAX, "import time\ntime.sleep(1)").unwrap();
+    assert_eq!(host.sleeps, [1_000_000]);
+}
+
+/// A host that returns early gets a call for the rest, if its clock moves.
+#[cfg(feature = "time")]
+#[test]
+fn early_return() {
+    const SCRIPT: &str = "import time\ntime.sleep(1)";
+    let half: Function = |time| time.div_ceil(2);
+    let mut host = Clock::new(half, EXACT);
+    host.run(u32::MAX, SCRIPT).unwrap();
+    assert_eq!(host.sleeps[..3], [1_000_000, 500_000, 250_000]);
+    assert_eq!(host.now - 5, 1_000_000);
+
+    // Without a clock, the requested time counts: the sleep ends too early.
+    let mut host = Clock::new(half, |_| 5);
+    host.run(u32::MAX, SCRIPT).unwrap();
+    assert_eq!(host.sleeps, [1_000_000]);
+    assert_eq!(host.now - 5, 500_000);
+}
+
+/// A host wakes for a stop, and `poll` stops the script after the early return.
+#[cfg(feature = "time")]
+#[test]
+fn stop_in_a_long_sleep() {
+    let mut host = Clock::new(|_| 1, EXACT);
+    host.stop = true;
+    let result = host.run(u32::MAX, "import time\ntime.sleep(1000)");
+    assert_eq!(result, Err(Error::Abort.to_string()));
+    assert_eq!(host.sleeps, [1_000_000_000]);
+}
+
+#[cfg(feature = "time")]
+#[test]
+fn interval_of_zero() {
+    let mut host = Clock::new(EXACT, |_| 5);
+    host.run(0, "import time\ntime.sleep_us(3)").unwrap();
+    assert_eq!(host.sleeps, [1, 1, 1]);
+}
+
+/// Times that are larger than the largest interval, also where `usize` has 32 bits.
+#[cfg(feature = "time")]
+#[test]
+fn longest_sleeps() {
+    // 1073741823 is the largest small integer of a 32-bit target.
+    let mut host = Clock::new(EXACT, EXACT);
+    host.run(u32::MAX, "import time\ntime.sleep_ms(1073741823)")
+        .unwrap();
+    assert_eq!((host.sleeps.len(), host.sleeps[0]), (250, u32::MAX));
+    assert_eq!(host.total(), 1_073_741_823_000);
+    assert_eq!(host.now - 5, host.total());
+
+    #[cfg(feature = "float")]
+    {
+        let mut host = Clock::new(EXACT, EXACT);
+        host.run(u32::MAX, "import time\ntime.sleep(1e8)").unwrap();
+        assert_eq!((host.sleeps.len(), host.sleeps[0]), (23_284, u32::MAX));
+        assert_eq!(host.total(), (1e8_f32 * 1e6) as u64);
     }
 }
 
@@ -233,9 +368,9 @@ impl Host for Enters {
     fn files(&mut self) -> Option<&mut dyn Files> {
         Some(self)
     }
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         enter(&mut self.polls);
-        ControlFlow::Continue(())
+        Control::Continue
     }
 }
 

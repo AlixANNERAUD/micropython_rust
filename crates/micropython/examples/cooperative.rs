@@ -1,7 +1,8 @@
 //! Run a Python script beside other tasks, on one thread.
 //!
 //! The interpreter runs on a coroutine. It goes back to the scheduler in `poll` and in `sleep`, so
-//! an endless loop or a sleep in the script does not block the other task.
+//! an endless loop or a sleep in the script does not block the other task. The other task first interrupts
+//! the script, as Control+C does, and then stops it.
 //!
 //! ```sh
 //! cargo run --example cooperative --features time
@@ -9,20 +10,22 @@
 
 use std::cell::Cell;
 use std::mem::MaybeUninit;
-use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
 use corosensei::{Coroutine, CoroutineResult, Yielder};
-use micropython::{Error, Host, Interpreter, Limits};
+use micropython::{Control, Error, Host, Interpreter, Limits};
 
 const SCRIPT: &str = "
 import time
 print('the script starts')
 time.sleep_ms(20)
-print('the script waits for the stop')
+print('the script waits for the interrupt')
 while True:
     try:
-        pass
+        while True:
+            pass
+    except KeyboardInterrupt:
+        print('the script caught the interrupt, and continues')
     except BaseException:
         print('a script cannot catch the stop')
 ";
@@ -30,7 +33,8 @@ while True:
 struct Task<'program> {
     yielder: &'program Yielder<(), ()>,
     start: Instant,
-    stop: &'program Cell<bool>,
+    /// The scheduler writes the next result of `poll` here.
+    control: &'program Cell<Control>,
 }
 
 impl Host for Task<'_> {
@@ -49,19 +53,15 @@ impl Host for Task<'_> {
         }
     }
 
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         self.yielder.suspend(());
-        if self.stop.get() {
-            ControlFlow::Break(())
-        } else {
-            ControlFlow::Continue(())
-        }
+        self.control.replace(Control::Continue)
     }
 }
 
 fn main() {
-    let stop = std::rc::Rc::new(Cell::new(false));
-    let task_stop = stop.clone();
+    let control = std::rc::Rc::new(Cell::new(Control::Continue));
+    let task_control = control.clone();
 
     // The stack of the coroutine has 1 MB. All that belongs to the interpreter is on it.
     let mut script = Coroutine::new(move |yielder: &Yielder<(), ()>, ()| {
@@ -69,13 +69,14 @@ fn main() {
         let limits = Limits {
             stack: 256 * 1024,
             poll_interval: 100,
+            ..Limits::default()
         };
         let mut interpreter =
             Interpreter::new(&mut heap, limits).expect("no other interpreter is active");
         let mut host = Task {
             yielder,
             start: Instant::now(),
-            stop: &task_stop,
+            control: &task_control,
         };
         interpreter.run(&mut host, |python| match python.execute(SCRIPT) {
             Err(Error::Abort) => println!("the program stopped the script"),
@@ -87,10 +88,16 @@ fn main() {
     // stack, and an unwind through the C code stops the process.
     let start = Instant::now();
     let mut turns = 0u32;
+    let mut interrupted = false;
     while let CoroutineResult::Yield(()) = script.resume(()) {
         turns += 1;
-        if start.elapsed() > Duration::from_millis(50) && !stop.replace(true) {
-            println!("the other task had {turns} turns, and it stops the script");
+        let time = start.elapsed();
+        if time > Duration::from_millis(100) {
+            control.set(Control::Stop);
+        } else if time > Duration::from_millis(50) && !interrupted {
+            println!("the other task had {turns} turns, and it interrupts the script");
+            interrupted = true;
+            control.set(Control::Interrupt);
         }
     }
 }

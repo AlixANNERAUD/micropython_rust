@@ -29,6 +29,7 @@ static TESTS: &[(&str, fn())] = &[
         caught_abort,
     ),
     ("nested activations after an abort", after_abort),
+    ("an interrupt in nested activations", interrupted),
     ("a call from a host function", host_entry),
     ("a text from Rust to the host", write_output),
     ("each kind of recursion", recursion::each_kind),
@@ -168,6 +169,41 @@ fn after_abort() {
     run(&mut host, STACK_LIMIT, run_nested_activations);
     stop();
     assert_eq!(host.output, "ok\n");
+}
+
+/// An interrupt at different places of nested activations. The objects that the script keeps are correct.
+fn interrupted() {
+    let interrupt_after = |polls: usize| {
+        let mut heap = vec![MaybeUninit::uninit(); 64 * 1024];
+        assert_eq!(start(&mut heap), OK);
+        let mut host = Host {
+            interrupts: polls..polls + 1,
+            ..Host::default()
+        };
+        run(&mut host, STACK_LIMIT, || {
+            set_call();
+            succeed(LIVE);
+            succeed(
+                "def work(n):\n  print('try')\n  try:\n    for i in range(99): live[i % 20] = make(i % 20)\n    if n: call(work, n - 1)\n  finally: print('finally')\n\
+                 def g():\n  for i in range(3): t = make(i); work(1); yield t\n\
+                 def run():\n  sorted([2, 1], key=lambda x: (make(x), work(2)))\n  list(g())\n\
+                 try: run()\nexcept KeyboardInterrupt: print('caught')",
+            );
+        });
+        run(&mut Host::default(), STACK_LIMIT, || {
+            succeed("check(); work(3); check()");
+        });
+        stop();
+        let count = |text| host.output.matches(text).count();
+        assert_eq!(count("try"), count("finally"), "{polls}");
+        (host.polls, count("caught"))
+    };
+    let (polls, caught) = interrupt_after(usize::MAX - 1);
+    assert_eq!(caught, 0);
+    // The first and the last place are outside the `try` block.
+    for first in (2..polls - 1).step_by(polls / 30) {
+        assert_eq!(interrupt_after(first).1, 1, "{first}");
+    }
 }
 
 /// `print` holds the list that `__str__` returned, and nothing in linear memory refers to it. A

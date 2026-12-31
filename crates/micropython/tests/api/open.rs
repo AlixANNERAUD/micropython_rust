@@ -1,7 +1,6 @@
 //! `open` and the file object of a script.
 
 use std::collections::HashMap;
-use std::ops::ControlFlow;
 
 use micropython::*;
 
@@ -28,6 +27,8 @@ struct Disk {
     block: Option<usize>,
     polls: usize,
     polls_before_stop: Option<usize>,
+    /// `poll` gives `Interrupt` at this call.
+    interrupt: Option<usize>,
 }
 
 impl Disk {
@@ -63,11 +64,12 @@ impl Host for Disk {
     fn files(&mut self) -> Option<&mut dyn Files> {
         Some(self)
     }
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         self.polls += 1;
         match self.polls_before_stop {
-            Some(count) if self.polls > count => ControlFlow::Break(()),
-            _ => ControlFlow::Continue(()),
+            Some(count) if self.polls > count => Control::Stop,
+            _ if self.interrupt == Some(self.polls) => Control::Interrupt,
+            _ => Control::Continue,
         }
     }
 }
@@ -358,16 +360,18 @@ fn file_of_another_run() {
     assert!(second.calls.is_empty());
 }
 
+const OPERATIONS: [(&str, &str); 6] = [
+    ("open", "open('a')"),
+    ("read", "open('a').read()"),
+    ("write", "open('a', 'w').write('x')"),
+    ("seek", "open('a').tell()"),
+    ("flush", "open('a').flush()"),
+    ("close", "open('a').close()"),
+];
+
 #[test]
 fn stop_while_a_file_waits() {
-    for (name, script) in [
-        ("open", "open('a')"),
-        ("read", "open('a').read()"),
-        ("write", "open('a', 'w').write('x')"),
-        ("seek", "open('a').tell()"),
-        ("flush", "open('a').flush()"),
-        ("close", "open('a').close()"),
-    ] {
+    for (name, script) in OPERATIONS {
         let mut host = Disk {
             waits: Some(name),
             polls_before_stop: Some(20),
@@ -380,6 +384,59 @@ fn stop_while_a_file_waits() {
         assert_eq!(host.calls.last(), Some(&name));
         assert_eq!(host.open.len(), usize::from(name != "open"));
     }
+}
+
+#[test]
+fn interrupt_while_a_file_waits() {
+    for (name, script) in OPERATIONS {
+        let mut host = Disk {
+            waits: Some(name),
+            interrupt: Some(20),
+            polls_before_stop: Some(40),
+            ..Disk::new(&[("a", "text")])
+        };
+        let script = format!("try: {script}\nexcept KeyboardInterrupt: print('caught')");
+        let error = run(&mut host, &script);
+        assert_eq!(host.calls.last(), Some(&name));
+        assert_eq!(host.open.len(), usize::from(name != "open"));
+        if name == "close" {
+            // This host never closes the file. Only the stop ends the operation.
+            assert_eq!(error, Error::Abort.to_string());
+        } else {
+            assert_eq!(
+                (error.as_str(), host.output.as_str()),
+                ("", "caught\n"),
+                "{name}"
+            );
+        }
+    }
+}
+
+/// An interrupt at each `poll` loses no file, and closes each file one time.
+#[test]
+fn interrupt_loses_no_file() {
+    let mut caught = 0;
+    for interrupt in 2..30 {
+        let mut host = Disk {
+            late: true,
+            interrupt: Some(interrupt),
+            ..Disk::default()
+        };
+        let script = "
+try:
+    with open('a', 'w+') as file:
+        file.write('text')
+        file.flush()
+        file.seek(0)
+        file.read()
+    print('closed')
+except KeyboardInterrupt: print('caught')";
+        assert_eq!(run(&mut host, script), "");
+        assert!(host.open.is_empty(), "{interrupt}: {:?}", host.calls);
+        caught += usize::from(host.output == "caught\n");
+    }
+    // The last call of `poll` that can raise is the one during `close`.
+    assert_eq!(caught, 10);
 }
 
 /// A result that is not correct raises an exception. It does not lose data in silence.

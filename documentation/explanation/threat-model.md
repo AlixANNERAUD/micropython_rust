@@ -16,7 +16,7 @@ Rust as a value. A panic of your code does not unwind into C.
 
 | Fault | Result |
 | --- | --- |
-| Endless loop | `Host::poll` can stop it |
+| Endless loop | `Host::poll` can interrupt or stop it |
 | Recursion with no end | `RuntimeError`, if `Limits::stack` is correct |
 | Too much memory | `MemoryError` |
 | Exception | `Error::Exception` in Rust |
@@ -41,7 +41,7 @@ that the data is correct. A script cannot load bytecode, not from a file and not
 
 **Paths of files.** A script chooses the paths that `Files::open` receives, also absolute paths. Your program decides
 what the script can read: see [how to import files](../how-to/import-files.md). With the feature `files`, a script can
-also write: see [how to let a script open files](../how-to/give-files-to-scripts.md).
+also write, remove and rename files, and list directories: see [how to let a script open files](../how-to/give-files-to-scripts.md).
 
 **Time and memory of an attack.** One long operation in C does not call `poll`. Memory can stay in use after
 `Error::Memory`. See [the limits](../reference/limits.md).

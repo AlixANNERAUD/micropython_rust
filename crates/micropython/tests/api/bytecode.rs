@@ -1,7 +1,5 @@
 //! Modules that the host gives as bytecode. `tools/compile-bytecode.sh` makes the files.
 
-use std::ops::ControlFlow;
-
 use micropython::*;
 
 use crate::common::*;
@@ -49,7 +47,7 @@ impl Host for Source {
         // interpreter reads nothing after a wrong header.
         (name == self.name).then(|| ModuleSource::Bytecode(unsafe { Bytecode::new(self.data) }))
     }
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         self.test.poll()
     }
 }
