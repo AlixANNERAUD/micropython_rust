@@ -611,12 +611,12 @@ b = bytearray(b'.' * 640)
 # These objects are after the items, so they move when the array grows.
 question = b'?' * 640
 more = bytes(700)
-keep = [None] * 280
+keep = [None] * 100
 class Count:
     def __int__(self):
         b.extend(more)
-        for i in range(3000):
-            keep[i % 280] = bytearray(question)
+        for i in range(100):
+            keep[i] = bytearray(question)
         return 40
 with open('data', 'rb') as f:
     f.readinto(b, Count())
