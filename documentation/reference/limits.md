@@ -10,8 +10,9 @@
 | `Limits::poll_interval`, default | 256 events |
 | A Python name, such as a variable, an attribute or a module in Rust | At most 255 bytes. In a script, a longer name raises `RuntimeError` |
 | Path of an imported file | At most 127 bytes on a 32-bit target, 255 bytes on a 64-bit target. A longer path raises `RuntimeError: path too long` |
-| Files open at a time | 1 |
-| Bytes that one call of `Files::read` asks for | 64 |
+| Files that `import` opens at a time | 1 |
+| Files that a script opens at a time | No limit in the crate. Your `Files::open` can refuse a file |
+| Bytes that one call of `Files::read` asks for | 64 for `import`. For a script: 1 for `readline`, `readlines` and `for`, at most 256 for `read()`, the length of the buffer for `readinto`, and `n` for `read(n)`. In text mode, `read(n)` can ask for a few bytes more |
 | Longest call of `Host::sleep` | 10 milliseconds. A longer sleep is many calls |
 | Integers without `big-integers` | 31 bits on a 32-bit target, 63 bits on a 64-bit target, with the sign. A larger result raises `OverflowError` |
 | Integers from and to Rust | The range of `i64`, also with `big-integers` |

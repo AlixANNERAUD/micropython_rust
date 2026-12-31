@@ -81,6 +81,81 @@ impl Host for Console {
     }
 }
 
+/// One file in memory.
+struct OneFile {
+    content: [u8; 16],
+    length: usize,
+    position: u64,
+    output: Text,
+}
+
+impl Host for OneFile {
+    fn write(&mut self, text: &[u8]) {
+        self.output.push(text);
+    }
+
+    fn files(&mut self) -> Option<&mut dyn Files> {
+        Some(self)
+    }
+}
+
+impl OneFile {
+    /// The part of `content` between the position and `end`.
+    fn part(&mut self, end: usize, count: usize) -> &mut [u8] {
+        let start = usize::try_from(self.position).unwrap_or(end).min(end);
+        let count = count.min(end - start);
+        self.position += count as u64;
+        &mut self.content[start..start + count]
+    }
+}
+
+impl Files for OneFile {
+    fn status(&mut self, _: &str) -> Result<Status, ErrorNumber> {
+        Err(ErrorNumber::NOT_FOUND)
+    }
+
+    fn open(&mut self, _: &str, _: OpenMode) -> Result<FileNumber, ErrorNumber> {
+        self.position = 0;
+        Ok(FileNumber(u32::MAX))
+    }
+
+    fn read(&mut self, _: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+        let part = self.part(self.length, buffer.len());
+        buffer[..part.len()].copy_from_slice(part);
+        Ok(part.len())
+    }
+
+    fn close(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
+        self.flush(file)
+    }
+
+    fn write(&mut self, _: FileNumber, data: &[u8]) -> Result<usize, ErrorNumber> {
+        let part = self.part(self.content.len(), data.len());
+        part.copy_from_slice(&data[..part.len()]);
+        let count = part.len();
+        self.length = self.length.max(self.position as usize);
+        Ok(count)
+    }
+
+    fn seek(&mut self, _: FileNumber, position: SeekFrom) -> Result<u64, ErrorNumber> {
+        let position = match position {
+            SeekFrom::Start(offset) => Some(offset),
+            SeekFrom::End(offset) => (self.length as u64).checked_add_signed(offset),
+            SeekFrom::Current(offset) => self.position.checked_add_signed(offset),
+        };
+        self.position = position.ok_or(ErrorNumber(22))?;
+        Ok(self.position)
+    }
+
+    fn flush(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
+        if file == FileNumber(u32::MAX) {
+            Ok(())
+        } else {
+            Err(ErrorNumber(9))
+        }
+    }
+}
+
 /// The stack is larger than the default, for the tests with deep calls.
 const LIMITS: Limits = Limits {
     stack: 32 * 1024,
@@ -154,6 +229,32 @@ fn script_prints(heap: &mut Heap) -> Check {
         Ok(())
     })?;
     check!(console.output.bytes() == b"one 3\nthree 5\n");
+    Ok(())
+}
+
+/// The positions have 64 bits in the C interface, also on a 32-bit processor.
+fn script_uses_a_file(heap: &mut Heap) -> Check {
+    let mut host = OneFile {
+        content: [0; 16],
+        length: 0,
+        position: 0,
+        output: Text::new(),
+    };
+    let mut interpreter = ok!(Interpreter::new(heap, LIMITS));
+    interpreter.run(&mut host, |python| {
+        ok!(python.execute(
+            "with open('file', 'w+') as f:
+    f.write('0123456789')
+    print(f.seek(-3, 2), f.read(), f.seek(-9, 1), f.read(2), f.seek(2000000000), f.tell())
+    try: f.seek(-1)
+    except OSError as error: print(error)
+    f.seek(0)
+    try: f.write('x' * 17)
+    except OSError as error: print(error)"
+        ));
+        Ok(())
+    })?;
+    check!(host.output.bytes() == b"7 789 1 12 2000000000 2000000000\n22\n5\n");
     Ok(())
 }
 
@@ -487,6 +588,7 @@ fn program() -> i32 {
     let mut heap = [MaybeUninit::uninit(); 48 * 1024];
     let tests: &[Test] = &[
         ("a script prints", script_prints),
+        ("a script uses a file", script_uses_a_file),
         ("an exception has its type", exception_has_its_type),
         (
             "poll stops nested Rust and Python calls",

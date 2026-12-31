@@ -1,0 +1,151 @@
+# How to let a script open files
+
+A script can call `open`, and read and write the files that your program supplies.
+
+Two rules apply to each script:
+
+- A script must close its files. Use `with open(...) as file:`.
+- An open file belongs to one call of `Interpreter::run`. In the next call, a script cannot use it: a read or a write
+  raises `OSError`.
+
+## 1. Turn on the feature
+
+```sh
+cargo add micropython --features files
+```
+
+## 2. Give the files to the interpreter
+
+Implement the trait `Files`, and give it in `Host::files`. `open` receives the mode, and gives a number for the open
+file. The other functions receive this number. This program has one file in memory:
+
+```rust
+use core::mem::MaybeUninit;
+
+use micropython::{
+    ErrorNumber, FileNumber, Files, Host, Interpreter, Limits, OpenMode, SeekFrom, Status,
+};
+
+/// The file `log.txt`. A script opens it one time only.
+#[derive(Default)]
+struct Log {
+    content: Vec<u8>,
+    position: usize,
+    is_open: bool,
+}
+
+impl Host for Log {
+    fn write(&mut self, text: &[u8]) {
+        print!("{}", String::from_utf8_lossy(text));
+    }
+
+    fn files(&mut self) -> Option<&mut dyn Files> {
+        Some(self)
+    }
+}
+
+impl Files for Log {
+    // Only `import` calls this function.
+    fn status(&mut self, _: &str) -> Result<Status, ErrorNumber> {
+        Err(ErrorNumber::NOT_FOUND)
+    }
+
+    fn open(&mut self, path: &str, mode: OpenMode) -> Result<FileNumber, ErrorNumber> {
+        if path != "log.txt" || self.is_open {
+            return Err(ErrorNumber::NOT_FOUND);
+        }
+        // A script can only read the log and add text to it.
+        if mode.write() && !mode.append() {
+            return Err(ErrorNumber::READ_ONLY);
+        }
+        self.position = if mode.append() { self.content.len() } else { 0 };
+        self.is_open = true;
+        Ok(FileNumber(0))
+    }
+
+    fn read(&mut self, _: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+        let rest = &self.content[self.position..];
+        let count = rest.len().min(buffer.len());
+        buffer[..count].copy_from_slice(&rest[..count]);
+        self.position += count;
+        Ok(count)
+    }
+
+    // With `append`, each write goes to the end.
+    fn write(&mut self, _: FileNumber, data: &[u8]) -> Result<usize, ErrorNumber> {
+        self.content.extend_from_slice(data);
+        self.position = self.content.len();
+        Ok(data.len())
+    }
+
+    fn seek(&mut self, _: FileNumber, position: SeekFrom) -> Result<u64, ErrorNumber> {
+        let position = match position {
+            SeekFrom::Start(offset) => Some(offset),
+            SeekFrom::End(offset) => (self.content.len() as u64).checked_add_signed(offset),
+            SeekFrom::Current(offset) => (self.position as u64).checked_add_signed(offset),
+        };
+        match position {
+            Some(position) if position <= self.content.len() as u64 => {
+                self.position = position as usize;
+                Ok(position)
+            }
+            _ => Err(ErrorNumber(22)), // The position is not valid.
+        }
+    }
+
+    fn close(&mut self, _: FileNumber) -> Result<(), ErrorNumber> {
+        self.is_open = false;
+        Ok(())
+    }
+}
+
+fn main() -> Result<(), micropython::SetupError> {
+    let mut heap = [MaybeUninit::uninit(); 64 * 1024];
+    let mut interpreter = Interpreter::new(&mut heap, Limits::default())?;
+    let mut host = Log::default();
+    interpreter.run(&mut host, |python| {
+        let result = python.execute(
+            "with open('log.txt', 'a') as file:
+    file.write('started\\n')
+with open('log.txt') as file:
+    for line in file:
+        print(line, end='')",
+        );
+        assert!(result.is_ok());
+    });
+    // The script can leave a file open.
+    host.is_open = false;
+    assert_eq!(host.content, b"started\n");
+    Ok(())
+}
+```
+
+The interpreter checks the mode of an open file: `write` receives no call for a file that a script opened with `r`.
+
+`write`, `seek` and `flush` have a default. If your files cannot change, do not implement `write`, and refuse a mode for
+which `OpenMode::write` is true.
+
+## 3. Close the files that stay open
+
+After a stop or an exception, a script can leave files open. When `Interpreter::run` returns, close all of them.
+
+## 4. Check the paths
+
+A script chooses each path and each mode. If your program opens files of a file system, check the path before you open
+it: see [how to import files](import-files.md#3-refuse-paths-that-the-script-must-not-read). A script that can write can
+also fill the storage. The crate does not limit the size of a file.
+
+## If a file is not ready
+
+Give `ErrorNumber::NOT_READY`. The interpreter then calls `Host::poll`, and calls the function again. A script that waits
+for a file thus does not prevent [a stop](stop-a-script.md).
+
+## Result
+
+- `open` accepts the modes `r`, `w`, `a` and `x`, each with `b` and `+` if necessary.
+- `read`, `readinto`, `readline`, `readlines`, `write`, `seek`, `tell`, `flush`, `close`, `for` and `with` work. See
+  [the differences from CPython](../reference/language.md#behaviour-that-differs).
+- An error of your functions raises `OSError` with its number.
+- The feature `import` uses the same trait, and also calls `status`.
+
+The example `desktop` in `crates/micropython/examples/` opens files of the file system. It does not check the paths.

@@ -201,6 +201,14 @@ fn read_and_write() {
     }
 }
 
+#[cfg(feature = "extended-language")]
+#[test]
+fn read_into_a_buffer() {
+    let host = &mut Disk::new(&[("a", "12345")]);
+    let script = "data = bytearray(3)\nwith open('a', 'rb') as f: print(f.readinto(data), bytes(data), f.readinto(data), bytes(data))";
+    assert_eq!(output(host, script), "3 b'123' 2 b'453'\n");
+}
+
 #[test]
 fn modes() {
     let functions = |mode: OpenMode| {
@@ -308,6 +316,49 @@ fn mode_that_does_not_permit_the_operation() {
 }
 
 #[test]
+fn sizes() {
+    let host = &mut Disk::new(&[("a", "h\u{e9}llo\nend")]);
+    for size in ["", "None", "-1", "-2"] {
+        let script = format!("with open('a') as f: print([f.readline({size}), f.read({size})])");
+        assert_eq!(
+            output(host, &script),
+            "['h\u{e9}llo\\n', 'end']\n",
+            "{size}"
+        );
+    }
+    let script =
+        "with open('a') as f: print([f.readline(True), f.read(True), f.readline(0), f.read(0)])";
+    assert_eq!(output(host, script), "['h', '\u{e9}', '', '']\n");
+    for function in ["read", "readline"] {
+        let error = run(host, &format!("open('a').{function}('x')"));
+        assert!(error.starts_with("TypeError"), "{function}: {error}");
+    }
+}
+
+/// The next call of `run` can have another host, which does not know the file.
+#[test]
+fn file_of_another_run() {
+    let _lock = lock();
+    let mut heap = heap(64 * 1024);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    let mut first = Disk::new(&[("a", "text")]);
+    interpreter.run(&mut first, |python| {
+        python
+            .execute("f = open('a')\nassert f.read(1) == 't'")
+            .unwrap();
+    });
+    assert_eq!(first.open.len(), 1);
+    let mut second = Disk::new(&[("a", "text")]);
+    interpreter.run(&mut second, |python| {
+        for script in ["f.read()", "f.close()", "f.tell()", "for line in f: pass"] {
+            let error = python.execute(script).unwrap_err();
+            assert_eq!(error.to_string(), "OSError: 9", "{script}");
+        }
+    });
+    assert!(second.calls.is_empty());
+}
+
+#[test]
 fn stop_while_a_file_waits() {
     for (name, script) in [
         ("open", "open('a')"),
@@ -362,6 +413,20 @@ fn results_of_the_host() {
     assert_eq!(host.calls, ["open", "write", "write", "write", "close"]);
 }
 
+/// The host gets no file that the script cannot close.
+#[test]
+fn full_heap() {
+    let mut host = Disk::new(&[("a", "text")]);
+    // Each error releases one object, so `open` fails at each of its allocations. No object refers to
+    // another one: an old address in the stack can then keep only one object.
+    let script = "held = [None] * 2000\nf = None\ncount = files = turns = 0\n\
+                  try:\n  while True:\n    held[count] = [count]\n    count += 1\nexcept MemoryError: pass\n\
+                  while turns < 60:\n  turns += 1\n  try:\n    with open('a') as f: files += 1\n  except MemoryError:\n    count -= 1\n    held[count] = None\n\
+                  held = None\nprint(files > 0)";
+    assert_eq!(output(&mut host, script), "True\n");
+    assert!(host.calls.len() < 2 * 60, "the heap was never full");
+}
+
 /// A host with the four required functions.
 #[test]
 fn files_that_cannot_change() {
@@ -400,4 +465,13 @@ fn files_that_cannot_change() {
         assert_eq!(error("f.write('x')"), "OSError: 30");
         assert_eq!(error("f.tell()"), "OSError: 95");
     });
+}
+
+#[cfg(feature = "json")]
+#[test]
+fn json() {
+    let host = &mut Disk::default();
+    let script = "import io, json\nwith io.open('a', 'w') as f: json.dump([1, {'b': None}], f)\n\
+                  with open('a') as f: print(json.load(f))";
+    assert_eq!(output(host, script), "[1, {'b': None}]\n");
 }
