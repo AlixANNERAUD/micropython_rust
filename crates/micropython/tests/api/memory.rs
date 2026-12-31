@@ -403,7 +403,7 @@ assert [1, 2] * 3 == [1, 2, 1, 2, 1, 2]
     );
 }
 
-/// UPSTREAM(#92): a width of 2^31 or more becomes negative. MicroPython then reads after a table
+/// UPSTREAM(#92): a width of 2^31 or more can become negative. MicroPython then reads after a table
 /// of padding, and adds padding until the heap is full.
 #[test]
 fn width_of_a_format_that_wraps() {
@@ -411,6 +411,7 @@ fn width_of_a_format_that_wraps() {
         "
 assert '{:<02147483648_}'.format(1) == '1'
 assert '{:02147483648,}'.format(-1234) == '-1,234'
+assert '{:<02147483649,}'.format(1) == '1'
 assert '{:09,}'.format(1234) == '0,001,234' and '{:_}'.format(12345) == '12_345'
 ",
     );

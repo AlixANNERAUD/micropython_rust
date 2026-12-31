@@ -1,6 +1,6 @@
 // The build script includes this header before `mpprint.c`.
 //
-// UPSTREAM(#92): `format` does not check the width in its text, so a width of 2^31 or more becomes
+// UPSTREAM(#92): `format` does not check the width in its text, so a width of 2^31 or more can become
 // negative. With `,` or `_`, `mp_print_strn` then reads after its table of padding. Remove this
 // header when `str_to_int` of `objstr.c` checks the number.
 #ifndef MICROPYTHON_INTERFACE_PRINT_WIDTH_H

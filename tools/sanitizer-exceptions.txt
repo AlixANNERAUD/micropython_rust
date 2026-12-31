@@ -33,5 +33,8 @@ fun:array_subscr
 # too, and `interface/array_checks.h` checks the number of items.
 [signed-integer-overflow]
 fun:range_it_iternext
-# UPSTREAM(#92): a width in the text of `format` can wrap. `interface/print_width.h` accepts the result.
+# UPSTREAM(#92): a number in the text of `format` can wrap, and the two other functions then add 1 to it.
+# `interface/print_width.h` accepts the result.
+fun:mp_print_float
+fun:mp_print_strn
 fun:str_to_int
