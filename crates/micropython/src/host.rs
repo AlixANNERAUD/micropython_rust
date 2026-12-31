@@ -135,10 +135,10 @@ pub trait Host {
 
     /// Give a module at the `import` of a name that is not loaded (feature `dynamic-modules`).
     /// Without the feature, the interpreter does not call this function. The order of the search is:
-    /// the loaded modules, the built-in modules, `asyncio` with the feature `asyncio`, this function,
-    /// then the files. `None`: the interpreter looks for a file, and raises `ImportError` if there is
-    /// none. It calls the function again at the next `import` of the name. With an empty `sys.path`, it
-    /// also calls it for a name that a file already loaded.
+    /// the loaded modules, the built-in modules, the modules of `asyncio` with the feature `asyncio`,
+    /// this function, then the files. `None`: the interpreter looks for a file, and raises
+    /// `ImportError` if there is none. It calls the function again at the next `import` of the name.
+    /// With an empty `sys.path`, it also calls it for a name that a file already loaded.
     ///
     /// The module gets the name that the script asks for, so [`Module::name`](crate::Module::name)
     /// has no effect. It stays loaded while the interpreter exists.
@@ -383,13 +383,19 @@ extern "C" fn module(
 #[cfg_attr(not(feature = "asyncio"), expect(unused_variables))]
 fn own_module(name: &str) -> Option<ModuleSource> {
     #[cfg(feature = "asyncio")]
-    if name == "asyncio" {
-        let data = include_bytes!("../python/asyncio.mpy");
-        // SAFETY: The data is the output of `mpy-cross` for `asyncio.py`. `mise run check-bytecode`
-        // compares both.
-        return Some(ModuleSource::Bytecode(unsafe {
+    {
+        let data: &[u8] = match name {
+            "asyncio" => include_bytes!("../python/asyncio.mpy"),
+            #[cfg(feature = "socket")]
+            "_asyncio_streams" => include_bytes!("../python/asyncio_streams.mpy"),
+            _ => return None,
+        };
+        // SAFETY: The data is the output of `mpy-cross` for the `.py` file of the same name.
+        // `mise run check-bytecode` compares them.
+        Some(ModuleSource::Bytecode(unsafe {
             crate::Bytecode::new(data)
-        }));
+        }))
     }
+    #[cfg(not(feature = "asyncio"))]
     None
 }

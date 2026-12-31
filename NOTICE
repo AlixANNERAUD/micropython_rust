@@ -13,9 +13,9 @@ The package of the micropython-sys crate contains a part of these files: files o
 py/, extmod/, lib/libm/ and shared/readline/, and the file LICENSE. The items 1
 to 4 below are for this part. The submodule has other files with other licenses.
 
-The package of the micropython crate contains python/asyncio.py and its compiled
-form python/asyncio.mpy. This project made asyncio.py from files of
-extmod/asyncio/ of MicroPython (item 5).
+The package of the micropython crate contains python/asyncio.py,
+python/asyncio_streams.py and their compiled forms (.mpy). This project made
+both from files of extmod/asyncio/ of MicroPython (item 5).
 
 
 1. MicroPython (py/, extmod/, shared/readline/, lib/libm/math.c)
@@ -90,7 +90,8 @@ extmod/asyncio/ of MicroPython (item 5).
    MicroPython (item 1).
 
 
-5. The module asyncio (crates/micropython/python/asyncio.py and asyncio.mpy)
+5. The module asyncio (crates/micropython/python/asyncio.py, asyncio.mpy,
+   asyncio_streams.py and asyncio_streams.mpy)
    https://github.com/micropython/micropython, directory extmod/asyncio/
 
    License: MIT. The permission notice is the same as in LICENSE-MIT.

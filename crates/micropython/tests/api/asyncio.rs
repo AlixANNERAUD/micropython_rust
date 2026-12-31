@@ -447,6 +447,20 @@ print(asyncio.run(after(1, 'usable')))
     );
 }
 
+/// The streams need the feature `socket`.
+#[cfg(not(feature = "socket"))]
+#[test]
+fn no_streams() {
+    let script = "
+names = ('open_connection', 'start_server', 'Stream', 'StreamReader', 'StreamWriter')
+for name in names:
+    assert not hasattr(asyncio, name)
+    raises(ImportError, lambda: exec('from asyncio import ' + name))
+print('done')
+";
+    assert_eq!(check(script), "done\n");
+}
+
 /// An exception in a task that nobody awaits goes to the output.
 #[test]
 fn unretrieved_exception() {

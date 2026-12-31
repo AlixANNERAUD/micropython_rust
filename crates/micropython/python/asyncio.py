@@ -1,8 +1,9 @@
 # MicroPython asyncio module
 # MIT license; Copyright (c) 2019-2022 Damien P. George
 #
-# Changed for this crate: one file, lists as queues, no streams. A script can change each object
-# of this module, so the module must stay in Python: only Python code checks each access.
+# Changed for this crate: the streams are in `asyncio_streams.py`, and the queues are lists. A script
+# can change each object of this module, so the module must stay in Python: only Python code checks
+# each access.
 
 import _asyncio
 import time
@@ -14,6 +15,16 @@ class CancelledError(BaseException):
 
 class TimeoutError(Exception):
     pass
+
+
+# With the feature `socket`. The streams take heap only from their first use. A name that they do
+# not have gives `AttributeError` too: a check of the names here would take more heap.
+if _asyncio.streams:
+
+    def __getattr__(name):
+        import _asyncio_streams
+
+        return getattr(_asyncio_streams, name)
 
 
 # The tasks to run, in the order of their `key`, a time of `ticks_ms`.

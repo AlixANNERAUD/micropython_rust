@@ -774,6 +774,8 @@ static MP_DEFINE_CONST_FUN_OBJ_0(asyncio_operation_object, asyncio_operation);
 static const mp_rom_map_elem_t asyncio_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__asyncio) },
     { MP_ROM_QSTR(MP_QSTR_operation), MP_ROM_PTR(&asyncio_operation_object) },
+    // For `asyncio.py`: if the module has streams.
+    { MP_ROM_QSTR(MP_QSTR_streams), MP_ROM_INT(MICROPYTHON_FEATURE_SOCKET) },
 };
 static MP_DEFINE_CONST_DICT(asyncio_globals, asyncio_globals_table);
 
