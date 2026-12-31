@@ -1,0 +1,533 @@
+//! The modules `struct` and `collections`.
+
+use crate::common::*;
+
+/// Run a script with a new interpreter. The result is its output. The error is the line of the
+/// type and the message.
+fn run(script: &str) -> Result<String, String> {
+    let mut host = TestHost::default();
+    with(&mut host, |python| {
+        python.execute(script).map_err(|error| error.to_string())
+    })?;
+    Ok(host.text().to_owned())
+}
+
+/// Each of these calls raises an exception of this type.
+fn raises(start: &str, exception: &str, calls: &[&str]) {
+    for call in calls {
+        let error = run(&format!("{start}\n{call}")).expect_err(call);
+        assert!(error.starts_with(exception), "{call}: {error}");
+    }
+}
+
+#[cfg(feature = "struct")]
+mod structure {
+    use super::*;
+
+    const START: &str = "import struct";
+
+    #[test]
+    fn pack_and_unpack() {
+        let output = run(r"
+import struct
+for order in '<>!':
+    data = struct.pack(order + 'IhB', 1, -2, 3)
+    print(data, struct.unpack(order + 'IhB', data), struct.calcsize(order + 'IhB'))
+data = struct.pack('<2sx2B', b'abc', 4, 5)
+print(data, struct.unpack_from('<2s', data), struct.unpack_from('<B', data, -2))
+print(struct.calcsize('bi'), struct.calcsize('<bi'), struct.calcsize(''))
+")
+        .unwrap();
+        assert_eq!(
+            output,
+            "b'\\x01\\x00\\x00\\x00\\xfe\\xff\\x03' (1, -2, 3) 7\n\
+             b'\\x00\\x00\\x00\\x01\\xff\\xfe\\x03' (1, -2, 3) 7\n\
+             b'\\x00\\x00\\x00\\x01\\xff\\xfe\\x03' (1, -2, 3) 7\n\
+             b'ab\\x00\\x04\\x05' (b'ab',) (4,)\n\
+             8 5 0\n"
+        );
+    }
+
+    #[test]
+    fn integer_letters() {
+        let output = run(r"
+import struct
+for letter, value in zip('bBhHiIlLqQ', (-128, 255, -32768, 65535, -5, 7, -9, 11, -13, 15)):
+    data = struct.pack('<' + letter, value)
+    print(len(data), struct.unpack('<' + letter, data)[0] == value, end=';')
+")
+        .unwrap();
+        assert_eq!(
+            output,
+            "1 True;1 True;2 True;2 True;4 True;4 True;4 True;4 True;8 True;8 True;"
+        );
+    }
+
+    #[cfg(feature = "float")]
+    #[test]
+    fn float_letters() {
+        let output = run(r"
+import struct
+for letter in 'efd':
+    data = struct.pack('<' + letter, 1.5)
+    print(data, struct.unpack('<' + letter, data))
+")
+        .unwrap();
+        assert_eq!(
+            output,
+            "b'\\x00>' (1.5,)\n\
+             b'\\x00\\x00\\xc0?' (1.5,)\n\
+             b'\\x00\\x00\\x00\\x00\\x00\\x00\\xf8?' (1.5,)\n"
+        );
+    }
+
+    #[cfg(not(feature = "float"))]
+    #[test]
+    fn no_float_letters() {
+        raises(
+            START,
+            "ValueError",
+            &[
+                "struct.calcsize('e')",
+                "struct.pack('<f', 1)",
+                "struct.unpack('>d', b'12345678')",
+            ],
+        );
+    }
+
+    /// `O` and `S` make a pointer from a number. `P` gives an address.
+    #[test]
+    fn no_pointer_letters() {
+        raises(
+            START,
+            "ValueError",
+            &[
+                "struct.unpack('O', bytes(16))",
+                "struct.unpack('S', bytes(16))",
+                "struct.unpack('<P', bytes(16))",
+                "struct.pack('O', 1)",
+                "struct.calcsize('P')",
+            ],
+        );
+    }
+
+    /// Sizes and numbers of items that do not fit in the heap. Some of the sums are a small number in
+    /// 32 or 64 bits.
+    #[test]
+    fn large_counts() {
+        let wrap_32 = "1073741823x".repeat(4) + "8x";
+        let wrap_64 = "4611686018427387903x".repeat(4) + "8x";
+        let items_32 = "1073741823B".repeat(4) + "8B";
+        let formats = [
+            "2000000000s",
+            "1000000000B",
+            "99999999999999999999999999x",
+            "0000000000000000000000000000002000000000x",
+            "200000x200000x",
+            "300000s",
+            "100000i",
+            &wrap_32,
+            &wrap_64,
+            &items_32,
+        ];
+        for format in formats {
+            for call in [
+                "struct.calcsize(f)",
+                "struct.pack(f)",
+                "struct.unpack(f, b'1234')",
+                "struct.unpack_from(f, b'1234', 1)",
+            ] {
+                let script = format!("import struct\nf = '{format}'\n{call}");
+                let error = run(&script).expect_err(&script);
+                assert!(error.starts_with("ValueError"), "{script}: {error}");
+            }
+        }
+        // The largest sizes that fit are not refused.
+        assert_eq!(
+            run("import struct\nprint(struct.calcsize('100000x'), len(struct.pack('4000B')))")
+                .unwrap(),
+            "100000 4000\n"
+        );
+    }
+
+    #[test]
+    fn outside_the_buffer() {
+        raises(
+            START,
+            "ValueError",
+            &[
+                "struct.unpack('<I', b'123')",
+                "struct.unpack_from('<I', b'1234', 1)",
+                "struct.unpack_from('<I', b'1234', -5)",
+                "struct.unpack_from('B', b'1234', 4)",
+                "struct.unpack_from('', b'1234', 5)",
+                "struct.unpack_from('B', b'1234', 536870912)",
+                "struct.unpack_from('B', b'1234', -536870912)",
+            ],
+        );
+        #[cfg(feature = "big-integers")]
+        raises(
+            START,
+            "ValueError",
+            &[
+                "struct.unpack_from('B', b'1234', 2147483647)",
+                "struct.unpack_from('B', b'1234', -2147483647)",
+            ],
+        );
+        #[cfg(feature = "big-integers")]
+        raises(
+            START,
+            "Overflow",
+            &["struct.unpack_from('B', b'1234', 1 << 80)"],
+        );
+    }
+
+    #[cfg(feature = "extended-language")]
+    #[test]
+    fn pack_into() {
+        let output = run(r"
+import struct
+b = bytearray(b'abcdefgh')
+struct.pack_into('<H', b, 1, 0x3031)
+struct.pack_into('<xB', b, -2, 65)
+print(b)
+struct.pack_into('4s', b, 1, b)
+print(b)
+")
+        .unwrap();
+        assert_eq!(
+            output,
+            "bytearray(b'a10def\\x00A')\nbytearray(b'aa10df\\x00A')\n"
+        );
+        raises(
+            "import struct\nb = bytearray(4)",
+            "ValueError",
+            &[
+                "struct.pack_into('<I', b, 1, 1)",
+                "struct.pack_into('<I', b, -5, 1)",
+                "struct.pack_into('B', b, 4, 1)",
+                "struct.pack_into('B', b, 536870912, 1)",
+                "struct.pack_into('B', b, -536870912, 1)",
+                "struct.pack_into('2000000000x', b, 0)",
+                "struct.pack_into('1073741823x1073741823x1073741823x1073741823x8x', b, 0)",
+            ],
+        );
+        raises(
+            START,
+            "TypeError",
+            &["struct.pack_into('B', b'1234', 0, 1)"],
+        );
+    }
+
+    /// A method of the script could move the buffer while `struct` holds its address.
+    #[cfg(feature = "extended-language")]
+    #[test]
+    fn no_method_of_the_script() {
+        let start = "
+import struct
+b = bytearray(4)
+class Number:
+    def __int__(self):
+        b.extend(bytes(1000))
+        return 1
+    __float__ = __int__
+class Integer(int):
+    pass
+";
+        raises(
+            start,
+            "TypeError",
+            &[
+                "struct.pack_into('B', b, 0, Number())",
+                "struct.pack_into('B', b, Number(), 1)",
+                "struct.unpack_from('B', b, Number())",
+                "struct.pack('B', Number())",
+                "struct.pack('B', Integer(1))",
+            ],
+        );
+        #[cfg(feature = "float")]
+        raises(start, "TypeError", &["struct.pack('<f', Number())"]);
+        let output = run(&format!(
+            "{start}try:\n    struct.pack_into('2B', b, 0, 7, Number())\nexcept TypeError:\n    print(len(b))"
+        ))
+        .unwrap();
+        assert_eq!(output, "4\n");
+    }
+
+    /// `pack` of MicroPython fills with zeros and ignores values that are too many.
+    #[test]
+    fn number_of_values() {
+        assert_eq!(
+            run("import struct\nprint(struct.pack('<2B', 1), struct.pack('<B', 1, 2))").unwrap(),
+            "b'\\x01\\x00' b'\\x01'\n"
+        );
+    }
+}
+
+#[cfg(feature = "collections")]
+mod collection {
+    use super::*;
+
+    const START: &str = "from collections import deque, namedtuple, OrderedDict";
+
+    #[test]
+    fn named_tuple() {
+        let output = run(r"
+from collections import namedtuple
+print(namedtuple('P', 'x y')(1, 2).y)
+P = namedtuple('P', ('x', 'y'))
+p = P(1, y=2)
+a, b = p
+print(p, p.x, p[1], len(p), p == (1, 2), hash(p) == hash((1, 2)), a + b, list(p))
+")
+        .unwrap();
+        assert_eq!(output, "2\nP(x=1, y=2) 1 2 2 True True 3 [1, 2]\n");
+        raises(
+            "from collections import namedtuple\nP = namedtuple('P', 'x y')",
+            "TypeError",
+            &[
+                "P(1)",
+                "P(1, 2, 3)",
+                "P(1, z=2)",
+                "P(1, x=2)",
+                "namedtuple('P', 1)",
+                "namedtuple('P', (1,))",
+            ],
+        );
+        raises(START, "AttributeError", &["namedtuple('P', 'x')(1).x = 2"]);
+    }
+
+    #[test]
+    fn double_ended_queue() {
+        let output = run(r"
+from collections import deque
+d = deque((), 2)
+for i in (1, 2, 3):
+    d.append(i)
+print(len(d), list(d), d[0], d[-1], 3 in d, 1 in d, bool(d))
+d.appendleft(0)
+print(list(d))
+d[1] = 9
+print(d.pop(), d.popleft(), len(d), bool(d), list(d))
+e = deque(range(5), 3)
+e.extend('ab')
+print([x for x in e], sum(deque((1, 2), 2)), max(deque((1, 2), 2)))
+class Queue(deque):
+    pass
+q = Queue((1,), 2)
+q.append(2)
+print(list(q), len(q))
+nothing = deque((), 0)
+nothing.append(1)
+nothing.appendleft(1)
+print(len(nothing), list(nothing))
+")
+        .unwrap();
+        assert_eq!(
+            output,
+            "2 [2, 3] 2 3 True False True\n\
+             [0, 2]\n\
+             9 0 0 False []\n\
+             [4, 'a', 'b'] 3 2\n\
+             [1, 2] 2\n\
+             0 []\n"
+        );
+        raises(
+            START,
+            "IndexError",
+            &[
+                "deque((), 1).pop()",
+                "deque((), 1).popleft()",
+                "deque((1,), 1)[1]",
+                "deque((1,), 1)[-2]",
+                "deque((1,), 1, 1).append(2)",
+                "deque((1,), 1, 1).appendleft(2)",
+            ],
+        );
+        raises(START, "ValueError", &["deque((), -1)"]);
+        raises(
+            START,
+            "TypeError",
+            &["deque()", "deque(())", "deque.append(1, 2)"],
+        );
+    }
+
+    /// The number of places in bytes does not fit in 32 or 64 bits.
+    #[test]
+    fn large_maximum_length() {
+        raises(
+            START,
+            "MemoryError",
+            &[
+                "deque((), 536870911)",
+                "deque((), 1073741823)",
+                "deque((1,), 100000).append(1)",
+            ],
+        );
+        #[cfg(feature = "big-integers")]
+        {
+            raises(START, "MemoryError", &["deque((), 2147483647)"]);
+            // These do not fit in a word of 32 bits.
+            let exception = match usize::BITS {
+                32 => "OverflowError",
+                _ => "MemoryError",
+            };
+            raises(
+                START,
+                exception,
+                &[
+                    "deque((), 4294967295)",
+                    "deque((), 2305843009213693951)",
+                    "deque((), 4611686018427387903)",
+                    "deque((), 9223372036854775807)",
+                ],
+            );
+        }
+    }
+
+    /// The iterator of MicroPython reads places that the deque emptied, and `extend` of a deque with
+    /// itself never ends.
+    #[test]
+    fn change_during_a_loop() {
+        raises(
+            "from collections import deque\nd = deque((1, 2, 3), 5)\nfull = deque((1, 2), 2)",
+            "RuntimeError",
+            &[
+                "for x in d: d.popleft()",
+                "for x in d: d.pop()",
+                "for x in d: d.append(x)",
+                "for x in d: d.appendleft(x)",
+                "for x in full: full.append(x)",
+                "d.extend(d)",
+                "full.extend(full)",
+                "d.extend(iter(d))",
+                "any(map(d.append, d))",
+                "any(map(full.append, full))",
+                "i = iter(d)\nd.popleft()\nnext(i)",
+                "i = iter(d)\nd.pop()\nd.pop()\nd.pop()\nnext(i)",
+            ],
+        );
+    }
+
+    #[test]
+    fn index_that_changes_the_deque() {
+        let script = "
+from collections import deque
+d = deque((1, 2, 3), 3)
+class Index:
+    def __int__(self):
+        while d:
+            d.pop()
+        return 2
+for attempt in range(2):
+    d.extend((1, 2, 3))
+    try:
+        print(d[Index()])
+    except (TypeError, IndexError):
+        print('refused', len(d))
+";
+        assert_eq!(run(script).unwrap(), "refused 0\nrefused 0\n");
+    }
+
+    #[test]
+    fn ordered_dictionary() {
+        let output = run(r"
+from collections import OrderedDict
+d = OrderedDict()
+for i, key in enumerate('qwertyuiop'):
+    d[key] = i
+del d['w']
+d['w'] = 10
+print(''.join(d), list(d.values())[9], d.popitem(), d.pop('q'), ''.join(d.keys()))
+e = OrderedDict([('b', 1), ('a', 2)])
+same, other = OrderedDict([('b', 1), ('a', 2)]), OrderedDict([('a', 2), ('b', 1)])
+# CPython gives `True` for a `dict` with the same items.
+print(e, e == same, e == other, e == {'a': 2, 'b': 1}, isinstance(e, dict))
+c = e.copy()
+c['c'] = 3
+e.clear()
+e['z'] = 1
+print(c, e, len(c))
+")
+        .unwrap();
+        assert_eq!(
+            output,
+            "qertyuiopw 10 ('w', 10) 0 ertyuiop\n\
+             OrderedDict({'b': 1, 'a': 2}) True False False True\n\
+             OrderedDict({'b': 1, 'a': 2, 'c': 3}) OrderedDict({'z': 1}) 3\n"
+        );
+        raises(
+            START,
+            "KeyError",
+            &["OrderedDict().popitem()", "OrderedDict()['a']"],
+        );
+    }
+
+    /// `mp_map_lookup` of MicroPython counts the new places before it has them. After a
+    /// `MemoryError`, the next items would go after the end of the table.
+    #[test]
+    fn ordered_dictionary_in_a_full_heap() {
+        let script = "
+from collections import OrderedDict
+d = OrderedDict()
+# Each name and each object exists before the heap is full: a new one needs memory.
+keys = (-1, -2, -3, -4, -5)
+n = key = count = 0
+try:
+    while True:
+        d[n] = None
+        n += 1
+except MemoryError:
+    pass
+for key in keys:
+    try:
+        d[key] = None
+        print('added')
+    except MemoryError:
+        print('full')
+# A generator needs memory, and this loop does not.
+for key in d:
+    count += 1
+print(len(d) == n, count == n, n > 1000)
+";
+        assert_eq!(
+            run(script).unwrap(),
+            "full\nfull\nfull\nfull\nfull\nTrue True True\n"
+        );
+    }
+
+    /// Before `super().__init__()`, a function is in the place of the built-in object.
+    #[test]
+    fn not_initialised() {
+        let start = "
+from collections import deque, OrderedDict
+class Queue(deque):
+    def __init__(self, use):
+        use(self)
+class Table(OrderedDict):
+    def __init__(self, use):
+        use(self)
+";
+        for use_of_self in [
+            "Queue(lambda q: q.append(1))",
+            "Queue(lambda q: q.pop())",
+            "Queue(lambda q: q.extend((1,)))",
+            "Queue(lambda q: len(q))",
+            "Queue(lambda q: list(q))",
+            "Queue(lambda q: q[0])",
+            "Queue(lambda q: 1 in q)",
+            "Table(lambda t: t.update({}))",
+            "Table(lambda t: t.popitem())",
+            "Table(lambda t: list(t))",
+            "Table(lambda t: t['a'])",
+            "Table(lambda t: len(t))",
+        ] {
+            let script = format!("{start}{use_of_self}");
+            let error = run(&script).expect_err(&script);
+            assert!(
+                error.starts_with("TypeError") || error.starts_with("AttributeError"),
+                "{use_of_self}: {error}"
+            );
+        }
+    }
+}

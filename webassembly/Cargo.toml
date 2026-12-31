@@ -35,6 +35,8 @@ features = [
     "environment",
     "dynamic-modules",
     "bytecode",
+    "struct",
+    "collections",
 ]
 
 [profile.release]

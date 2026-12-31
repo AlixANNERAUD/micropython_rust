@@ -68,6 +68,8 @@ random = []
 environment = []
 dynamic-modules = []
 bytecode = ["dynamic-modules"]
+struct = []
+collections = []
 # For the tests only: a garbage collection at each allocation, and a small limit of names.
 collect-always = []
 

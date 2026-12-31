@@ -100,6 +100,12 @@ jobs:
           - name: bytecode
             key: bytecode
             command: mise run test -- --features bytecode
+          - name: struct
+            key: struct
+            command: mise run test -- --features struct
+          - name: collections
+            key: collections
+            command: mise run test -- --features collections
           - name: all features
             key: all-features
             command: mise run test-all-features

@@ -92,6 +92,8 @@
 //! | `environment` | `os.getenv`, with the variables of [`Host::environment_variable`] |
 //! | `dynamic-modules` | `import` of the modules that [`Host::module`] gives |
 //! | `bytecode` | [`Host::module`] can also give the output of `mpy-cross`. It enables `dynamic-modules` |
+//! | `struct` | Module `struct` |
+//! | `collections` | Module `collections`: `namedtuple`, `deque` and `OrderedDict` |
 //!
 //! # Guides
 //!

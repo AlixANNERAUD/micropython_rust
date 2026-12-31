@@ -8,6 +8,8 @@ mod common;
 mod conversions;
 #[cfg(unix)]
 mod coroutines;
+#[cfg(any(feature = "struct", feature = "collections"))]
+mod data;
 #[cfg(feature = "environment")]
 mod environment;
 mod errors;

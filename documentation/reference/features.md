@@ -21,6 +21,8 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | `environment` | `os.getenv`, with the variables of `Host::environment_variable` | 812 |
 | `dynamic-modules` | `import` of the Rust modules that `Host::module` gives | 920 |
 | `bytecode` | `Host::module` can also give the output of `mpy-cross`: see [how to run bytecode](../how-to/run-bytecode.md). It enables `dynamic-modules`, and the size includes `dynamic-modules` | 2,564 |
+| `struct` | The module `struct` | 2,116 |
+| `collections` | The module `collections`: `namedtuple`, `deque` and `OrderedDict` | 2,112 |
 
 The sizes of two features together can be smaller than their sum, because some of them use the same code. For example,
 `import`, `files`, `environment` and `dynamic-modules` all contain the check of UTF-8 text.

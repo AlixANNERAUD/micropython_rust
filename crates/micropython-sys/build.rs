@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 /// Each Cargo feature. `mpconfigport.h` reads `MICROPYTHON_FEATURE_<NAME>`.
-const FEATURES: [&str; 16] = [
+const FEATURES: [&str; 18] = [
     "IMPORT",
     "FILES",
     "FLOAT",
@@ -26,6 +26,8 @@ const FEATURES: [&str; 16] = [
     "ENVIRONMENT",
     "DYNAMIC_MODULES",
     "BYTECODE",
+    "STRUCT",
+    "COLLECTIONS",
     "COLLECT_ALWAYS",
 ];
 
@@ -349,6 +351,8 @@ fn main() {
     let mut sources = files(&micropython.join("py"), "c");
     sources.push(micropython.join("extmod/modjson.c"));
     sources.push(micropython.join("extmod/modtime.c"));
+    // `interface/deque.c` includes this file and replaces its type.
+    sources.retain(|path| !path.ends_with("objdeque.c"));
     sources.extend(files(&manifest.join("interface"), "c"));
 
     let mut build = configure(&manifest, &output, &target);
@@ -469,7 +473,7 @@ fn main() {
     // Each of these files needs its header of `interface/`, with this feature or always.
     // `MICROPY_CPYTHON_COMPAT`, which `extended-methods` sets, adds a fault to three of them.
     for (needed, source, header) in [
-        (true, "map.c", "set_growth.h"),
+        (true, "map.c", "table_growth.h"),
         (
             feature("EXTENDED_METHODS"),
             "objdict.c",
@@ -482,6 +486,8 @@ fn main() {
             "closed_string.h",
         ),
         (feature("IMPORT"), "vstr.c", "path_error.h"),
+        (feature("STRUCT"), "modstruct.c", "struct_checks.h"),
+        (feature("COLLECTIONS"), "objnamedtuple.c", "field_names.h"),
     ] {
         if needed {
             sources.retain(|path| !path.ends_with(source));
