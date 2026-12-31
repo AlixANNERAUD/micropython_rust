@@ -254,6 +254,7 @@ print(s.send(b'GET /'), s.sendall(' HTTP/1.0\\r\\n'), s.send(b''))
 print(s.recv(100), s.recv(0), s.recv(2))
 s.close()
 s.close()
+socket.socket(socket.AF_INET, socket.SOCK_DGRAM).close()
 ";
     assert_eq!(
         output(&mut network, script),
@@ -264,6 +265,20 @@ s.close()
     assert_eq!(network.calls[1], "connect 4294967295 example.com 80");
     assert!(network.open.is_empty());
     assert_eq!(network.operations().last(), Some(&"close"));
+}
+
+/// A program that gives no network.
+#[test]
+fn host_without_a_network() {
+    struct Alone(Vec<u8>);
+    impl Host for Alone {
+        fn write(&mut self, text: &[u8]) {
+            self.0.extend_from_slice(text);
+        }
+    }
+    let mut host = Alone(Vec::new());
+    run(&mut host, &format!("{ERROR}print(error(socket.socket))")).unwrap();
+    assert_eq!(host.0, b"95\n");
 }
 
 /// The methods of a stream, as in common scripts of MicroPython.

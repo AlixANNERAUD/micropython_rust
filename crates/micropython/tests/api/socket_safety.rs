@@ -299,25 +299,6 @@ print(json.load(s))
     assert_eq!(network.sent, b"[3, 4]");
 }
 
-#[test]
-fn host_without_a_network() {
-    struct Alone(Vec<u8>);
-    impl Host for Alone {
-        fn write(&mut self, text: &[u8]) {
-            self.0.extend_from_slice(text);
-        }
-    }
-    let _lock = lock();
-    let mut heap = heap(64 * 1024);
-    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
-    let mut host = Alone(Vec::new());
-    let script = format!("import socket\n{ERROR}print(error(socket.socket))");
-    interpreter
-        .run(&mut host, |python| execute(python, &script))
-        .unwrap();
-    assert_eq!(host.0, b"95\n");
-}
-
 /// `recv_into` and `readinto` write into a buffer of the script.
 #[cfg(feature = "extended-language")]
 #[test]
