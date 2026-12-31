@@ -1,6 +1,6 @@
 //! Counts that the compiler cannot keep in their fields.
 //!
-//! UPSTREAM(compiler-counts): each script here wrote outside its frame, or read a wrong value. One
+//! UPSTREAM(#95): each script here wrote outside its frame, or read a wrong value. One
 //! more test is in `micropython-sys`: `tests/interface/counts.rs`.
 
 use micropython::*;
@@ -82,7 +82,7 @@ fn targets_around_a_starred_target() {
 fn variables_of_a_closure() {
     let script = |count| {
         format!(
-            "def outer():\n {} = range({count})\n def inner(): return ({})\n return inner\nassert len(outer()()) == {count}",
+            "def outer():\n {} = range({count})\n return lambda: ({})\nassert len(outer()()) == {count}",
             items(count, |i| format!("a{i}")),
             items(count, |i| format!("a{i}")),
         )

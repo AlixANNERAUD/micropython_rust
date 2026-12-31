@@ -1,4 +1,4 @@
-// UPSTREAM(compiler-counts): the compiler keeps the size of the value stack of a function, and the
+// UPSTREAM(#95): the compiler keeps the size of the value stack of a function, and the
 // number of functions inside a function, in 16 bits. Both can wrap. The frame or the table of the
 // functions is then too small. This header makes all 16-bit fields of `scope.h` and `emit.h` larger.
 // The build script and `recursion.c` include it before each use of these structures, so that they

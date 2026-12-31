@@ -1,4 +1,4 @@
-//! UPSTREAM(compiler-counts): the compiler counted the functions inside a function in 16 bits. The
+//! UPSTREAM(#95): the compiler counted the functions inside a function in 16 bits. The
 //! table of the functions was then too small.
 
 use std::mem::MaybeUninit;

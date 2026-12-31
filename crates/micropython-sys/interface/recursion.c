@@ -245,7 +245,7 @@ void micropython_checked_emit_bc_set_source_line(emit_t *emit, mp_uint_t line) {
     mp_emit_bc_set_source_line(emit, line);
 }
 
-// UPSTREAM(compiler-counts): the functions below check the numbers that the bytecode or a frame
+// UPSTREAM(#95): the functions below check the numbers that the bytecode or a frame
 // keeps in fewer bits than the compiler counts. Remove each one when MicroPython checks its number.
 static void check_count(size_t count, size_t maximum) {
     if (count > maximum) {
@@ -272,6 +272,8 @@ void micropython_checked_emit_bc_start_pass(emit_t *emit, pass_kind_t pass, scop
     // `n_state` of a frame has 16 bits. The stack has its size after the second pass, and no code
     // runs before the last one.
     if (pass == MP_PASS_CODE_SIZE) {
+        // Each number alone first, because the sum can wrap.
+        check_count(scope->stack_size, UINT16_MAX);
         check_count(scope->num_locals + scope->stack_size, UINT16_MAX);
     }
     mp_emit_bc_start_pass(emit, pass, scope);

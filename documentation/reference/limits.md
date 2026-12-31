@@ -15,11 +15,12 @@
 | Arguments of one call | At most 255 positional arguments and 255 keyword arguments. Each replacement field of an f-string is an argument |
 | Targets before and after `*name` in an assignment | At most 255 on each side |
 | Variables that a function takes from an outer function | At most 255 |
-| A variable of a function that an inner function uses | The function then has at most 256 local variables. A parameter that an inner function uses is one of the first 256 parameters |
+| A variable of a function that an inner function uses | The function then has at most 256 local variables. The variables that it takes from an outer function count too. A parameter that an inner function uses is one of the first 256 of these variables |
 | Blocks that one `break` or `continue` leaves | At most 127 inside the loop. Each item of a `with` is one block, and a `try` statement is up to three |
 | Jump targets of one function, class or module | At most 32,768. A statement such as `if`, `while` or `try` needs a few: a simple `if` needs two |
 | Local variables of one function, with the values that it holds at one time, such as the items of a list display | At most 65,535 |
 | A script over one of the seven limits above | It does not run: `SyntaxError: too complex to compile` |
+| Operands of one expression, such as `a or a or a` | Less than 2^24. The interpreter does not check this. A script needs a heap of about 340 MB to reach it |
 | Names in one interpreter | At most 65,535, with the built-in names. After this, code that needs a new name raises `RuntimeError: too many names`. A character of a string, such as `'é'[0]`, can also need a new name |
 | Path of an imported file | At most 127 bytes on a 32-bit target, 255 bytes on a 64-bit target. A longer path raises `RuntimeError: path too long` |
 | Files that `import` opens at a time | 1 |
