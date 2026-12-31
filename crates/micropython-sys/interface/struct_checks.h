@@ -22,7 +22,8 @@
 #include "py/smallint.h"
 
 // A format whose bytes do not fit in the heap is of no use, so it is refused. This also limits the
-// loops of `calc_size_items`, which `poll` cannot stop. The result of `calcsize` is a small integer.
+// loops of `calc_size_items`, which `poll` cannot stop. A very large heap has a smaller limit: the size
+// of the tuple of `unpack` must not wrap in 32 bits.
 static inline const char *micropython_struct_format(mp_obj_t object) {
     const char *format = mp_obj_str_get_str(object);
     // As `get_fmt_type`.
@@ -30,7 +31,7 @@ static inline const char *micropython_struct_format(mp_obj_t object) {
     char order = *next != '\0' && strchr("!@=<>", *next) != NULL ? *next++ : '@';
     order = order == '!' ? '>' : order;
     size_t heap = MP_STATE_MEM(area).gc_pool_end - MP_STATE_MEM(area).gc_pool_start;
-    heap = MIN(heap, (size_t)MP_SMALL_INT_MAX);
+    heap = MIN(heap, (size_t)MP_SMALL_INT_MAX / 2);
     size_t size = 0;
     for (; *next != '\0'; next++) {
         size_t count = 1;

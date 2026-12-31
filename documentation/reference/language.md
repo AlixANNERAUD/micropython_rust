@@ -205,12 +205,12 @@ The module `struct` differs from CPython:
 - The letters are `x`, `s`, `b`, `B`, `h`, `H`, `i`, `I`, `l`, `L`, `q`, `Q`, and with `float` also `e`, `f` and `d`.
   The first character can be `@`, `<`, `>` or `!`. `=` works only for `x` and `s`. A format has no spaces.
 - An error raises `ValueError` or `TypeError`. There is no `struct.error`, `struct.Struct` or `iter_unpack`.
-- `pack` and `pack_into` do not check the number of values or their range. For a missing value, `pack` writes 0, and
-  `pack_into` leaves the rest of the buffer unchanged, also for `x`. A value that is too many is ignored. An integer that
-  is too large loses its high bits.
+- `pack` and `pack_into` do not check the number of values or their range. For a missing value, `pack` writes 0.
+  `pack_into` writes nothing after its last value, also not the zeros of an `x` at the end. A value that is too many is
+  ignored. An integer that is too large loses its high bits.
 - A `float` that is too large for `e` or `f` becomes infinity. On a target whose C compiler has no 16-bit `float`, such as
-  WebAssembly, `e` gives a wrong number if the value is too large or if it rounds up to a power of 2
-  ([issue 74](https://github.com/AlixANNERAUD/micropython_rust/issues/74)).
+  WebAssembly, `e` can give a wrong number: for a value that is too large, that rounds up to a power of 2, or that
+  is smaller than 2^-14 ([issue 74](https://github.com/AlixANNERAUD/micropython_rust/issues/74)).
 - `unpack` also accepts a buffer that is longer than the format.
 - A number must not be an instance of a class, also not of a subclass of `int` or `float`: `TypeError`. This also
   applies to the offset.
