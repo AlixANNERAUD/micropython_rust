@@ -23,7 +23,7 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | `bytecode` | `Host::module` can also give the output of `mpy-cross`: see [how to run bytecode](../how-to/run-bytecode.md). It enables `dynamic-modules`, and the size includes `dynamic-modules` | 2,564 |
 | `struct` | The module `struct` | 2,116 |
 | `collections` | The module `collections`: `namedtuple`, `deque` and `OrderedDict` | 2,112 |
-| `asyncio` | The module `asyncio`: see [how to run several tasks](../how-to/run-several-tasks.md). It enables `bytecode`, `extended-language` and `time`, and the size includes them. It also needs 12 bytes of static RAM | 14,078 |
+| `asyncio` | The module `asyncio`: see [how to run several tasks](../how-to/run-several-tasks.md). It enables `bytecode`, `extended-language` and `time`, and the size includes them. With `socket`, it has [streams](../how-to/use-connections-in-tasks.md). It also needs 12 bytes of static RAM | 14,476 |
 | `array` | The module `array` and `memoryview`. With `extended-language` also slice assignment. With both features, `array` adds 1,316 bytes to `extended-language` | 2,548 |
 | `binascii` | The module `binascii`: hexadecimal, base 64 and CRC-32 | 1,292 |
 | `interactive` | `Python::needs_more_lines` and `Python::execute_interactive`: see [how to offer a Python prompt](../how-to/offer-a-prompt.md). The size includes a call of each function | 760 |
@@ -32,8 +32,12 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 The sizes of two features together can be smaller than their sum, because some of them use the same code. For example,
 `import`, `files`, `environment` and `dynamic-modules` all contain the check of UTF-8 text.
 
-The module `asyncio` itself takes 2,812 of these bytes. On an emulated Cortex-M4, `import asyncio` needs about 2.7 KB
+The module `asyncio` itself takes 2,896 of these bytes. On an emulated Cortex-M4, `import asyncio` needs about 2.7 KB
 of heap, and a script with three tasks, `gather` and `wait_for` runs in 5 KB.
+
+With both `asyncio` and `socket`, the streams of `asyncio` add 1,660 bytes of flash and no static RAM. A script takes
+heap for them only from their first use: about 1.7 KB. A client that connects, writes and reads a line runs in 5.5 KB. A server and a client in one script run in 9 KB of heap,
+with a stack limit of 3 KB.
 
 ## Sizes of a program with no feature
 

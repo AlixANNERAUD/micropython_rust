@@ -98,7 +98,7 @@ project puts a safe Rust API in front of it.
 - **Rust functions as Python modules.** A module is a constant table that stays in flash. With the feature `dynamic-modules`, your program can give it at its first `import`.
 - **Objects with methods.** A class is a constant table too. An object is the class and one number.
 - **Python modules as bytecode.** With the feature `bytecode`, a module that you compile on your computer stays in flash. This needs one `unsafe` promise: that the file is the output of `mpy-cross`.
-- **Tasks in a script.** With the feature `asyncio`, a script runs several tasks with `async` and `await`.
+- **Tasks in a script.** With the feature `asyncio`, a script runs several tasks with `async` and `await`. With `socket` too, its tasks use network connections with streams.
 - **A Python prompt.** With the feature `interactive`, your program offers `>>>` on a serial port or on a web page.
 - **A network for scripts.** With the feature `socket`, a script uses `socket`, and your program decides each connection.
 - **You keep control.** Stop a script, or yield to other tasks, from one function.
