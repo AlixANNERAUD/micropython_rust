@@ -86,6 +86,16 @@ static mp_obj_t os_stat(mp_obj_t path_in) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(os_stat_obj, os_stat);
 
+// A stop ends the wait, and the directory then stays in `file_open` for the outermost entry.
+static int32_t close_directory(void) {
+    int32_t result;
+    do {
+        result = HOST(close, micropython_state.file);
+    } while (micropython_wait_for_host(result));
+    micropython_state.file_open = false;
+    return result;
+}
+
 // Read all entries of the directory and close it. With `details`, each item is `(name, type, 0)`, as
 // `ilistdir` of MicroPython gives it, and not only the name. The directory uses `file` and `file_open`, so the
 // outermost entry closes it after a stop, which runs no code of this function.
@@ -106,7 +116,7 @@ static mp_obj_t list_directory(size_t count, const mp_obj_t *arguments, bool det
     micropython_state.file_open = true;
     nlr_buf_t nlr;
     if (nlr_push(&nlr) != 0) {
-        micropython_close_file();
+        close_directory();
         nlr_jump(nlr.ret_val);
     }
     uint8_t name[NAME_SIZE] = { 0 };
@@ -128,10 +138,7 @@ static mp_obj_t list_directory(size_t count, const mp_obj_t *arguments, bool det
         }
         mp_obj_list_append(list, item);
     }
-    do {
-        result = HOST(close, micropython_state.file);
-    } while (micropython_wait_for_host(result));
-    micropython_state.file_open = false;
+    result = close_directory();
     nlr_pop();
     check(result);
     return list;

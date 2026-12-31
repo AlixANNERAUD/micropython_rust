@@ -26,11 +26,11 @@ use crate::object::slice;
 /// absolute path or a path with `..`. If you do not trust the script, check the path.
 ///
 /// **Closing.** An open file belongs to one call of [`Interpreter::run`](crate::Interpreter::run).
-/// When this function returns, close all files that are still open: a script can forget to close a
-/// file, and a stop closes no file of a script. A file object of a script does not work in the next
-/// call of `run`, and does not call this trait. If a stop or an error ends an `import`, `os.listdir`
-/// or `os.ilistdir`, the interpreter calls [`close`](Files::close) one time only, also if the result is
-/// [`ErrorNumber::NOT_READY`].
+/// When this function returns, close all files and directories that are still open: a script can
+/// forget to close a file, and a stop closes no file of a script. A file object of a script does not
+/// work in the next call of `run`, and does not call this trait. If a stop ends an `import`,
+/// `os.listdir` or `os.ilistdir`, or an error ends an `import`, the interpreter calls
+/// [`close`](Files::close) one time only, also if the result is [`ErrorNumber::NOT_READY`].
 ///
 /// **Modes.** The interpreter calls [`read`](Files::read) only if [`OpenMode::read`] is true, and
 /// [`write`](Files::write) only if [`OpenMode::write`] is true.

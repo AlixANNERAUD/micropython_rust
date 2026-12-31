@@ -404,6 +404,30 @@ fn directory_is_closed_after_an_error() {
     }
 }
 
+/// The clean-up after an error also waits for `close`, and a stop ends this wait.
+#[test]
+fn close_that_waits_after_an_error() {
+    let mut host = Tree {
+        fails: Some("next_entry"),
+        late: true,
+        ..Tree::new()
+    };
+    let script = "for i in range(10):\n  try: os.listdir()\n  except OSError as error: print(error, end=' ')";
+    assert_eq!(run(&mut host, script), "");
+    assert_eq!(host.output, "13 ".repeat(10));
+    assert!(host.open.is_empty(), "{} stay open", host.open.len());
+
+    let mut host = Tree {
+        fails: Some("next_entry"),
+        waits: Some("close"),
+        polls_before_stop: Some(20),
+        ..Tree::new()
+    };
+    let script = "try: os.listdir()\nexcept: print('caught')";
+    assert_eq!(run(&mut host, script), Error::Abort.to_string());
+    assert_eq!((host.polls, host.output.as_str()), (21, ""));
+}
+
 /// A directory with no end does not prevent a stop.
 #[test]
 fn stop_in_a_long_directory() {
@@ -443,6 +467,13 @@ fn stop_while_a_path_waits() {
             matches!(name, "next_entry" | "close")
         );
         assert_eq!(host.open.len(), usize::from(name == "close"), "{name}");
+        // The loop of the function, and one call of the outermost entry.
+        let closes = match name {
+            "close" => 17,
+            "next_entry" => 1,
+            _ => 0,
+        };
+        assert_eq!(host.count("close"), closes, "{name}");
     }
 }
 
