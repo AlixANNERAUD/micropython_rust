@@ -94,6 +94,15 @@ opcode, or a part of one, that an option removes. If this option is off without 
 \`traced\` in build.rs. Then write the new hashes in $0."
 }
 
+# `interface/arguments.c` replaces two functions of `py/runtime.c`, which make a call with `*` or `**`.
+check_arguments() {
+  [ "$(sed -n '/mp_call_prepare_args_n_kw_var(.*{$/,/^}/p; /^mp_obj_t mp_call_method_n_kw_var(/,/^}/p' \
+    "$submodule/py/runtime.c" | git hash-object --stdin)" = bb456ebd40c77c5842444d8fe7df2fcd7fe43997 ] ||
+    fail "The functions that make a call with \`*\` or \`**\` changed in py/runtime.c.
+Compare crates/micropython-sys/interface/arguments.c with their new text. If they now check the room of
+each argument, remove arguments.c. Then write the new hash in $0."
+}
+
 [ $# -eq 1 ] || fail "usage: $0 <tag> | --check"
 [ -e "$submodule/.git" ] || fail "no submodule. Run: git submodule update --init"
 [ -z "$(git -C "$submodule" status --porcelain)" ] || fail "the submodule has local changes"
@@ -119,6 +128,7 @@ if [ "$1" = "--check" ]; then
   check_tracebacks
   check_modules
   check_bytecode
+  check_arguments
 else
   tag="$1"
   case "$tag" in

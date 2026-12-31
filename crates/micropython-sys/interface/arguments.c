@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "py/runtime.h"
+#include "py/smallint.h"
 
 typedef struct {
     mp_obj_t *items;
@@ -59,7 +60,8 @@ mp_obj_t mp_call_method_n_kw_var(bool have_self, size_t n_args_n_kw, const mp_ob
 
     for (size_t i = 0; i < positional; i++) {
         mp_obj_t argument = args[i];
-        if (!((stars >> i) & 1)) {
+        // The compiler refuses a `*` after this number of arguments.
+        if (i >= MP_SMALL_INT_BITS || !((stars >> i) & 1)) {
             append(&arguments, argument);
         } else if (mp_obj_is_type(argument, &mp_type_tuple) || mp_obj_is_type(argument, &mp_type_list)) {
             // The length is exact, because no script runs before the end of the copy.

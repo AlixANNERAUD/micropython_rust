@@ -103,4 +103,5 @@ extmod/asyncio/ of MicroPython (item 5).
 
    License: MIT. The permission notice is the same as in LICENSE-MIT.
 
-   Copyright (c) 2013-2026 Damien P. George and contributors.
+   Copyright (c) 2013, 2014 Damien P. George
+   Copyright (c) 2014-2018 Paul Sokolovsky

@@ -379,6 +379,9 @@ fn size_of_a_sequence_that_wraps() {
         "
 for sequence in 'abcdefghijklmnop', b'abcdefghijklmnop', [0] * 16, (0,) * 16:
     refused(lambda: sequence * (1 << ({bits} - 4)))
+# Without the correction, this does not end on a 64-bit target.
+for empty in '', b'', [], ():
+    assert empty * (1 << ({bits} - 4)) == empty
 refused(lambda: 'abcde' * {fifth})
 refused(lambda: (0, 0) * {pairs})
 "
@@ -404,6 +407,8 @@ assert [1, 2] * 3 == [1, 2, 1, 2, 1, 2]
 /// check of the room.
 #[test]
 fn arguments_of_a_call() {
+    // The compiler accepts a `*` only in the first arguments.
+    let tail = "(0, 1), ".repeat(100);
     // The largest length of a `range`. In an array of objects, its size in bytes wraps.
     let many = usize::MAX >> 2;
     run_refused(&format!(
@@ -413,6 +418,8 @@ def positional(*arguments):
 
 def named(**arguments):
     return arguments
+
+assert positional(*(9,), {tail}) == (9, {tail})
 
 # A length that is not true.
 class Lying:

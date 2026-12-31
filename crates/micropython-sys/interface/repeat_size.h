@@ -15,7 +15,11 @@ static void micropython_multiply(const void *items, size_t size, size_t length, 
 
 // The caller wrote nothing in `result` before this call.
 void mp_seq_multiply(const void *items, size_t size, size_t length, size_t times, void *result) {
-    if (length != 0 && times > SIZE_MAX / 2 / size / length) {
+    // The function of `sequence.c` turns `times` times also for no item, and `poll` cannot stop it.
+    if (length == 0) {
+        return;
+    }
+    if (times > SIZE_MAX / 2 / size / length) {
         m_malloc_fail(SIZE_MAX);
     }
     micropython_multiply(items, size, length, times, result);
