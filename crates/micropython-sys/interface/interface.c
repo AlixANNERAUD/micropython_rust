@@ -233,6 +233,9 @@ void micropython_stop(void) {
 void micropython_enter(const micropython_functions_t *functions, void *host, void *stack_top, size_t stack_limit, uint32_t poll_interval) {
     micropython_state.functions = functions;
     micropython_state.host = host;
+    #if MICROPYTHON_FEATURE_FILES
+    micropython_state.run++;
+    #endif
     micropython_state.poll_interval = poll_interval;
     micropython_state.poll_count = 0;
     // The lost call stopped at any place, for example while a dictionary grows. Its jump points and

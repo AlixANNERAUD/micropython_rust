@@ -6,6 +6,7 @@ use core::ops::ControlFlow;
 use micropython_sys as sys;
 
 use crate::files::{Files, close, open, path_kind, read};
+use crate::files::{flush, seek, write_file};
 use crate::module::{call, lookup};
 use crate::object::slice;
 
@@ -24,6 +25,8 @@ impl ErrorNumber {
     /// `EAGAIN`: the operation would wait. The interpreter calls [`Host::poll`], then it calls the
     /// function again. A script never gets this error.
     pub const NOT_READY: Self = Self(11);
+    /// `EROFS`: the files cannot change.
+    pub const READ_ONLY: Self = Self(30);
     /// `EOPNOTSUPP`: the program does not have this operation.
     pub const NOT_SUPPORTED: Self = Self(95);
 
@@ -124,6 +127,9 @@ pub(crate) static FUNCTIONS: sys::Functions = sys::Functions {
     open,
     read,
     close,
+    write_file,
+    seek,
+    flush,
     monotonic,
     wall_clock,
     sleep,

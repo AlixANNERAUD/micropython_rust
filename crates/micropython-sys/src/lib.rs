@@ -62,6 +62,16 @@ pub const PATH_FILE: i32 = 1;
 
 /// Mode of `open`: read the file.
 pub const OPEN_READ: u32 = 1;
+/// Mode of `open`: write to the file.
+pub const OPEN_WRITE: u32 = 2;
+/// Mode of `open`: each write goes to the end of the file.
+pub const OPEN_APPEND: u32 = 4;
+/// Mode of `open`: make the file if it does not exist.
+pub const OPEN_CREATE: u32 = 8;
+/// Mode of `open`: the file must not exist.
+pub const OPEN_CREATE_NEW: u32 = 16;
+/// Mode of `open`: remove the content of the file.
+pub const OPEN_TRUNCATE: u32 = 32;
 
 /// Exception type: `BaseException`.
 pub const BASE_EXCEPTION: i32 = 0;
@@ -113,6 +123,20 @@ pub struct Functions {
     pub read: extern "C" fn(host: *mut c_void, file: u32, buffer: *mut u8, length: usize) -> i32,
     /// Close a file. A negative result is a negative error number.
     pub close: extern "C" fn(host: *mut c_void, file: u32) -> i32,
+    /// Write to an open file. The result is the number of bytes or a negative error number.
+    pub write_file:
+        extern "C" fn(host: *mut c_void, file: u32, data: *const u8, length: usize) -> i32,
+    /// Move the position in an open file, and write the new position. The origin is 0 for the start
+    /// of the file, 1 for the present position and 2 for the end.
+    pub seek: extern "C" fn(
+        host: *mut c_void,
+        file: u32,
+        offset: i64,
+        origin: i32,
+        position: *mut u64,
+    ) -> i32,
+    /// Send the written data to its destination.
+    pub flush: extern "C" fn(host: *mut c_void, file: u32) -> i32,
     /// Give the microseconds of a clock that never goes back.
     pub monotonic: extern "C" fn(host: *mut c_void) -> u64,
     /// Give the seconds since 1970, or a negative number if there is no wall clock.

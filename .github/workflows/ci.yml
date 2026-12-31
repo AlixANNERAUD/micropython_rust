@@ -58,6 +58,9 @@ jobs:
           - name: import
             key: import
             command: mise run test -- --features import
+          - name: files
+            key: files
+            command: mise run test -- --features files
           - name: float
             key: float
             command: mise run test -- --features float

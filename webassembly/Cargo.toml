@@ -21,6 +21,7 @@ import = []
 path = "../crates/micropython-sys"
 features = [
     "import",
+    "files",
     "float",
     "big-integers",
     "json",

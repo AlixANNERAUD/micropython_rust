@@ -138,6 +138,16 @@ extern "C" fn close(pointer: *mut c_void, file: u32) -> i32 {
     host.open.take().expect("no file is open");
     0
 }
+// The tests of the crate `micropython` cover the files of a script.
+extern "C" fn write_file(_: *mut c_void, _: u32, _: *const u8, _: usize) -> i32 {
+    unreachable!("no test writes a file")
+}
+extern "C" fn seek(_: *mut c_void, _: u32, _: i64, _: i32, _: *mut u64) -> i32 {
+    unreachable!("no test moves in a file")
+}
+extern "C" fn flush(_: *mut c_void, _: u32) -> i32 {
+    unreachable!("no test flushes a file")
+}
 extern "C" fn monotonic(pointer: *mut c_void) -> u64 {
     host(pointer)
         .slept
@@ -237,6 +247,9 @@ pub static FUNCTIONS: Functions = Functions {
     open,
     read,
     close,
+    write_file,
+    seek,
+    flush,
     monotonic,
     wall_clock,
     sleep,
