@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 /// Each Cargo feature. `mpconfigport.h` reads `MICROPYTHON_FEATURE_<NAME>`.
-const FEATURES: [&str; 14] = [
+const FEATURES: [&str; 15] = [
     "IMPORT",
     "FILES",
     "FLOAT",
@@ -24,6 +24,7 @@ const FEATURES: [&str; 14] = [
     "EXTENDED_METHODS",
     "RANDOM",
     "ENVIRONMENT",
+    "STRUCT",
     "COLLECT_ALWAYS",
 ];
 
@@ -423,6 +424,7 @@ fn main() {
         ("EXTENDED_METHODS", "runtime.c", "star_import.h"),
         ("EXTENDED_METHODS", "objstringio.c", "closed_string.h"),
         ("IMPORT", "vstr.c", "path_error.h"),
+        ("STRUCT", "modstruct.c", "struct_checks.h"),
     ] {
         if feature(name) {
             others.retain(|path| !path.ends_with(source));

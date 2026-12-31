@@ -67,6 +67,7 @@ extended-language = []
 extended-methods = []
 random = []
 environment = []
+struct = []
 # For the tests only: a garbage collection at each allocation.
 collect-always = []
 
