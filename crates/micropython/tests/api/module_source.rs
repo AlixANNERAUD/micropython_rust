@@ -61,11 +61,13 @@ fn import_error<'python>(python: &mut Python<'python>, source: &str, message: &s
 #[test]
 fn from_the_host() {
     let mut host = Source::default();
-    with_source(&mut host, |python| {
+    with_source(&mut host, |mut python| {
         python
             .execute("import plugin\nprint(plugin.LIMIT, plugin.double(4))")
             .unwrap();
         python.execute("from plugin import double").unwrap();
+        let message = "AttributeError: module has no attribute 'missing'";
+        import_error(&mut python, "from plugin import missing", message);
         // The names of MicroPython do not reach the host.
         python.execute("import builtins, __main__").unwrap();
     });

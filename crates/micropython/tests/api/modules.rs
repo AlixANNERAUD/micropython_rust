@@ -66,6 +66,35 @@ fn submodule_of_a_table() {
     });
 }
 
+/// The exception of `__path__`: a table with this entry has the files of the directory as submodules.
+#[cfg(feature = "import")]
+#[test]
+fn table_with_a_path() {
+    const PACKAGE: Module = Module {
+        name: "package",
+        entries: &[("__path__", Value::Text("lib"))],
+    };
+    let mut host = TestHost::with_files(&[("lib/part.py", "NAME = 'part'")]);
+    with_module(&mut host, &PACKAGE, |python| {
+        python
+            .execute("import package.part\nprint(package.part.NAME)")
+            .unwrap();
+    });
+    assert_eq!(host.text(), "part\n");
+}
+
+/// Only an `AttributeError` for `__path__` means that a module has none.
+#[cfg(feature = "import")]
+#[test]
+fn error_for_the_path_of_a_module() {
+    let source = "def __getattr__(name):\n    raise ValueError(name)";
+    let mut host = TestHost::with_files(&[("value.py", source)]);
+    with(&mut host, |python| {
+        let error = python.execute("import value.x").unwrap_err();
+        assert!(error.is(ExceptionKind::ValueError), "{error}");
+    });
+}
+
 /// With an empty `sys.path` and the feature `import`, MicroPython does not look in the loaded
 /// modules. `dynamic-modules` finds a module with a table there.
 #[cfg(feature = "sys")]

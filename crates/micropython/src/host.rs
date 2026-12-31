@@ -84,15 +84,19 @@ pub trait Host {
     /// Without the feature, the interpreter does not call this function. The order of the search is:
     /// the loaded modules, the built-in modules, this function, then the files. `None`: the interpreter
     /// looks for a file, and raises `ImportError` if there is none. It calls the function again at
-    /// the next `import` of the name.
+    /// the next `import` of the name. With an empty `sys.path`, it also calls it for a name that a
+    /// file already loaded.
     ///
     /// The module gets the name that the script asks for, so [`Module::name`](crate::Module::name)
     /// has no effect. It stays loaded while the interpreter exists.
     ///
     /// The function gets no name with a dot. For `import a.b`, it gets `a` with the feature `import`
-    /// and nothing without it, and the script gets `ImportError`. A script chooses the name: it can
-    /// hold `/` or another character, so check it before you make a path of it. The interpreter does
-    /// not call this function for a name that is not UTF-8.
+    /// and nothing without it, and the script gets `ImportError`. Exception: with the feature
+    /// `import`, a table with the entry `__path__` (the name of a directory) loads its submodules from
+    /// the files of that directory.
+    ///
+    /// A script chooses the name: it can hold `/` or another character, so check it before you make a
+    /// path of it. The interpreter does not call this function for a name that is not UTF-8.
     ///
     /// The default gives `None`.
     fn module(&mut self, name: &str) -> Option<ModuleSource> {
