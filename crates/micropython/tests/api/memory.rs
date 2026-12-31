@@ -276,3 +276,31 @@ fn in_conversions() {
         python.execute("1 + 1").unwrap();
     });
 }
+
+/// A set that cannot grow keeps its objects.
+#[test]
+fn growth_of_a_set() {
+    let _lock = lock();
+    let mut heap = heap(32 * 1024);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    interpreter.run(&mut TestHost::default(), |python| {
+        let script = "
+items = set()
+count = 0
+for _ in range(2):
+    try:
+        while True:
+            items.add(count)
+            count += 1
+    except MemoryError:
+        pass
+    assert len(items) == count > 100
+    for i in range(count): assert i in items
+    assert count not in items
+items.remove(0)
+items.add(-1)
+assert len(items) == count
+";
+        python.execute(script).unwrap();
+    });
+}
