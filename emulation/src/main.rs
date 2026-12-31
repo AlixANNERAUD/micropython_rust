@@ -119,8 +119,16 @@ impl OneFile {
 }
 
 impl Files for OneFile {
-    fn status(&mut self, _: &str) -> Result<Status, ErrorNumber> {
-        Err(ErrorNumber::NOT_FOUND)
+    fn status(&mut self, path: &str) -> Result<Status, ErrorNumber> {
+        // `import os` also asks for a file of this name.
+        if path != "file" {
+            return Err(ErrorNumber::NOT_FOUND);
+        }
+        Ok(Status {
+            kind: PathKind::File,
+            size: self.length as u64,
+            modified: Some(1 << 40),
+        })
     }
 
     fn open(&mut self, _: &str, _: OpenMode) -> Result<FileNumber, ErrorNumber> {
@@ -259,11 +267,14 @@ fn script_uses_a_file(heap: &mut Heap) -> Check {
     except OSError as error: print(error)
     f.seek(0)
     try: f.write('x' * 17)
-    except OSError as error: print(error)"
+    except OSError as error: print(error)
+import os
+print(os.stat('file')[6], os.stat('file')[9])"
         ));
         Ok(())
     })?;
-    check!(host.output.bytes() == b"7 789 1 12 2000000000 2000000000\n22\n5\n");
+    let expected = b"7 789 1 12 2000000000 2000000000\n22\n5\n16 1099511627776\n";
+    check!(host.output.bytes() == expected);
     Ok(())
 }
 

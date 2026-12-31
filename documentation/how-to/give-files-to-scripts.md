@@ -1,6 +1,7 @@
 # How to let a script open files
 
-A script can call `open`, and read and write the files that your program supplies.
+A script can call `open`, and read and write the files that your program supplies. With the functions of the module
+`os`, it can also make, remove and rename them.
 
 Two rules apply to each script:
 
@@ -125,15 +126,26 @@ The interpreter checks the mode of an open file: `write` receives no call for a 
 `write`, `seek` and `flush` have a default. If your files cannot change, do not implement `write`, and refuse a mode for
 which `OpenMode::write` is true.
 
-## 3. Close the files that stay open
+## 3. Give the functions of `os`
+
+Each function of the module `os` calls one function of `Files`. Implement the ones that your script needs:
+
+| In the script | Functions of `Files` | Without them |
+| --- | --- | --- |
+| `os.stat` | `status` | It is required |
+| `os.mkdir`, `os.rmdir` | `create_directory`, `remove_directory` | `OSError` 30 |
+| `os.remove`, `os.rename` | `remove_file`, `rename` | `OSError` 30 |
+
+## 4. Close the files that stay open
 
 After a stop or an exception, a script can leave files open. When `Interpreter::run` returns, close all of them.
 
-## 4. Check the paths
+## 5. Check the paths
 
 A script chooses each path and each mode. If your program opens files of a file system, check the path before you open
-it: see [how to import files](import-files.md#3-refuse-paths-that-the-script-must-not-read). A script that can write can
-also fill the storage. The crate does not limit the size of a file.
+it: see [how to import files](import-files.md#3-refuse-paths-that-the-script-must-not-read). Check also the paths of
+`status` and each function that changes a file. A script that can write can also fill the storage.
+The crate does not limit the size of a file.
 
 ## If a file is not ready
 
@@ -145,7 +157,9 @@ for a file thus does not prevent [a stop](stop-a-script.md).
 - `open` accepts the modes `r`, `w`, `a` and `x`, each with `b` and `+` if necessary.
 - `read`, `readinto`, `readline`, `readlines`, `write`, `seek`, `tell`, `flush`, `close`, `for` and `with` work. See
   [the differences from CPython](../reference/language.md#behaviour-that-differs).
+- `os.stat`, `os.mkdir`, `os.remove`, `os.rmdir` and `os.rename` work.
 - An error of your functions raises `OSError` with its number.
 - The feature `import` uses the same trait, and also calls `status`.
 
-The example `desktop` in `crates/micropython/examples/` opens files of the file system. It does not check the paths.
+The example `desktop` in `crates/micropython/examples/` implements all functions for the file system. It does not check
+the paths.

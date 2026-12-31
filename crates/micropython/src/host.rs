@@ -5,8 +5,9 @@ use core::ops::ControlFlow;
 
 use micropython_sys as sys;
 
-use crate::files::{Files, close, open, path_kind, read};
-use crate::files::{flush, seek, write_file};
+use crate::files::{Files, close, open, read, status};
+use crate::files::{create_directory, remove_directory, remove_file};
+use crate::files::{flush, rename, seek, write_file};
 use crate::module::{call, lookup};
 use crate::object::slice;
 
@@ -147,13 +148,17 @@ pub trait Host {
 pub(crate) static FUNCTIONS: sys::Functions = sys::Functions {
     write,
     read_input,
-    path_kind,
+    status,
     open,
     read,
     close,
     write_file,
     seek,
     flush,
+    create_directory,
+    remove_file,
+    remove_directory,
+    rename,
     monotonic,
     wall_clock,
     sleep,

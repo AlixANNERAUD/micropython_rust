@@ -56,6 +56,14 @@ enum {
     MICROPYTHON_VALUE_ERROR,
 };
 
+// The result of `status`. `kind` is one of the `MICROPYTHON_PATH_*` constants. `modified` is the time of the last
+// change in seconds since 1970, or a negative number if it is not known.
+typedef struct {
+    int32_t kind;
+    uint64_t size;
+    int64_t modified;
+} micropython_status_t;
+
 // The functions that the Rust program supplies. None of them unwinds. Only `call` and
 // `lookup` can call this interface. During the other functions, and during `write` of
 // `micropython_print`, each function with a `result` returns STACK: MicroPython holds objects that
@@ -67,8 +75,8 @@ typedef struct {
     // The functions for files return a negative error number on failure. After `EAGAIN`, the interpreter
     // calls `poll`, then it calls the function again.
     //
-    // `path_kind` returns one of the `MICROPYTHON_PATH_*` constants.
-    int32_t (*path_kind)(void *host, const uint8_t *path, size_t length);
+    // On success, `status` writes what the path refers to.
+    int32_t (*status)(void *host, const uint8_t *path, size_t length, micropython_status_t *status);
     // On success, `open` writes the number of the file.
     int32_t (*open)(void *host, const uint8_t *path, size_t length, uint32_t mode, uint32_t *file);
     // `read` returns the number of bytes, and 0 at the end of the file.
@@ -82,6 +90,11 @@ typedef struct {
     // `seek` writes the new position.
     int32_t (*seek)(void *host, uint32_t file, int64_t offset, int32_t origin, uint64_t *position);
     int32_t (*flush)(void *host, uint32_t file);
+    // As the three functions above, only `files` calls the next four.
+    int32_t (*create_directory)(void *host, const uint8_t *path, size_t length);
+    int32_t (*remove_file)(void *host, const uint8_t *path, size_t length);
+    int32_t (*remove_directory)(void *host, const uint8_t *path, size_t length);
+    int32_t (*rename)(void *host, const uint8_t *from, size_t from_length, const uint8_t *to, size_t to_length);
     // Microseconds of a clock that never goes back.
     uint64_t (*monotonic)(void *host);
     // Seconds since 1970, or a negative number if there is no wall clock.

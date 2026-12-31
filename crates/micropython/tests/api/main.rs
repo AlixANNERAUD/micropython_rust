@@ -22,6 +22,8 @@ mod methods;
 mod modules;
 #[cfg(feature = "files")]
 mod open;
+#[cfg(feature = "files")]
+mod os;
 #[cfg(unix)]
 mod panics;
 mod printing;

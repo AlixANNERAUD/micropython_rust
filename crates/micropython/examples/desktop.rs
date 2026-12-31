@@ -128,6 +128,22 @@ impl Files for Desktop {
     fn flush(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
         self.file(file)?.flush().map_err(number)
     }
+
+    fn create_directory(&mut self, path: &str) -> Result<(), ErrorNumber> {
+        std::fs::create_dir(path).map_err(number)
+    }
+
+    fn remove_file(&mut self, path: &str) -> Result<(), ErrorNumber> {
+        std::fs::remove_file(path).map_err(number)
+    }
+
+    fn remove_directory(&mut self, path: &str) -> Result<(), ErrorNumber> {
+        std::fs::remove_dir(path).map_err(number)
+    }
+
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), ErrorNumber> {
+        std::fs::rename(from, to).map_err(number)
+    }
 }
 
 fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {

@@ -69,6 +69,18 @@ mp_obj_t micropython_import(size_t count, const mp_obj_t *arguments) {
     return mp_builtin___import___default(count, arguments);
 }
 
+#if MICROPY_ENABLE_EXTERNAL_IMPORT || MICROPYTHON_FEATURE_FILES
+
+int32_t micropython_status(const char *path, size_t length, micropython_status_t *status) {
+    int32_t result;
+    do {
+        result = HOST(status, (const uint8_t *)path, length, status);
+    } while (micropython_wait_for_host(result));
+    return result;
+}
+
+#endif
+
 #if MICROPYTHON_FEATURE_RANDOM
 
 void micropython_random(uint8_t *buffer, size_t length) {
@@ -171,11 +183,11 @@ mp_lexer_t *mp_lexer_new_from_file(qstr name) {
 }
 
 mp_import_stat_t mp_import_stat(const char *path) {
-    int32_t kind;
-    do {
-        kind = HOST(path_kind, (const uint8_t *)path, strlen(path));
-    } while (micropython_wait_for_host(kind));
-    switch (kind) {
+    micropython_status_t status = { 0 };
+    if (micropython_status(path, strlen(path), &status) < 0) {
+        return MP_IMPORT_STAT_NO_EXIST;
+    }
+    switch (status.kind) {
         case MICROPYTHON_PATH_DIRECTORY:
             return MP_IMPORT_STAT_DIR;
         case MICROPYTHON_PATH_FILE:

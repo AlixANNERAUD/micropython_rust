@@ -76,10 +76,15 @@ extern "C" fn read_input(pointer: *mut c_void) -> i32 {
         input.remove(0).into()
     }
 }
-extern "C" fn path_kind(pointer: *mut c_void, data: *const u8, length: usize) -> i32 {
+extern "C" fn status(
+    pointer: *mut c_void,
+    data: *const u8,
+    length: usize,
+    status: *mut Status,
+) -> i32 {
     let path = text(data, length);
     let files = &host(pointer).files;
-    if files.contains_key(path) {
+    let kind = if files.contains_key(path) {
         PATH_FILE
     } else if files
         .keys()
@@ -87,8 +92,11 @@ extern "C" fn path_kind(pointer: *mut c_void, data: *const u8, length: usize) ->
     {
         PATH_DIRECTORY
     } else {
-        -2
-    }
+        return -2;
+    };
+    // SAFETY: The interface gives a valid place for the status.
+    unsafe { (*status).kind = kind };
+    0
 }
 extern "C" fn open(
     pointer: *mut c_void,
@@ -147,6 +155,12 @@ extern "C" fn seek(_: *mut c_void, _: u32, _: i64, _: i32, _: *mut u64) -> i32 {
 }
 extern "C" fn flush(_: *mut c_void, _: u32) -> i32 {
     unreachable!("no test flushes a file")
+}
+extern "C" fn change_path(_: *mut c_void, _: *const u8, _: usize) -> i32 {
+    unreachable!("no test changes a path")
+}
+extern "C" fn rename(_: *mut c_void, _: *const u8, _: usize, _: *const u8, _: usize) -> i32 {
+    unreachable!("no test changes a path")
 }
 extern "C" fn monotonic(pointer: *mut c_void) -> u64 {
     host(pointer)
@@ -245,13 +259,17 @@ extern "C" fn lookup(
 pub static FUNCTIONS: Functions = Functions {
     write,
     read_input,
-    path_kind,
+    status,
     open,
     read,
     close,
     write_file,
     seek,
     flush,
+    create_directory: change_path,
+    remove_file: change_path,
+    remove_directory: change_path,
+    rename,
     monotonic,
     wall_clock,
     sleep,
