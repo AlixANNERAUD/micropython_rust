@@ -32,7 +32,7 @@ typedef struct {
     bool aborting;
     // `poll` asked for a `KeyboardInterrupt`, and nothing raised it yet.
     bool keyboard_interrupt;
-    #if MICROPYTHON_FEATURE_FILES
+    #if MICROPYTHON_FEATURE_FILES || MICROPYTHON_FEATURE_SOCKET
     // The number of calls of `micropython_enter`.
     uint32_t run;
     #endif
@@ -105,6 +105,11 @@ MP_NORETURN void micropython_abort(void);
 void micropython_raise_interrupt(void);
 // Close the file that the parser did not close, or the directory that `os` did not close, if there is one.
 void micropython_close_file(void);
+#if MICROPYTHON_FEATURE_FILES || MICROPYTHON_FEATURE_SOCKET
+// `read(size)` and `readline(size)` of a file or a socket. See `streams.c`.
+MP_DECLARE_CONST_FUN_OBJ_VAR_BETWEEN(micropython_read_object);
+MP_DECLARE_CONST_FUN_OBJ_VAR_BETWEEN(micropython_read_line_object);
+#endif
 // Remove the modules that MicroPython did not make completely.
 void micropython_forget_incomplete_modules(void);
 // Fill the buffer with random bytes of the host. An error of the host raises `OSError`.

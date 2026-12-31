@@ -49,5 +49,7 @@ mod printing;
 #[cfg(feature = "random")]
 mod random;
 mod recursion;
+#[cfg(feature = "socket")]
+mod sockets;
 mod stop;
 mod threads;

@@ -288,7 +288,13 @@ pub static FUNCTIONS: Functions = Functions {
     random,
     environment_variable,
     module,
+    socket,
 };
+
+/// The tests of `micropython` cover the sockets.
+extern "C" fn socket(_: *mut c_void, _: *mut SocketRequest) -> i32 {
+    -95
+}
 
 /// Only `webassembly/` gives bytecode.
 extern "C" fn module(

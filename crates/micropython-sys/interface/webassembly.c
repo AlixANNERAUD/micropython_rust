@@ -50,7 +50,7 @@
 //   generator, which restores the globals.
 // - `micropython_poll` raises no ordinary exception. It starts an abort, or it records an interrupt. It is
 //   not a safe point, because `print` and the parser call it while they hold objects. The functions
-//   that wait for the host (`sleep`, `input()`, files, `random`) raise a recorded interrupt, as each
+//   that wait for the host (`sleep`, `input()`, files, sockets, `random`) raise a recorded interrupt, as each
 //   function in C can raise an exception: the innermost activation or `protect` catches it.
 // - The exception of an interrupt is a static object, and a root. Its traceback is in the heap.
 // - `fun_bc_call` and the generator are the only callers of the virtual machine. After it returns,

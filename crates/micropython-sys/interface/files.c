@@ -3,7 +3,6 @@
 #include "py/builtin.h"
 #include "py/mperrno.h"
 #include "py/runtime.h"
-#include "py/smallint.h"
 #include "py/stream.h"
 
 #if MICROPYTHON_FEATURE_FILES
@@ -121,35 +120,10 @@ static mp_uint_t file_control(mp_obj_t object, mp_uint_t request, uintptr_t argu
     return stream_result(result, error);
 }
 
-// `stream.c` does not check the type of the size of `readline`, and asks for a very large block for a
-// negative size. `None` and a negative size are no limit.
-static mp_obj_t with_size(const mp_obj_fun_builtin_var_t *function, size_t count, const mp_obj_t *arguments) {
-    mp_obj_t values[2] = { arguments[0] };
-    if (count > 1) {
-        mp_int_t size = arguments[1] == mp_const_none ? -1 : mp_obj_get_int(arguments[1]);
-        if (size < 0) {
-            count = 1;
-        } else {
-            values[1] = MP_OBJ_NEW_SMALL_INT(MIN(size, MP_SMALL_INT_MAX));
-        }
-    }
-    return function->fun.var(count, values);
-}
-
-static mp_obj_t read_size(size_t count, const mp_obj_t *arguments) {
-    return with_size(&mp_stream_read_obj, count, arguments);
-}
-static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(read_object, 1, 2, read_size);
-
-static mp_obj_t read_line(size_t count, const mp_obj_t *arguments) {
-    return with_size(&mp_stream_unbuffered_readline_obj, count, arguments);
-}
-static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(read_line_object, 1, 2, read_line);
-
 static const mp_rom_map_elem_t file_names_table[] = {
-    { MP_ROM_QSTR(MP_QSTR_read), MP_ROM_PTR(&read_object) },
+    { MP_ROM_QSTR(MP_QSTR_read), MP_ROM_PTR(&micropython_read_object) },
     { MP_ROM_QSTR(MP_QSTR_readinto), MP_ROM_PTR(&mp_stream_readinto_obj) },
-    { MP_ROM_QSTR(MP_QSTR_readline), MP_ROM_PTR(&read_line_object) },
+    { MP_ROM_QSTR(MP_QSTR_readline), MP_ROM_PTR(&micropython_read_line_object) },
     { MP_ROM_QSTR(MP_QSTR_readlines), MP_ROM_PTR(&mp_stream_unbuffered_readlines_obj) },
     { MP_ROM_QSTR(MP_QSTR_write), MP_ROM_PTR(&mp_stream_write_obj) },
     { MP_ROM_QSTR(MP_QSTR_seek), MP_ROM_PTR(&mp_stream_seek_obj) },

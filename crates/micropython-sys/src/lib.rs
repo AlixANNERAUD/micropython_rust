@@ -127,6 +127,40 @@ pub const CHANGE_REMOVE_DIRECTORY: i32 = 2;
 /// Operation of `change_path`: give a file or a directory a new path, the second one.
 pub const CHANGE_RENAME: i32 = 3;
 
+/// Operation of `socket`: open a socket, and write its number.
+pub const SOCKET_OPEN: i32 = 0;
+/// Operation of `socket`: connect to a host.
+pub const SOCKET_CONNECT: i32 = 1;
+/// Operation of `socket`: send data.
+pub const SOCKET_SEND: i32 = 2;
+/// Operation of `socket`: receive data.
+pub const SOCKET_RECEIVE: i32 = 3;
+/// Operation of `socket`: close a socket.
+pub const SOCKET_CLOSE: i32 = 4;
+/// Kind of socket: a stream, as of TCP.
+pub const SOCKET_STREAM: u32 = 1;
+/// Kind of socket: datagrams, as of UDP.
+pub const SOCKET_DATAGRAM: u32 = 2;
+
+/// One operation on a socket. Each operation uses only its members.
+#[repr(C)]
+pub struct SocketRequest {
+    /// One of the `SOCKET_*` operations.
+    pub operation: i32,
+    /// The number of the socket. [`SOCKET_OPEN`] writes the number of the new one.
+    pub socket: u32,
+    /// The kind of [`SOCKET_OPEN`], or the port of [`SOCKET_CONNECT`].
+    pub value: u32,
+    /// The host of [`SOCKET_CONNECT`]. It can be other bytes than UTF-8.
+    pub host: *const u8,
+    /// The number of bytes of the host.
+    pub host_length: usize,
+    /// [`SOCKET_SEND`] reads these bytes, and [`SOCKET_RECEIVE`] writes them.
+    pub data: *mut u8,
+    /// The number of bytes of the data.
+    pub length: usize,
+}
+
 /// What `status` writes.
 #[repr(C)]
 pub struct Status {
@@ -251,6 +285,11 @@ pub struct Functions {
         data: *mut *const c_void,
         length: *mut usize,
     ) -> i32,
+    /// Do one operation on a socket. `SOCKET_SEND` and `SOCKET_RECEIVE` give the number of bytes,
+    /// the others give 0. A negative result is a negative error number. `-11` (`EAGAIN`) has the
+    /// same effect as for the functions for files, but the interpreter also gives up after a timeout
+    /// and on a socket that does not block. Only the feature `socket` calls this function.
+    pub socket: extern "C" fn(host: *mut c_void, request: *mut SocketRequest) -> i32,
 }
 
 unsafe extern "C" {
