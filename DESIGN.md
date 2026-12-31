@@ -68,6 +68,8 @@ A `Module` is a constant table of names and values. It stays in flash. The inter
 
 On WebAssembly, the loader holds objects that the collector cannot see. This is correct, because it has no safe point: see the end of the conditions in `interface/webassembly.c`. `tools/update-micropython.sh --check` fails if the loader changes. All code uses the form of bytecode with a table of names for each module. A script in text then needs a little more heap (384 bytes in the program `measure`).
 
+**`asyncio`.** The feature `asyncio` adds one Python file of the crate (`crates/micropython/python/asyncio.py`), from the files of MicroPython, as bytecode in flash. The crate gives it before `Host::module`, so a program cannot replace it by mistake. It does not use `extmod/modasyncio.c`: this file does not check the types of its arguments, so a script could write in other objects. In Python, each access is checked, also after a script changes a part of the module. The queue of the loop is a list in the order of the times: it needs less code than the pairing heap of MicroPython, and each insertion looks at the waiting tasks. A stop does not run the `finally` block of `run`, and Python cannot see that a loop ended without it. The C interface thus counts the outermost operations of Rust, and the built-in module `_asyncio` gives this number.
+
 ## Objects of the program
 
 A `Class` is a constant table, as a `Module`. An object is one C type in `interface.c`. It holds the address of its class, a number and the name of the class, in one block of the heap. It does not hold a Rust value: such a value needs a finaliser. The collector for WebAssembly does not support finalisers, and a finaliser runs at an unknown time.
