@@ -40,6 +40,8 @@ features = [
     "asyncio",
     "array",
     "binascii",
+    "hashlib",
+    "heapq",
     "interactive",
     "socket",
 ]

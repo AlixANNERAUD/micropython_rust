@@ -36,11 +36,15 @@ include = [
     "!/micropython/py/repl.c",
     "!/micropython/py/showbc.c",
     "/micropython/extmod/modbinascii.c",
+    "/micropython/extmod/modhashlib.c",
+    "/micropython/extmod/modheapq.c",
     "/micropython/extmod/modjson.c",
     "/micropython/extmod/modplatform.h",
     "/micropython/extmod/modrandom.c",
     "/micropython/extmod/modtime.c",
     "/micropython/extmod/modtime.h",
+    "/micropython/lib/crypto-algorithms/sha256.c",
+    "/micropython/lib/crypto-algorithms/sha256.h",
     "/micropython/lib/libm/*.c",
     "/micropython/lib/libm/*.h",
     "/micropython/shared/readline/readline.h",
@@ -74,6 +78,8 @@ collections = []
 asyncio = ["bytecode", "extended-language", "time"]
 array = []
 binascii = []
+hashlib = []
+heapq = []
 interactive = []
 socket = []
 # For the tests only: a garbage collection at each allocation, and a small limit of names.

@@ -115,6 +115,12 @@ jobs:
           - name: binascii
             key: binascii
             command: mise run test -- --features binascii
+          - name: hashlib
+            key: hashlib
+            command: mise run test -- --features hashlib
+          - name: heapq
+            key: heapq
+            command: mise run test -- --features heapq
           - name: interactive
             key: interactive
             command: mise run test -- --features interactive

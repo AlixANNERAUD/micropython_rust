@@ -18,6 +18,8 @@ mod coroutines;
     feature = "collections",
     feature = "array",
     feature = "binascii",
+    feature = "hashlib",
+    feature = "heapq",
     feature = "extended-language"
 ))]
 mod data;

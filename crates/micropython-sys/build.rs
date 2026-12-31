@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 /// Each Cargo feature. `mpconfigport.h` reads `MICROPYTHON_FEATURE_<NAME>`.
-const FEATURES: [&str; 23] = [
+const FEATURES: [&str; 25] = [
     "IMPORT",
     "FILES",
     "FLOAT",
@@ -31,6 +31,8 @@ const FEATURES: [&str; 23] = [
     "ASYNCIO",
     "ARRAY",
     "BINASCII",
+    "HASHLIB",
+    "HEAPQ",
     "INTERACTIVE",
     "SOCKET",
     "COLLECT_ALWAYS",
@@ -323,6 +325,7 @@ fn main() {
         "interface",
         "micropython/py",
         "micropython/extmod",
+        "micropython/lib/crypto-algorithms",
         "micropython/lib/libm",
         "micropython/shared/readline",
     ] {
@@ -355,6 +358,7 @@ fn main() {
 
     let mut sources = files(&micropython.join("py"), "c");
     sources.push(micropython.join("extmod/modbinascii.c"));
+    sources.push(micropython.join("extmod/modhashlib.c"));
     sources.push(micropython.join("extmod/modjson.c"));
     sources.push(micropython.join("extmod/modtime.c"));
     // `interface/deque.c` includes this file and replaces its type.

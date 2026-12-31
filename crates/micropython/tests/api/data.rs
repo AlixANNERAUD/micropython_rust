@@ -1,4 +1,5 @@
-//! The modules `struct`, `collections`, `array` and `binascii`, and the faults of `bytearray`.
+//! The modules `struct`, `collections`, `array`, `binascii`, `hashlib` and `heapq`, and the faults of
+//! `bytearray`.
 
 use crate::common::*;
 
@@ -1067,5 +1068,131 @@ print(b, b.hex(), bytearray.fromhex('00').hex())
 ")
         .unwrap();
         assert_eq!(output, "bytearray(b'abc') 616263 00\n");
+    }
+}
+
+#[cfg(feature = "hashlib")]
+mod hash {
+    use super::*;
+
+    /// The examples of FIPS 180-2, and lengths around the size of a block, compared with CPython.
+    #[test]
+    fn sha256() {
+        let output = run(r"
+from hashlib import sha256
+def show(data):
+    print(''.join(['{:02x}'.format(byte) for byte in data]))
+show(sha256(b'').digest())
+show(sha256(b'abc').digest())
+h = sha256(b'abcdbcdecdefdefgefgh')
+h.update(b'fghighijhijkijkljklmklmnlmnomnopnopq')
+show(h.digest())
+show(sha256(b''.join([sha256(b'a' * n).digest() for n in range(130)])).digest())
+print(sha256('abc').digest() == sha256(b'abc').digest())
+")
+        .unwrap();
+        assert_eq!(
+            output,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n\
+             ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n\
+             248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1\n\
+             39a48225ae6069c68f7c9f867bf47f4a2e188c3903dd919926b8259a73ecada5\n\
+             True\n"
+        );
+    }
+
+    #[test]
+    fn errors() {
+        let start =
+            "from hashlib import sha256\nh = sha256()\nh.digest()\nclass Hash(sha256): pass";
+        raises(start, "ValueError", &["h.digest()", "h.update(b'')"]);
+        raises(
+            start,
+            "TypeError",
+            &[
+                "sha256(1)",
+                "sha256().update(None)",
+                "sha256(b'', b'')",
+                "sha256.update(b'', b'')",
+                "sha256.digest([])",
+                "Hash.digest(b'')",
+            ],
+        );
+        raises(start, "AttributeError", &["h.hexdigest()"]);
+        raises(
+            "import hashlib",
+            "AttributeError",
+            &["hashlib.md5()", "hashlib.sha1()"],
+        );
+    }
+}
+
+#[cfg(feature = "heapq")]
+mod heap {
+    use super::*;
+
+    #[test]
+    fn sorts() {
+        let output = run(r"
+from heapq import *
+items = [(i * 37) % 101 for i in range(101)]
+heap = []
+for item in items:
+    heappush(heap, item)
+print([heappop(heap) for i in items] == list(range(101)), heap)
+heapify(items)
+print([heappop(items) for i in range(101)] == list(range(101)), items)
+tasks = [(2, 'b'), (1, 'c'), (1, 'a')]
+heapify(tasks)
+print(heappop(tasks), heappop(tasks), tasks)
+")
+        .unwrap();
+        assert_eq!(output, "True []\nTrue []\n(1, 'a') (1, 'c') [(2, 'b')]\n");
+    }
+
+    #[test]
+    fn errors() {
+        let start = "from heapq import *";
+        raises(start, "IndexError", &["heappop([])"]);
+        raises(
+            start,
+            "TypeError",
+            &["heappop(())", "heapify('ab')", "heappush([1], 'a')"],
+        );
+    }
+
+    /// The comparison makes the list shorter or longer. MicroPython has no check for it.
+    #[test]
+    fn a_comparison_that_changes_the_list() {
+        let start = r"
+from heapq import *
+class Item:
+    def __lt__(self, other):
+        change()
+        return True
+heap = [Item() for i in range(200)]
+keep = []
+def clear():
+    heap.clear()
+    keep.append([1] * 50)
+def grow():
+    heap.append(1)
+";
+        for change in ["clear", "grow"] {
+            for call in ["heapify(heap)", "heappop(heap)", "heappush(heap, Item())"] {
+                let script = format!("{start}\nchange = {change}\n{call}");
+                let error = run(&script).expect_err(call);
+                assert!(
+                    error.starts_with("RuntimeError"),
+                    "{change} {call}: {error}"
+                );
+            }
+        }
+        // With the same length, each place has an item.
+        let output = run(&format!(
+            "{start}\ndef change():\n    heap.append(heap.pop())\nheapify(heap)\nprint(len(heap))"
+        ))
+        .unwrap();
+        assert_eq!(output, "200\n");
     }
 }

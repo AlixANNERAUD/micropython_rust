@@ -33,6 +33,8 @@ all = [
     "asyncio",
     "array",
     "binascii",
+    "hashlib",
+    "heapq",
     "interactive",
     "socket",
 ]
@@ -56,6 +58,8 @@ collections = ["micropython/collections"]
 asyncio = ["bytecode", "extended-language", "time", "micropython/asyncio"]
 array = ["micropython/array"]
 binascii = ["micropython/binascii"]
+hashlib = ["micropython/hashlib"]
+heapq = ["micropython/heapq"]
 interactive = ["micropython/interactive"]
 socket = ["micropython/socket"]
 

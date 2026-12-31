@@ -216,6 +216,8 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), also th
 | `asyncio` | `asyncio` | `run`, `create_task`, `current_task`, `sleep`, `sleep_ms`, `gather`, `wait_for`, `wait_for_ms`, `Event`, `Lock`, `CancelledError`, `TimeoutError`. With `socket` also `open_connection`, `start_server`, `Stream`, `StreamReader`, `StreamWriter` |
 | `binascii` | `binascii` | `a2b_base64`, `b2a_base64`, `crc32`, `hexlify`, `unhexlify` |
 | `collections` | `collections` | `deque`, `namedtuple`, `OrderedDict` |
+| `hashlib` | `hashlib` | `sha256` |
+| `heapq` | `heapq` | `heapify`, `heappop`, `heappush` |
 | `json` | `json` | `dump`, `dumps`, `load`, `loads` |
 | `io` | `json` or `files` | `BytesIO`, `StringIO`, `open` |
 | `math` | `math` | `acos`, `asin`, `atan`, `atan2`, `ceil`, `copysign`, `cos`, `degrees`, `e`, `exp`, `fabs`, `floor`, `fmod`, `frexp`, `isfinite`, `isinf`, `isnan`, `ldexp`, `log`, `modf`, `pi`, `pow`, `radians`, `sin`, `sqrt`, `tan`, `trunc` |
@@ -363,6 +365,20 @@ The module `binascii` differs from CPython:
 - `hexlify` uses only the first byte of the separator, so use one ASCII character. An empty separator writes a byte
   of value 0. There is no number of bytes for each group.
 - `unhexlify` accepts spaces between the pairs of digits.
+
+The module `hashlib` differs from CPython:
+
+- `sha256` is the only algorithm. There is no `new`, `md5` or `sha1`.
+- A hash object has `update` and `digest`. There is no `hexdigest`: use `binascii.hexlify(h.digest())` (feature `binascii`).
+- `digest` ends the hash. A second `digest`, or an `update` after it, raises `ValueError`.
+- `sha256` and `update` also take a `str`. They use its UTF-8 bytes.
+
+The module `heapq` differs from CPython:
+
+- There is no `heapreplace`, `heappushpop`, `merge`, `nlargest` or `nsmallest`.
+- A heap must be a `list`, not an instance of a subclass: `TypeError`.
+- `__lt__` of an item must return `True` or `False`. Another value counts as `False` in some comparisons.
+- If `__lt__` changes the length of the list, `RuntimeError` is raised.
 
 The module `collections` differs from CPython:
 
