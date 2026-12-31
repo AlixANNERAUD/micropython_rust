@@ -500,6 +500,136 @@ fn stop_and_interrupt() {
     }
 }
 
+/// Objects that the functions and the objects of `asyncio` do not expect. Each case ends with a
+/// result or with a Python exception. A time from such an object can be long, so `poll` stops it.
+#[test]
+fn strange_objects() {
+    const CASES: &str = "
+import asyncio
+saved = [(name, getattr(asyncio, name)) for name in ('_queue', '_current', '_loop', '_asyncio',
+         'time', 'Task', 'Event', '_push', '_running', 'CancelledError')]
+# New objects for each case: a case can change them.
+def value(index):
+    return (None, 0, -1, 1 << 29, 'x', b'x', [], [1], (), {}, {1: 2}, object(), int, print,
+            asyncio, ValueError(), range(3), True, asyncio.Event(), asyncio.Lock(),
+            asyncio.Task(None))[index]
+async def call(index):
+    for function in (asyncio.create_task, asyncio.sleep, asyncio.sleep_ms, asyncio.gather,
+                     lambda v: asyncio.wait_for(v, 1), lambda v: asyncio.wait_for(after(1), v),
+                     lambda v: asyncio.wait_for_ms(after(1), v), asyncio.Task.__iter__,
+                     asyncio.Task.cancel, asyncio.Event.wait, asyncio.Event.set, asyncio.Lock.acquire,
+                     asyncio.Lock.release, asyncio.Lock.__aenter__, asyncio.run, asyncio._push,
+                     asyncio._report, asyncio._task, asyncio._sleep_until):
+        try:
+            await function(value(index))
+        except BaseException:
+            pass
+async def change(name, index):
+    event = asyncio.Event()
+    lock = asyncio.Lock()
+    await lock.acquire()
+    tasks = [asyncio.create_task(after(1)), asyncio.create_task(event.wait()),
+             asyncio.create_task(lock.acquire())]
+    tasks.append(asyncio.create_task(asyncio.gather(tasks[0], tasks[1])))
+    await asyncio.sleep_ms(0)
+    for target in tasks + [event, lock]:
+        if hasattr(target, name):
+            setattr(target, name, value(index))
+    for action in [task.cancel for task in tasks] + [event.set, lock.release]:
+        try:
+            action()
+        except Exception:
+            pass
+    for task in tasks:
+        try:
+            await asyncio.wait_for_ms(task, 1)
+        except BaseException:
+            pass
+async def replace(name, index):
+    asyncio.create_task(after(1))
+    setattr(asyncio, name, value(index))
+    await asyncio.wait_for_ms(asyncio.gather(after(1), after(2)), 10)
+def case(number):
+    index, kind = divmod(number, 20)
+    for name, original in saved:
+        setattr(asyncio, name, original)
+    if kind == 0:
+        coroutine = call(index)
+    elif kind <= 9:
+        coroutine = change(('coroutine', 'data', 'waiting', 'cancelling', 'result', 'error',
+                            'unseen', 'key', 'state')[kind - 1], index)
+    else:
+        coroutine = replace(saved[kind - 10][0], index)
+    try:
+        asyncio.run(coroutine)
+    except BaseException:
+        pass
+";
+    let _lock = lock();
+    let mut heap = heap(256 * 1024);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    let mut host = TestHost::default();
+    interpreter.run(&mut host, |python| {
+        python.execute(PRELUDE).unwrap();
+        python.execute(CASES).unwrap();
+    });
+    for number in 0..21 * 20 {
+        host.polls = 0;
+        host.polls_before_stop = Some(20_000);
+        let case = format!("case({number})");
+        interpreter.run(&mut host, |python| match python.execute(&case) {
+            Ok(()) | Err(Error::Abort) => {}
+            Err(error) => panic!("case {number}: {error}"),
+        });
+    }
+    host.polls_before_stop = None;
+    interpreter.run(&mut host, |python| {
+        python
+            .execute("case(0)\nassert asyncio.run(after(1, 'usable')) == 'usable'")
+            .unwrap();
+    });
+}
+
+/// No memory stays after many turns of the loop.
+#[test]
+fn memory() {
+    let _lock = lock();
+    let mut heap = heap(32 * 1024);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    let mut host = TestHost::default();
+    let script = "
+async def forever():
+    while True:
+        await asyncio.sleep(10)
+async def use(lock, event):
+    async with lock:
+        event.set()
+async def main():
+    server = asyncio.create_task(forever())
+    lock = asyncio.Lock()
+    for i in range(10000):
+        await asyncio.sleep_ms(1)
+        event = asyncio.Event()
+        await asyncio.gather(use(lock, event), event.wait())
+        await asyncio.wait_for_ms(after(0), 5)
+        try:
+            await asyncio.wait_for_ms(after(5), 1)
+        except asyncio.TimeoutError:
+            pass
+        try:
+            await asyncio.gather(server, fail(0))
+        except ValueError:
+            pass
+    print('end')
+asyncio.run(main())
+";
+    interpreter.run(&mut host, |python| {
+        python.execute(PRELUDE).unwrap();
+        python.execute(script).unwrap();
+    });
+    assert_eq!(host.text(), "end\n");
+}
+
 /// The module of the crate comes before those of the program.
 #[test]
 fn before_the_program() {
