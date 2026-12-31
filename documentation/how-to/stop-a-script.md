@@ -98,7 +98,7 @@ fn main() -> Result<(), micropython::SetupError> {
 The exception does not always come immediately:
 
 - It comes when a loop starts its next turn, at the next start of a function, in a sleep or `input()`, or while a file or
-  `random` waits.
+  `random` waits. `os.listdir` and `os.ilistdir` can also raise it when they do not wait.
 - If the operation of Rust, such as `execute`, ends before that, the interrupt has no effect.
 - If `close` waits, the interpreter first closes the file. The exception then comes.
 - During an `import`, the interpreter first reads and parses the complete file. The exception then comes in the code of
@@ -107,9 +107,9 @@ The exception does not always come immediately:
   the script.
 
 It can also come during a clean-up, and then skip the rest of it. This occurs if a `finally` block, `__exit__` or
-`__aexit__` contains a loop, a sleep, an `input()`, a file or `random` that waits, or a call of a Python function. The
-start of a function with the name `__exit__` or `__aexit__` does not raise the exception. The wrapper of a decorator, a
-`lambda` and `__exit__ = release` have another name, so their start raises it.
+`__aexit__` contains a loop, a sleep, an `input()`, a file or `random` that waits, `os.listdir`, or a call of a Python
+function. The start of a function with the name `__exit__` or `__aexit__` does not raise the exception. The wrapper of a
+decorator, a `lambda` and `__exit__ = release` have another name, so their start raises it.
 
 A script can catch each interrupt and continue. Give `Control::Stop` if the script does not end after some time.
 
