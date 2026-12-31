@@ -5,7 +5,7 @@ use std::fmt::Write;
 use std::mem::MaybeUninit;
 
 use corosensei::stack::{DefaultStack, Stack, StackPointer};
-use corosensei::{Coroutine, CoroutineResult, Yielder, on_stack};
+use corosensei::{Coroutine, CoroutineResult, ScopedCoroutine, Yielder, on_stack};
 use micropython::*;
 
 use crate::common::*;
@@ -203,6 +203,64 @@ fn a_stack_in_the_range() {
         on_stack(stack, || python.execute("1 + 1").unwrap());
     }
     with_module(&mut TestHost::default(), &MODULE, program);
+}
+
+#[test]
+fn two_coroutines() {
+    suspend_two(false);
+}
+
+/// Two coroutines are suspended in a function that their scripts call. In the wrong order, the program
+/// resumes the first one first, and its script would use the jump point of the second one.
+pub fn suspend_two(wrong_order: bool) {
+    thread_local! {
+        static YIELDER: Cell<*const Yielder<(), ()>> = const { Cell::new(std::ptr::null()) };
+    }
+    const MODULE: Module = Module {
+        name: "host",
+        entries: &[(
+            "suspend",
+            Value::Function(Function(&|python, _| {
+                // SAFETY: The coroutine that set the pointer runs this function, so its yielder is alive.
+                unsafe { &*YIELDER.get() }.suspend(());
+                python.none()
+            })),
+        )],
+    };
+    let program = |python: Python<'_>| {
+        let mut arrays = [[MaybeUninit::<u128>::uninit(); ArrayStack::SIZE / 16]; 2];
+        let [low, high] = &mut arrays;
+        let [first, second] = [high, low].map(|array| {
+            let stack = ArrayStack(StackPointer::new(array.as_mut_ptr_range().end.addr()).unwrap());
+            ScopedCoroutine::with_stack(stack, move |yielder: &Yielder<(), ()>, ()| {
+                YIELDER.set(yielder);
+                python
+                    .execute("import host\nhost.suspend()\nmissing")
+                    .unwrap_err();
+            })
+        });
+        first.scope(|mut first| {
+            second.scope(|mut second| {
+                first.resume(()).as_yield().unwrap();
+                second.resume(()).as_yield().unwrap();
+                if wrong_order {
+                    eprintln!("in the wrong order");
+                } else {
+                    second.resume(()).as_return().unwrap();
+                }
+                first.resume(()).as_return().unwrap();
+            });
+        });
+    };
+    let _lock = lock();
+    let mut heap = heap(65536);
+    let limits = Limits {
+        stack: 1024 * 1024,
+        ..LIMITS
+    };
+    let mut interpreter = Interpreter::new(&mut heap, limits).unwrap();
+    interpreter.register(&MODULE).unwrap();
+    interpreter.run(&mut TestHost::default(), program);
 }
 
 /// The program frees the stack of a coroutine on which a script runs.

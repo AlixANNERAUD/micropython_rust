@@ -1,4 +1,5 @@
-//! A panic in a function that C calls stops the process. It must not unwind into C.
+//! A panic in a function that C calls stops the process. It must not unwind into C. The return to a
+//! coroutine in the wrong order also stops it.
 
 use std::fmt;
 use std::os::unix::process::ExitStatusExt;
@@ -63,6 +64,9 @@ fn with_host(host: &mut dyn Host, program: impl FnOnce(Python)) {
 }
 
 fn panic_in(case: &str) {
+    if case == "the wrong order" {
+        return crate::coroutines::suspend_two(true);
+    }
     let _lock = lock();
     if case == "a function that cannot unwind" {
         return drop_a_coroutine();
@@ -90,6 +94,7 @@ fn stops_the_process() {
         "the function",
         "the formatter",
         "a function that cannot unwind",
+        "the wrong order",
     ] {
         let output = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "panics::stops_the_process", "--nocapture"])
@@ -98,6 +103,13 @@ fn stops_the_process() {
             .unwrap();
         let text = String::from_utf8_lossy(&output.stderr);
         assert!(text.contains(&format!("in {case}")), "{text}");
-        assert_eq!(output.status.signal(), Some(6), "{case}: {text}");
+        // C stops the process with a trap, which is `SIGILL` or `SIGTRAP`. Rust uses `SIGABRT`.
+        let expected: &[i32] = if case == "the wrong order" {
+            &[4, 5]
+        } else {
+            &[6]
+        };
+        let signal = output.status.signal().unwrap_or(0);
+        assert!(expected.contains(&signal), "{case}: {signal}: {text}");
     }
 }
