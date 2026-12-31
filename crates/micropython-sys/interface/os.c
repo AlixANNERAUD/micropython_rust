@@ -1,6 +1,7 @@
 // The module `os`. It exists if a feature gives it a function, and each function exists with its
 // feature.
 #include "state.h"
+#include "py/mperrno.h"
 #include "py/objstr.h"
 #include "py/runtime.h"
 #include "py/smallint.h"
@@ -44,7 +45,9 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(os_getenv_obj, 1, 2, os_getenv);
 
 #if MICROPYTHON_FEATURE_FILES
 
-// The types of `stat`, as in `st_mode`.
+// The longest name of an entry of a directory, in bytes.
+#define NAME_SIZE (256)
+// The types of `stat` and `ilistdir`, as in `st_mode`.
 #define MODE_DIRECTORY (0x4000)
 #define MODE_FILE (0x8000)
 
@@ -82,6 +85,67 @@ static mp_obj_t os_stat(mp_obj_t path_in) {
     return mp_obj_new_tuple(MP_ARRAY_SIZE(items), items);
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(os_stat_obj, os_stat);
+
+// Read all entries of the directory and close it. With `details`, each item is `(name, type, 0)`, as
+// `ilistdir` of MicroPython gives it, and not only the name. The directory uses `file` and `file_open`, so the
+// outermost entry closes it after a stop, which runs no code of this function.
+static mp_obj_t list_directory(size_t count, const mp_obj_t *arguments, bool details) {
+    const char *path = ".";
+    size_t path_length = 1;
+    if (count > 0) {
+        path = mp_obj_str_get_data(arguments[0], &path_length);
+    }
+    mp_obj_t list = mp_obj_new_list(0, NULL);
+    // UPSTREAM(#10): a failed `import` can leave its file open.
+    micropython_close_file();
+    int32_t result;
+    do {
+        result = HOST(open_directory, (const uint8_t *)path, path_length, &micropython_state.file);
+    } while (micropython_wait_for_host(result));
+    check(result);
+    micropython_state.file_open = true;
+    nlr_buf_t nlr;
+    if (nlr_push(&nlr) != 0) {
+        micropython_close_file();
+        nlr_jump(nlr.ret_val);
+    }
+    uint8_t name[NAME_SIZE] = { 0 };
+    for (;;) {
+        int32_t kind = 0;
+        do {
+            result = HOST(next_entry, micropython_state.file, name, sizeof(name), &kind);
+        } while (micropython_wait_for_host(result));
+        // A directory can have no end, and no bytecode runs here.
+        micropython_poll();
+        if (result == 0) {
+            break;
+        }
+        check(result > (int32_t)sizeof(name) ? -MP_EIO : result);
+        mp_obj_t item = mp_obj_new_str((const char *)name, result);
+        if (details) {
+            mp_obj_t items[3] = { item, mode_object(kind), MP_OBJ_NEW_SMALL_INT(0) };
+            item = mp_obj_new_tuple(MP_ARRAY_SIZE(items), items);
+        }
+        mp_obj_list_append(list, item);
+    }
+    do {
+        result = HOST(close, micropython_state.file);
+    } while (micropython_wait_for_host(result));
+    micropython_state.file_open = false;
+    nlr_pop();
+    check(result);
+    return list;
+}
+
+static mp_obj_t os_listdir(size_t count, const mp_obj_t *arguments) {
+    return list_directory(count, arguments, false);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(os_listdir_obj, 0, 1, os_listdir);
+
+static mp_obj_t os_ilistdir(size_t count, const mp_obj_t *arguments) {
+    return mp_getiter(list_directory(count, arguments, true), NULL);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(os_ilistdir_obj, 0, 1, os_ilistdir);
 
 typedef int32_t (*path_function_t)(void *host, const uint8_t *path, size_t length);
 
@@ -136,6 +200,8 @@ static const mp_rom_map_elem_t os_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_getenv), MP_ROM_PTR(&os_getenv_obj) },
     #endif
     #if MICROPYTHON_FEATURE_FILES
+    { MP_ROM_QSTR(MP_QSTR_listdir), MP_ROM_PTR(&os_listdir_obj) },
+    { MP_ROM_QSTR(MP_QSTR_ilistdir), MP_ROM_PTR(&os_ilistdir_obj) },
     { MP_ROM_QSTR(MP_QSTR_stat), MP_ROM_PTR(&os_stat_obj) },
     { MP_ROM_QSTR(MP_QSTR_mkdir), MP_ROM_PTR(&os_mkdir_obj) },
     { MP_ROM_QSTR(MP_QSTR_remove), MP_ROM_PTR(&os_remove_obj) },

@@ -79,6 +79,14 @@ int32_t micropython_status(const char *path, size_t length, micropython_status_t
     return result;
 }
 
+// This function runs after an abort or an exception, so it does not wait for the host.
+void micropython_close_file(void) {
+    if (micropython_state.file_open) {
+        micropython_state.file_open = false;
+        HOST(close, micropython_state.file);
+    }
+}
+
 #endif
 
 #if MICROPYTHON_FEATURE_RANDOM
@@ -107,14 +115,6 @@ typedef struct {
     bool end;
     uint8_t data[FILE_BLOCK_SIZE];
 } file_reader_t;
-
-// This function runs after an abort or an exception, so it does not wait for the host.
-void micropython_close_file(void) {
-    if (micropython_state.file_open) {
-        micropython_state.file_open = false;
-        HOST(close, micropython_state.file);
-    }
-}
 
 // Read bytes into the free part of the block.
 static void read_block(file_reader_t *reader) {

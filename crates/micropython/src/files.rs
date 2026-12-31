@@ -28,8 +28,8 @@ use crate::object::slice;
 /// **Closing.** An open file belongs to one call of [`Interpreter::run`](crate::Interpreter::run).
 /// When this function returns, close all files that are still open: a script can forget to close a
 /// file, and a stop closes no file of a script. A file object of a script does not work in the next
-/// call of `run`, and does not call this trait. If a stop or an error ends an `import`, the
-/// interpreter calls [`close`](Files::close) one time only, also if the result is
+/// call of `run`, and does not call this trait. If a stop or an error ends an `import`, `os.listdir`
+/// or `os.ilistdir`, the interpreter calls [`close`](Files::close) one time only, also if the result is
 /// [`ErrorNumber::NOT_READY`].
 ///
 /// **Modes.** The interpreter calls [`read`](Files::read) only if [`OpenMode::read`] is true, and
@@ -89,6 +89,35 @@ pub trait Files {
         Ok(())
     }
 
+    /// Open a directory to read its entries, for `os.listdir` and `os.ilistdir`. Give a number for it,
+    /// which [`next_entry`](Files::next_entry) and then [`close`](Files::close) receive. The interpreter
+    /// reads all entries and closes the directory before the function of the script returns.
+    ///
+    /// A script can have open files at this time, and `close` receives both kinds of numbers. Give a
+    /// number that no open file has.
+    ///
+    /// The default gives [`ErrorNumber::NOT_SUPPORTED`].
+    fn open_directory(&mut self, path: &str) -> Result<FileNumber, ErrorNumber> {
+        let _ = path;
+        Err(ErrorNumber::NOT_SUPPORTED)
+    }
+
+    /// Write the name of the next entry of the directory to `name`, and give the length of the name and
+    /// the kind of the entry. `None` is the end. Do not give `.` and `..`.
+    ///
+    /// A name must be UTF-8 and not empty. `name` has 256 bytes. For a longer name, give an error, such as
+    /// 36 (`ENAMETOOLONG`): a length that is larger than `name` raises `OSError`.
+    ///
+    /// The default gives [`ErrorNumber::NOT_SUPPORTED`].
+    fn next_entry(
+        &mut self,
+        directory: FileNumber,
+        name: &mut [u8],
+    ) -> Result<Option<(usize, PathKind)>, ErrorNumber> {
+        let _ = (directory, name);
+        Err(ErrorNumber::NOT_SUPPORTED)
+    }
+
     /// Make a directory, for `os.mkdir`.
     ///
     /// The default gives [`ErrorNumber::READ_ONLY`].
@@ -123,7 +152,7 @@ pub trait Files {
     }
 }
 
-/// The number of an open file. The program selects it.
+/// The number of an open file or directory. The program selects it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FileNumber(pub u32);
 
@@ -368,6 +397,52 @@ pub(crate) extern "C" fn flush(pointer: *mut c_void, file: u32) -> i32 {
     number(files.and_then(|files| files.flush(FileNumber(file)).map(|()| 0)))
 }
 
+pub(crate) extern "C" fn open_directory(
+    pointer: *mut c_void,
+    path: *const u8,
+    length: usize,
+    directory: *mut u32,
+) -> i32 {
+    // SAFETY: The C code gives the pointer of `run`.
+    let files = unsafe { script_files(pointer) };
+    number(files.and_then(|files| {
+        // Read the path here: without the feature, the UTF-8 check would cost flash.
+        // SAFETY: The C code gives a path that is valid during the call.
+        let opened = files.open_directory(unsafe { path_text(path, length) }?)?;
+        // SAFETY: The C code gives a valid place for the number.
+        unsafe { *directory = opened.0 };
+        Ok(0)
+    }))
+}
+
+pub(crate) extern "C" fn next_entry(
+    pointer: *mut c_void,
+    directory: u32,
+    name: *mut u8,
+    length: usize,
+    kind: *mut i32,
+) -> i32 {
+    // SAFETY: The C code gives the pointer of `run`, and an initialized buffer that nothing else
+    // uses during the call.
+    let (files, name) = unsafe {
+        (
+            script_files(pointer),
+            core::slice::from_raw_parts_mut(name, length),
+        )
+    };
+    number(files.and_then(|files| {
+        let Some((count, found)) = files.next_entry(FileNumber(directory), name)? else {
+            return Ok(0);
+        };
+        // 0 is the end for the C code, which refuses a number that is larger than the buffer.
+        let count = i32::try_from(count).ok().filter(|&count| count > 0);
+        let count = count.ok_or(ErrorNumber::INPUT_OUTPUT)?;
+        // SAFETY: The C code gives a valid place for the kind.
+        unsafe { *kind = kind_number(found) };
+        Ok(count)
+    }))
+}
+
 /// Call a function that changes what one path refers to.
 ///
 /// # Safety
@@ -382,8 +457,7 @@ unsafe fn change(
     // SAFETY: The caller fulfils the conditions.
     let files = unsafe { script_files(pointer) };
     number(files.and_then(|files| {
-        // Read the path here: without the feature, the UTF-8 check would cost flash.
-        // SAFETY: The caller fulfils the conditions.
+        // SAFETY: The caller fulfils the conditions. `open_directory` has the reason for the place.
         function(files, unsafe { path_text(path, length) }?).map(|()| 0)
     }))
 }

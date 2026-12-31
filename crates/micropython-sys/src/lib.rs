@@ -155,6 +155,21 @@ pub struct Functions {
     ) -> i32,
     /// Send the written data to its destination.
     pub flush: extern "C" fn(host: *mut c_void, file: u32) -> i32,
+    /// Open a directory, and write its number. `close` closes it.
+    pub open_directory: extern "C" fn(
+        host: *mut c_void,
+        path: *const u8,
+        length: usize,
+        directory: *mut u32,
+    ) -> i32,
+    /// Write the next name and its kind. The result is the length of the name, or 0 at the end.
+    pub next_entry: extern "C" fn(
+        host: *mut c_void,
+        directory: u32,
+        name: *mut u8,
+        length: usize,
+        kind: *mut i32,
+    ) -> i32,
     /// Make a directory.
     pub create_directory: extern "C" fn(host: *mut c_void, path: *const u8, length: usize) -> i32,
     /// Remove a file.

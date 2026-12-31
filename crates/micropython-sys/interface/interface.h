@@ -90,7 +90,12 @@ typedef struct {
     // `seek` writes the new position.
     int32_t (*seek)(void *host, uint32_t file, int64_t offset, int32_t origin, uint64_t *position);
     int32_t (*flush)(void *host, uint32_t file);
-    // As the three functions above, only `files` calls the next four.
+    // As the three functions above, only `files` calls the next six. `open_directory` writes the number of
+    // the directory, and `close` closes it.
+    int32_t (*open_directory)(void *host, const uint8_t *path, size_t length, uint32_t *directory);
+    // `next_entry` writes a name and its `MICROPYTHON_PATH_*` constant, and returns the length of the name,
+    // or 0 at the end.
+    int32_t (*next_entry)(void *host, uint32_t directory, uint8_t *name, size_t length, int32_t *kind);
     int32_t (*create_directory)(void *host, const uint8_t *path, size_t length);
     int32_t (*remove_file)(void *host, const uint8_t *path, size_t length);
     int32_t (*remove_directory)(void *host, const uint8_t *path, size_t length);

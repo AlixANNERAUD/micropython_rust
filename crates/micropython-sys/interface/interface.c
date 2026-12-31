@@ -221,7 +221,7 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
     #endif
     if (outer_abort == NULL) {
         micropython_state.aborting = false;
-        #if MICROPY_ENABLE_EXTERNAL_IMPORT
+        #if MICROPY_ENABLE_EXTERNAL_IMPORT || MICROPYTHON_FEATURE_FILES
         micropython_close_file();
         #endif
     }

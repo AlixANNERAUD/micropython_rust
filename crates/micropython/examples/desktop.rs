@@ -5,7 +5,7 @@
 //! ```
 
 use std::collections::HashMap;
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, ReadDir};
 use std::io::{Read, Seek, Write};
 use std::mem::MaybeUninit;
 use std::process::ExitCode;
@@ -19,7 +19,8 @@ use micropython::{
 struct Desktop {
     start: Instant,
     files: HashMap<u32, File>,
-    /// The number of the last file that was opened.
+    directories: HashMap<u32, ReadDir>,
+    /// The number of the last file or directory that was opened.
     last: u32,
 }
 
@@ -109,6 +110,7 @@ impl Files for Desktop {
 
     fn close(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
         self.files.remove(&file.0);
+        self.directories.remove(&file.0);
         Ok(())
     }
 
@@ -127,6 +129,36 @@ impl Files for Desktop {
 
     fn flush(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
         self.file(file)?.flush().map_err(number)
+    }
+
+    fn open_directory(&mut self, path: &str) -> Result<FileNumber, ErrorNumber> {
+        let directory = std::fs::read_dir(path).map_err(number)?;
+        self.last += 1;
+        self.directories.insert(self.last, directory);
+        Ok(FileNumber(self.last))
+    }
+
+    fn next_entry(
+        &mut self,
+        directory: FileNumber,
+        name: &mut [u8],
+    ) -> Result<Option<(usize, PathKind)>, ErrorNumber> {
+        let directory = self.directories.get_mut(&directory.0);
+        let Some(entry) = directory.ok_or(ErrorNumber::INPUT_OUTPUT)?.next() else {
+            return Ok(None);
+        };
+        let entry = entry.map_err(number)?;
+        let text = entry.file_name().into_encoded_bytes();
+        let too_long = ErrorNumber(36); // `ENAMETOOLONG`
+        name.get_mut(..text.len())
+            .ok_or(too_long)?
+            .copy_from_slice(&text);
+        let kind = if entry.path().is_dir() {
+            PathKind::Directory
+        } else {
+            PathKind::File
+        };
+        Ok(Some((text.len(), kind)))
     }
 
     fn create_directory(&mut self, path: &str) -> Result<(), ErrorNumber> {
@@ -162,6 +194,7 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let mut host = Desktop {
         start: Instant::now(),
         files: HashMap::new(),
+        directories: HashMap::new(),
         last: 0,
     };
     let code = interpreter.run(&mut host, |python| {

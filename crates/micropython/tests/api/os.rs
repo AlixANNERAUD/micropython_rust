@@ -19,6 +19,8 @@ struct Tree {
     output: String,
     size: Option<u64>,
     modified: Option<u64>,
+    /// `next_entry` always gives this name and this length.
+    entry: Option<(&'static [u8], usize)>,
     /// This function always gives `NOT_READY`.
     waits: Option<&'static str>,
     /// This function gives the error 13.
@@ -58,6 +60,10 @@ impl Tree {
             return Err(ErrorNumber(13));
         }
         Ok(())
+    }
+
+    fn count(&self, name: &str) -> usize {
+        self.calls.iter().filter(|call| **call == name).count()
     }
 
     fn number(&mut self, items: Vec<(Vec<u8>, PathKind)>) -> FileNumber {
@@ -127,6 +133,44 @@ impl Files for Tree {
         self.open.remove(&file.0).expect("not open");
         Ok(())
     }
+    fn open_directory(&mut self, path: &str) -> Result<FileNumber, ErrorNumber> {
+        self.call("open_directory")?;
+        if self.kind(path)? == PathKind::File {
+            return Err(ErrorNumber(20));
+        }
+        let prefix = if path == "." {
+            String::new()
+        } else {
+            format!("{path}/")
+        };
+        // `pop` gives the entries in the order of the names.
+        let items = self.entries.iter().rev().filter_map(|(path, content)| {
+            let name = path.strip_prefix(&prefix)?;
+            let kind = content
+                .as_ref()
+                .map_or(PathKind::Directory, |_| PathKind::File);
+            (!name.contains('/')).then(|| (name.as_bytes().to_vec(), kind))
+        });
+        let items = items.collect();
+        Ok(self.number(items))
+    }
+    fn next_entry(
+        &mut self,
+        directory: FileNumber,
+        name: &mut [u8],
+    ) -> Result<Option<(usize, PathKind)>, ErrorNumber> {
+        self.call("next_entry")?;
+        assert_eq!(name.len(), 256);
+        if let Some((entry, length)) = self.entry {
+            name[..entry.len()].copy_from_slice(entry);
+            return Ok(Some((length, PathKind::File)));
+        }
+        let entry = self.open.get_mut(&directory.0).expect("not open").pop();
+        Ok(entry.map(|(entry, kind)| {
+            name[..entry.len()].copy_from_slice(&entry);
+            (entry.len(), kind)
+        }))
+    }
     fn create_directory(&mut self, path: &str) -> Result<(), ErrorNumber> {
         self.call("create_directory")?;
         if self.entries.contains_key(path) {
@@ -172,6 +216,29 @@ fn output(host: &mut Tree, script: &str) -> String {
     assert_eq!(run(host, script), "");
     assert!(host.open.is_empty(), "a directory stays open");
     std::mem::take(&mut host.output)
+}
+
+#[test]
+fn list() {
+    for late in [false, true] {
+        let host = &mut Tree {
+            late,
+            ..Tree::new()
+        };
+        let script = "print(os.listdir(), os.listdir('d'), os.listdir(b'd/e'))\n\
+                      print(list(os.ilistdir('d')), next(os.ilistdir())[0])";
+        assert_eq!(
+            output(host, script),
+            "['a.txt', 'd', 'm.py'] ['b', 'e'] []\n[('b', 32768, 0), ('e', 16384, 0)] a.txt\n"
+        );
+    }
+    // The listing does not use the file that the script opened.
+    let host = &mut Tree::new();
+    let script = "with open('a.txt') as f: print(os.listdir('d'), f.read())";
+    assert_eq!(output(host, script), "['b', 'e'] text\n");
+    host.entries
+        .insert(format!("d/e/{}", "n".repeat(256)), None);
+    assert_eq!(output(host, "print(len(os.listdir('d/e')[0]))"), "256\n");
 }
 
 #[test]
@@ -227,6 +294,8 @@ fn change() {
 fn errors() {
     let host = &mut Tree::new();
     for (call, expected) in [
+        ("listdir('no')", "OSError: 2"),
+        ("ilistdir('a.txt')", "OSError: 20"),
         ("stat('no')", "OSError: 2"),
         ("stat('\\ud800')", "OSError: 2"),
         ("remove('no')", "OSError: 2"),
@@ -234,6 +303,7 @@ fn errors() {
         ("rename('no', 'x')", "OSError: 2"),
         ("rename('a.txt', '\\ud800')", "OSError: 2"),
         ("mkdir('d')", "OSError: 17"),
+        ("listdir(1)", "TypeError"),
         ("stat()", "TypeError"),
         ("rename('a.txt')", "TypeError"),
     ] {
@@ -249,6 +319,8 @@ fn default_functions() {
     with(&mut TestHost::default(), |python| {
         python.execute("import os").unwrap();
         for (call, expected) in [
+            ("listdir()", "OSError: 95"),
+            ("ilistdir()", "OSError: 95"),
             ("mkdir('a')", "OSError: 30"),
             ("remove('a')", "OSError: 30"),
             ("rmdir('a')", "OSError: 30"),
@@ -260,10 +332,98 @@ fn default_functions() {
     });
 }
 
+/// A directory that opens, on a host without `next_entry`.
+#[test]
+fn default_next_entry() {
+    #[derive(Default)]
+    struct Closed(usize);
+    impl Host for Closed {
+        fn write(&mut self, _: &[u8]) {}
+        fn files(&mut self) -> Option<&mut dyn Files> {
+            Some(self)
+        }
+    }
+    impl Files for Closed {
+        fn status(&mut self, _: &str) -> Result<Status, ErrorNumber> {
+            Err(ErrorNumber::NOT_FOUND)
+        }
+        fn open(&mut self, _: &str, _: OpenMode) -> Result<FileNumber, ErrorNumber> {
+            Err(ErrorNumber::NOT_FOUND)
+        }
+        fn read(&mut self, _: FileNumber, _: &mut [u8]) -> Result<usize, ErrorNumber> {
+            Ok(0)
+        }
+        fn close(&mut self, _: FileNumber) -> Result<(), ErrorNumber> {
+            self.0 += 1;
+            Ok(())
+        }
+        fn open_directory(&mut self, _: &str) -> Result<FileNumber, ErrorNumber> {
+            Ok(FileNumber(1))
+        }
+    }
+    let _lock = lock();
+    let mut heap = heap(64 * 1024);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    let mut host = Closed::default();
+    let error = interpreter.run(&mut host, |python| {
+        let result = python.execute("import os\nos.listdir()");
+        result.unwrap_err().to_string()
+    });
+    assert_eq!((error.as_str(), host.0), ("OSError: 95", 1));
+}
+
+#[test]
+fn directory_is_closed_after_an_error() {
+    let entry = |name, length| Tree {
+        entry: Some((name, length)),
+        ..Tree::new()
+    };
+    let fails = |name| Tree {
+        fails: Some(name),
+        ..Tree::new()
+    };
+    for (mut host, expected, closes) in [
+        (entry(b"\xff", 1), "UnicodeError(", 1),
+        (entry(b"", 0), "OSError(5,", 1),
+        (entry(b"", 257), "OSError(5,", 1),
+        (entry(b"", usize::MAX), "OSError(5,", 1),
+        // The directory has no end.
+        (entry(b"x", 1), "MemoryError(", 1),
+        (fails("open_directory"), "OSError(13,", 0),
+        (fails("next_entry"), "OSError(13,", 1),
+        (fails("close"), "OSError(13,", 1),
+    ] {
+        // The directory is closed before the script gets the exception.
+        let script =
+            "try: os.listdir()\nexcept Exception as error:\n  os.stat('d')\n  print(repr(error))";
+        assert_eq!(run(&mut host, script), "", "{expected}");
+        assert!(host.output.starts_with(expected), "{}", host.output);
+        assert_eq!(host.count("close"), closes, "{expected}");
+        assert_eq!(host.calls[host.calls.len() - 2] == "close", closes == 1);
+        assert_eq!(host.open.len(), usize::from(host.fails == Some("close")));
+    }
+}
+
+/// A directory with no end does not prevent a stop.
+#[test]
+fn stop_in_a_long_directory() {
+    let mut host = Tree {
+        entry: Some((b"x", 1)),
+        polls_before_stop: Some(30),
+        ..Tree::new()
+    };
+    assert_eq!(run(&mut host, "os.listdir()"), Error::Abort.to_string());
+    assert_eq!((host.polls, host.count("close")), (31, 1));
+    assert!(host.open.is_empty());
+}
+
 #[test]
 fn stop_while_a_path_waits() {
     for (name, call) in [
         ("status", "stat('a.txt')"),
+        ("open_directory", "listdir()"),
+        ("next_entry", "listdir()"),
+        ("close", "listdir()"),
         ("create_directory", "mkdir('a')"),
         ("remove_file", "remove('a')"),
         ("remove_directory", "rmdir('a')"),
@@ -278,6 +438,37 @@ fn stop_while_a_path_waits() {
         let script = format!("try: os.{call}\nexcept: print('caught')");
         assert_eq!(run(&mut host, &script), Error::Abort.to_string(), "{name}");
         assert_eq!((host.polls, host.output.as_str()), (21, ""), "{name}");
-        assert_eq!(host.calls.last(), Some(&name));
+        assert_eq!(
+            host.calls.last() == Some(&"close"),
+            matches!(name, "next_entry" | "close")
+        );
+        assert_eq!(host.open.len(), usize::from(name == "close"), "{name}");
     }
+}
+
+/// The host gets no directory that the interpreter does not close, and no file of an `import`.
+#[test]
+fn full_heap() {
+    let mut host = Tree::new();
+    // Each error releases one object, so the function fails at each of its allocations. No object
+    // refers to another one: an old address in the stack can then keep only one object.
+    // A failed `import` must not lose its file when `listdir` opens a directory.
+    let import = if cfg!(feature = "import") {
+        "import m"
+    } else {
+        "pass"
+    };
+    let script = format!(
+        "held = [None] * 2000\ncount = lists = turns = 0\n\
+         try:\n  while True:\n    held[count] = [count]\n    count += 1\nexcept MemoryError: pass\n\
+         while turns < 60:\n  turns += 1\n  try: {import}\n  except MemoryError:\n    count -= 1\n    held[count] = None\n  \
+         try:\n    os.listdir('d')\n    lists += 1\n  except MemoryError:\n    count -= 1\n    held[count] = None\n\
+         held = None\nprint(lists > 0)"
+    );
+    assert_eq!(output(&mut host, &script), "True\n");
+    assert!(
+        host.count("open_directory") < 60 * 2 && host.count("close") > 0,
+        "the heap was never full"
+    );
+    assert!(host.count("open_directory") > 0);
 }

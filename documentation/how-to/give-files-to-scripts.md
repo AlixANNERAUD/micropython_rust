@@ -1,7 +1,7 @@
 # How to let a script open files
 
 A script can call `open`, and read and write the files that your program supplies. With the functions of the module
-`os`, it can also make, remove and rename them.
+`os`, it can also list, make, remove and rename them.
 
 Two rules apply to each script:
 
@@ -133,8 +133,15 @@ Each function of the module `os` calls one function of `Files`. Implement the on
 | In the script | Functions of `Files` | Without them |
 | --- | --- | --- |
 | `os.stat` | `status` | It is required |
+| `os.listdir`, `os.ilistdir` | `open_directory`, `next_entry`, `close` | `OSError` 95 |
 | `os.mkdir`, `os.rmdir` | `create_directory`, `remove_directory` | `OSError` 30 |
 | `os.remove`, `os.rename` | `remove_file`, `rename` | `OSError` 30 |
+
+`next_entry` writes one name to the buffer, and gives its length and `PathKind`. `None` is the end. Do not give `.` and
+`..`. `close` receives the numbers of files and of directories, so give each open one another number.
+
+The interpreter closes each directory before the function of the script returns, also after an error or a stop. A script
+cannot keep one open.
 
 ## 4. Close the files that stay open
 
@@ -144,7 +151,7 @@ After a stop or an exception, a script can leave files open. When `Interpreter::
 
 A script chooses each path and each mode. If your program opens files of a file system, check the path before you open
 it: see [how to import files](import-files.md#3-refuse-paths-that-the-script-must-not-read). Check also the paths of
-`status` and each function that changes a file. A script that can write can also fill the storage.
+`status`, `open_directory` and each function that changes a file. A script that can write can also fill the storage.
 The crate does not limit the size of a file.
 
 ## If a file is not ready
@@ -157,7 +164,7 @@ for a file thus does not prevent [a stop](stop-a-script.md).
 - `open` accepts the modes `r`, `w`, `a` and `x`, each with `b` and `+` if necessary.
 - `read`, `readinto`, `readline`, `readlines`, `write`, `seek`, `tell`, `flush`, `close`, `for` and `with` work. See
   [the differences from CPython](../reference/language.md#behaviour-that-differs).
-- `os.stat`, `os.mkdir`, `os.remove`, `os.rmdir` and `os.rename` work.
+- `os.listdir`, `os.ilistdir`, `os.stat`, `os.mkdir`, `os.remove`, `os.rmdir` and `os.rename` work.
 - An error of your functions raises `OSError` with its number.
 - The feature `import` uses the same trait, and also calls `status`.
 
