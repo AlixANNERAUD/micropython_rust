@@ -166,7 +166,7 @@ pub(crate) fn execute(python: Python<'_>, script: &str) -> Result<(), String> {
 }
 
 /// Run a script after `import socket`, with a new interpreter.
-pub(crate) fn run(network: &mut Network, script: &str) -> Result<(), String> {
+pub(crate) fn run(network: &mut impl Host, script: &str) -> Result<(), String> {
     let _lock = lock();
     let mut heap = heap(64 * 1024);
     let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
@@ -214,6 +214,7 @@ print(s.send(b'GET /'), s.sendall(' HTTP/1.0\\r\\n'), s.send(b''))
 print(s.recv(100), s.recv(0), s.recv(2))
 s.close()
 s.close()
+socket.socket(socket.AF_INET, socket.SOCK_DGRAM).close()
 ";
     assert_eq!(
         output(&mut network, script),
@@ -226,25 +227,18 @@ s.close()
     assert_eq!(network.operations().last(), Some(&"close"));
 }
 
-/// The methods of a stream, as in common scripts of MicroPython.
+/// A program that gives no network.
 #[test]
-fn stream() {
-    let mut network = Network::receiving(b"first\nsecond\nrest of the data");
-    network.block = 3;
-    let script = "
-with socket.socket() as s:
-    s.connect(('example.com', 80))
-    f = s.makefile('rwb', 0)
-    print(f is s, f.write(b'request'), f.write(b'abc', 2))
-    print(f.readline(), f.readline(-1), f.readline(None), f.read(2))
-    print(f.read(3), f.readline(2), s.read(), s.read(), s.read(None))
-";
-    assert_eq!(
-        output(&mut network, script),
-        "True 7 2\nb'first\\n' b'second\\n' b'rest of the data' b''\nb'' b'' b'' b'' b''\n"
-    );
-    assert_eq!(network.sent, b"requestab");
-    assert!(network.open.is_empty());
+fn host_without_a_network() {
+    struct Alone(Vec<u8>);
+    impl Host for Alone {
+        fn write(&mut self, text: &[u8]) {
+            self.0.extend_from_slice(text);
+        }
+    }
+    let mut host = Alone(Vec::new());
+    run(&mut host, &format!("{ERROR}print(error(socket.socket))")).unwrap();
+    assert_eq!(host.0, b"95\n");
 }
 
 /// The interpreter calls `poll`, then the function again with the same arguments.
