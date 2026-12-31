@@ -335,6 +335,77 @@ asyncio.run(main())
     assert!(host.slept < 100_000, "{}", host.slept);
 }
 
+/// A cancel from another task must have its effect when it comes near the end of the time.
+#[test]
+fn cancel_and_timeout() {
+    let script = "
+async def slow():
+    try:
+        await asyncio.sleep(100)
+    except asyncio.CancelledError:
+        await asyncio.sleep_ms(50)
+        raise
+async def outcome(awaitable):
+    try:
+        return await awaitable
+    except asyncio.CancelledError:
+        return 'cancelled'
+    except asyncio.TimeoutError:
+        return 'timeout'
+async def main():
+    # Before the end of the time, at this moment, and in the clean-up.
+    for milliseconds in (8, 10, 12):
+        task = asyncio.create_task(asyncio.wait_for_ms(slow(), 10))
+        await asyncio.sleep_ms(milliseconds)
+        task.cancel()
+        print(await outcome(task))
+    for inner, outer in ((10, 10), (10, 20), (20, 10)):
+        print(await outcome(asyncio.wait_for_ms(asyncio.wait_for_ms(slow(), inner), outer)))
+    # `wait_for` gives the lock to its caller, or nobody has it.
+    lock = asyncio.Lock()
+    await lock.acquire()
+    task = asyncio.create_task(asyncio.wait_for_ms(lock.acquire(), 50))
+    await asyncio.sleep_ms(1)
+    lock.release()
+    await asyncio.sleep_ms(0)
+    task.cancel()
+    assert lock.locked() == (await outcome(task) is True)
+asyncio.run(main())
+";
+    assert_eq!(
+        check(script),
+        "cancelled\ncancelled\ncancelled\ntimeout\ntimeout\ntimeout\n"
+    );
+}
+
+/// The cancel of a task that waits for its own lock must not release the lock.
+#[test]
+fn lock_that_the_task_holds() {
+    let script = "
+async def twice(lock):
+    async with lock:
+        try:
+            await lock.acquire()
+        except asyncio.CancelledError:
+            await asyncio.sleep_ms(5)
+            print('out a')
+async def use(lock, name):
+    async with lock:
+        print('in', name)
+        await asyncio.sleep_ms(5)
+        print('out', name)
+async def main():
+    lock = asyncio.Lock()
+    tasks = [asyncio.create_task(task) for task in (twice(lock), use(lock, 'b'), use(lock, 'c'))]
+    await asyncio.sleep_ms(1)
+    tasks[0].cancel()
+    await asyncio.gather(*tasks)
+    assert not lock.locked()
+asyncio.run(main())
+";
+    assert_eq!(check(script), "out a\nin b\nout b\nin c\nout c\n");
+}
+
 /// MicroPython waits without end here.
 #[test]
 fn all_tasks_wait() {
