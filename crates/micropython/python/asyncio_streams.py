@@ -105,6 +105,14 @@ class Stream:
         while await _wait(self._send):
             pass
 
+    # The next three names are for libraries of MicroPython.
+    async def awrite(self, data):
+        self.write(data)
+        await self.drain()
+
+    awritestr = awrite
+    aclose = wait_closed
+
 
 # One class reads and writes, to save flash.
 StreamReader = StreamWriter = Stream
@@ -121,10 +129,10 @@ async def open_connection(host, port):
                 raise
         # Without data, `send` says if the connection is there.
         await _wait(s.send, b"")
+        return stream, stream
     except BaseException:
         s.close()
         raise
-    return stream, stream
 
 
 class Server:
@@ -150,15 +158,18 @@ class Server:
 async def _serve(s, callback):
     try:
         while True:
+            connection = None
             try:
                 connection, address = await _wait(s.accept)
-            except OSError as error:
-                if error.errno == 9:  # EBADF
-                    return
-                await sleep_ms(16)
-            else:
                 stream = Stream(connection, {"peername": address})
                 create_task(callback(stream, stream))
+            except (OSError, MemoryError) as error:
+                # A full heap loses one connection, not the server.
+                if connection:
+                    connection.close()
+                elif isinstance(error, OSError) and error.errno == 9:  # EBADF
+                    return
+                await sleep_ms(16)
     finally:
         s.close()
 
