@@ -80,6 +80,11 @@
 #define MICROPY_PY_BUILTINS_BYTES_HEX (MICROPYTHON_FEATURE_BINASCII)
 // For `binascii.crc32` only: the build has no `moddeflate.c`.
 #define MICROPY_PY_DEFLATE (MICROPYTHON_FEATURE_BINASCII)
+// SHA-1 and MD5 need a library that the build does not have.
+#define MICROPY_PY_HASHLIB (MICROPYTHON_FEATURE_HASHLIB)
+#define MICROPY_PY_HASHLIB_SHA1 (0)
+#define MICROPY_PY_HASHLIB_MD5 (0)
+#define MICROPY_PY_HEAPQ (MICROPYTHON_FEATURE_HEAPQ)
 #ifndef MICROPY_PY_BUILTINS_SLICE
 // The build script sets it for `vm.c` with the feature `bytecode`. See `bytecode.c`.
 #define MICROPY_PY_BUILTINS_SLICE (MICROPYTHON_FEATURE_EXTENDED_LANGUAGE)

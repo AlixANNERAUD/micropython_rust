@@ -10,8 +10,8 @@ authors. It is a Git submodule: the official MicroPython repository
 not change its files. They keep their own licenses.
 
 The package of the micropython-sys crate contains a part of these files: files of
-py/, extmod/, lib/libm/ and shared/readline/, and the file LICENSE. The items 1
-to 4 below are for this part. The submodule has other files with other licenses.
+py/, extmod/, lib/crypto-algorithms/, lib/libm/ and shared/readline/, and the file
+LICENSE. The items 1 to 4 and 7 below are for this part. The submodule has other files with other licenses.
 
 The package of the micropython crate contains python/asyncio.py,
 python/asyncio_streams.py and their compiled forms (.mpy). This project made
@@ -106,3 +106,9 @@ both from files of extmod/asyncio/ of MicroPython (item 5).
 
    Copyright (c) 2013, 2014 Damien P. George
    Copyright (c) 2014-2018 Paul Sokolovsky
+
+
+7. SHA-256 (lib/crypto-algorithms/)
+   https://github.com/B-Con/crypto-algorithms
+
+   Author: Brad Conte. The author released this code into the public domain.

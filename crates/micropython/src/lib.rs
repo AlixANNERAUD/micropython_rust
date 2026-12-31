@@ -97,6 +97,8 @@
 //! | `asyncio` | Module `asyncio`: tasks of a script, with streams if `socket` is on. It enables `bytecode`, `extended-language` and `time` |
 //! | `array` | Module `array` and `memoryview` |
 //! | `binascii` | Module `binascii` |
+//! | `hashlib` | Module `hashlib`, with `sha256` only |
+//! | `heapq` | Module `heapq` |
 //! | `interactive` | `Python::needs_more_lines` and `Python::execute_interactive`, for a Python prompt |
 //! | `socket` | Module `socket`, with the network of [`Host::sockets`] |
 //!
