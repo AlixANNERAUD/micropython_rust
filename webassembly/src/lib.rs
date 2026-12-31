@@ -174,7 +174,8 @@ fn after_abort() {
 /// An interrupt at different places of nested activations. The objects that the script keeps are correct.
 fn interrupted() {
     let interrupt_after = |polls: usize| {
-        let mut heap = vec![MaybeUninit::uninit(); 64 * 1024];
+        // The garbage of a call that waits stays. With 64 KB, some builds get a `MemoryError`.
+        let mut heap = vec![MaybeUninit::uninit(); 84 * 1024];
         assert_eq!(start(&mut heap), OK);
         let mut host = Host {
             interrupts: polls..polls + 1,
