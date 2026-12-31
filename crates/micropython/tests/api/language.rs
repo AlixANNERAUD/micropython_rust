@@ -80,3 +80,31 @@ fn named_expressions() {
         python.execute(source).unwrap();
     });
 }
+
+/// UPSTREAM(#97): the compiler keeps the iterable on the value stack in the `else` block. A
+/// jump to the loop around it left the iterable there, and the stack then left its frame.
+#[test]
+fn jump_in_the_else_of_async_for() {
+    let class = "class Empty:\n def __aiter__(self): return self\n async def __anext__(self): raise StopAsyncIteration\n\
+                 def run(task):\n try: task.send(None)\n except StopIteration as stop: return stop.value\n";
+    for outer in ["for i in range(100)", "while True"] {
+        for jump in ["break", "continue", "if i: break"] {
+            let script = format!(
+                "{class}async def f():\n i = 0\n {outer}:\n  async for v in Empty(): pass\n  else: {jump}\n return 1\nrun(f())"
+            );
+            with(&mut TestHost::default(), |python| {
+                let error = python.execute(&script).unwrap_err();
+                assert!(error.is(micropython::ExceptionKind::SyntaxError), "{error}");
+            });
+        }
+    }
+    // The loop around it still has its jumps before and after, and an inner loop has its own.
+    let script = format!(
+        "{class}async def f():\n total = 0\n for i in range(100):\n  if i == 1: continue\n  async for v in Empty(): break\n  \
+         else:\n   for j in range(5):\n    if j == 2: break\n    total += 1\n  if i == 5: break\n return total\n\
+         assert run(f()) == 10"
+    );
+    with(&mut TestHost::default(), |python| {
+        python.execute(&script).unwrap()
+    });
+}
