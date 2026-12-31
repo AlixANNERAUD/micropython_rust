@@ -559,18 +559,75 @@ fn recursion_gives_an_error(heap: &mut Heap) -> Check {
     })
 }
 
-fn caught_error_frees_the_memory(heap: &mut Heap) -> Check {
-    for size in (8 * 1024..16 * 1024).step_by(520) {
-        with(&mut heap[..size], &mut Console::new(), |python| {
-            ok!(python.execute("def fill():\n    a = []\n    while True: a.append([a])"));
-            for _ in 0..3 {
-                ok!(python.execute(
-                    "for i in range(3):\n    try: fill()\n    except MemoryError: pass\n    \
-                     for j in range(2): pass\nb = [0] * 100"
-                ));
+/// Write addresses of the heap to the free part of the stack, as earlier calls do. A word that a
+/// later function does not write then always keeps an object alive, and not only with bad luck.
+#[inline(never)]
+fn write_stack(heap: &Heap) {
+    let mut words = [0; 2048];
+    for (word, block) in words.iter_mut().zip(heap.chunks_exact(16).cycle()) {
+        *word = block.as_ptr().addr();
+    }
+    black_box(&words);
+}
+
+/// Run the scripts with heaps of many sizes. `WORDS` moves the frames in the stack. `held` has addresses
+/// of the heap, as an old word in a frame of the program can have. The collector must not read it. The
+/// result is the number of failures.
+#[inline(never)]
+fn fill_and_continue<const WORDS: usize>(heap: &mut Heap, scripts: [&str; 2]) -> u32 {
+    let space = black_box([0u32; WORDS]);
+    let mut held = [0; 256];
+    for (word, block) in held.iter_mut().zip(heap.chunks_exact(32)) {
+        *word = block.as_ptr().addr();
+    }
+    black_box(&held);
+    write_stack(heap);
+    let mut failures = 0;
+    for size in (8 * 1024..16 * 1024).step_by(520 + 16 * WORDS) {
+        let result = with(&mut heap[..size], &mut Console::new(), |python| {
+            ok!(python.execute(scripts[0]));
+            for _ in 0..2 {
+                ok!(python.execute(scripts[1]));
+                if let Some(function) = ok!(python.global("attempt")) {
+                    ok!(function.call(&[]));
+                }
             }
             Ok(())
-        })?;
+        });
+        failures += u32::from(result.is_err());
+    }
+    black_box((&space, &held));
+    failures
+}
+
+/// `fill` calls itself first: the old addresses are then deeper in the stack. `make` reaches them.
+const FILL: &str = "
+def fill(depth):
+    if depth: fill(depth - 1)
+    a = []
+    while True: a.append([a])
+def make(depth): return make(depth - 1) if depth else [0] * 100
+";
+
+fn caught_error_frees_the_memory(heap: &mut Heap) -> Check {
+    for script in [
+        "for i in range(3):\n    try: fill(0)\n    except MemoryError: pass\nb = [0] * 100",
+        "for i in range(3):\n    try: fill(6)\n    except MemoryError: pass\n    make(5)",
+        "import nest\nfor i in range(3):\n    try: nest.call(lambda: fill(3))\n    \
+         except MemoryError: pass\n    make(5)",
+        "def attempt():\n    for i in range(3):\n        try: fill(0)\n        \
+         except MemoryError: pass\n    return [0] * 100",
+    ] {
+        let failures = [
+            fill_and_continue::<0>(heap, [FILL, script]),
+            fill_and_continue::<1>(heap, [FILL, script]),
+            fill_and_continue::<2>(heap, [FILL, script]),
+            fill_and_continue::<7>(heap, [FILL, script]),
+        ];
+        if failures != [0; 4] {
+            println!("{failures:?} failures: {script}");
+            return Err(line!());
+        }
     }
     Ok(())
 }
