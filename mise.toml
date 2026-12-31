@@ -38,7 +38,7 @@ CC_wasm32_wasip1 = "clang"
 [vars]
 # Each feature of the crates, without `collect-always`, which is for tests only
 # and makes each allocation collect. Do not use `--all-features` for tests.
-features = "import,files,float,big-integers,json,math,time,sys,input,extended-language,extended-methods,random,environment,dynamic-modules,bytecode,struct,collections,asyncio"
+features = "import,files,float,big-integers,json,math,time,sys,input,extended-language,extended-methods,random,environment,dynamic-modules,bytecode,struct,collections,asyncio,array,binascii"
 webassembly = "target/wasm32-unknown-unknown/release/micropython_webassembly.wasm"
 # The tests of the crates, as programs for `wasm32-wasip1`. `webassembly/page/suite.js` runs them.
 webassembly_suite = "--release --target wasm32-wasip1 --manifest-path ../Cargo.toml -p micropython -p micropython-sys --test api --test interface"

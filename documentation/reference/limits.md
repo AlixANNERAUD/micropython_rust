@@ -27,6 +27,7 @@
 | Time of `asyncio.sleep` and `asyncio.wait_for` | Less than 2^29 milliseconds (about 6 days) on a 32-bit target. A longer time raises `OverflowError` |
 | Tasks of `asyncio` | No limit in the crate. Each wait looks at the waiting tasks, so use tens of tasks, not thousands |
 | Size of a format of `struct` | At most the size of the heap. A larger one raises `ValueError` |
+| Items of an `array`, a `memoryview` or a `bytearray` with slices, with the feature `array` on a 32-bit target | At most 16,777,215. A slice of a longer one raises `OverflowError` |
 | Maximum length of a `deque` | At most the size of the heap divided by the size of a pointer. A larger one raises `MemoryError`, or `OverflowError` if it does not fit in a machine word |
 
 A stack limit that is not much larger than the margin gives `SetupError::StackTooSmall`, `Error::Stack` or

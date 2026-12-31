@@ -38,6 +38,8 @@ features = [
     "struct",
     "collections",
     "asyncio",
+    "array",
+    "binascii",
 ]
 
 [profile.release]

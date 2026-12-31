@@ -95,6 +95,8 @@
 //! | `struct` | Module `struct` |
 //! | `collections` | Module `collections`: `namedtuple`, `deque` and `OrderedDict` |
 //! | `asyncio` | Module `asyncio`: tasks of a script. It enables `bytecode`, `extended-language` and `time` |
+//! | `array` | Module `array` and `memoryview` |
+//! | `binascii` | Module `binascii` |
 //!
 //! # Guides
 //!

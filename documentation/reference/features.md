@@ -10,7 +10,7 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | `files` | The function `open`, the object of an open file, the module `io`, and the module `os` with its functions for files and directories | 6,132 |
 | `float` | `float` in single precision, and the `/` operator | 6,768 |
 | `big-integers` | Integers of any size | 5,068 |
-| `extended-language` | Slices, f-strings, `%` with strings, `bytearray`, `async`, `await` and `:=` | 7,060 |
+| `extended-language` | Slices, f-strings, `%` with strings, `bytearray`, `async`, `await` and `:=` | 7,144 |
 | `extended-methods` | More methods of `str` and `bytes`, the operator methods of a class, `__setattr__`, `__delattr__` and `NotImplemented`: see [the language page](language.md) | 2,804 |
 | `json` | The module `json`, and with it the module `io` | 3,892 |
 | `math` | The module `math`. It enables `float`, and the size includes `float` | 13,912 |
@@ -24,6 +24,8 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | `struct` | The module `struct` | 2,116 |
 | `collections` | The module `collections`: `namedtuple`, `deque` and `OrderedDict` | 2,112 |
 | `asyncio` | The module `asyncio`: see [how to run several tasks](../how-to/run-several-tasks.md). It enables `bytecode`, `extended-language` and `time`, and the size includes them. It also needs 12 bytes of static RAM | 14,078 |
+| `array` | The module `array` and `memoryview`. With `extended-language` also slice assignment. With both features, `array` adds 1,316 bytes to `extended-language` | 2,548 |
+| `binascii` | The module `binascii`: hexadecimal, base 64 and CRC-32 | 1,292 |
 
 The sizes of two features together can be smaller than their sum, because some of them use the same code. For example,
 `import`, `files`, `environment` and `dynamic-modules` all contain the check of UTF-8 text.

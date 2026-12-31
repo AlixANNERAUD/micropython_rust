@@ -145,7 +145,7 @@ methods (`__get__`, `__set__`).
 ## Built-in names
 
 Missing in each configuration: `aiter`, `anext`, `ascii`, `breakpoint`, `compile`, `complex`, `dir`, `exit`,
-`format`, `frozenset`, `help`, `memoryview`, `quit`, `vars`, `RecursionError`,
+`format`, `frozenset`, `help`, `quit`, `vars`, `RecursionError`,
 `UnboundLocalError`, `ModuleNotFoundError`, `SystemError`, `ReferenceError`, `BufferError`, `FloatingPointError`,
 `TabError`, `IOError`, `EnvironmentError`, `ExceptionGroup`, `BaseExceptionGroup`, `PythonFinalizationError`, the
 subclasses of `UnicodeError`, the subclasses of `OSError` such as `FileNotFoundError`, and the warnings.
@@ -157,6 +157,7 @@ Missing without a feature:
 | `float` | `float` |
 | `input` | `input` |
 | `bytearray`, `slice`, `StopAsyncIteration` | `extended-language` |
+| `memoryview` | `array` |
 | `open` | `files`. With `json` and without `files`, it exists but always raises `OSError` |
 | `delattr`, `NotImplemented` | `extended-methods` |
 
@@ -171,8 +172,8 @@ argument of `enumerate`.
 | Type | Methods that are missing |
 | --- | --- |
 | `str` | `capitalize`, `casefold`, `center`, `expandtabs`, `format_map`, `ljust`, `maketrans`, `removeprefix`, `removesuffix`, `rjust`, `swapcase`, `title`, `translate`, `zfill`, and the tests other than `isalpha`, `isdigit`, `islower`, `isspace`, `isupper`. Without `extended-methods` also `count`, `encode`, `partition`, `rpartition` and `splitlines` |
-| `bytes` | `hex`, `fromhex`, and the methods of the `str` list. Without `extended-methods` also `decode`: use `str(data, 'utf-8')` and `bytes(text, 'utf-8')` |
-| `bytearray` | The same as `bytes`. Of the methods that change the data, only `append` and `extend` exist |
+| `bytes` | `hex` and `fromhex` (they exist with `binascii` and `extended-methods` together), and the methods of the `str` list. Without `extended-methods` also `decode`: use `str(data, 'utf-8')` and `bytes(text, 'utf-8')` |
+| `bytearray` | The same as `bytes`, but `binascii` alone adds `hex` and `fromhex`. Of the methods that change the data, only `append` and `extend` exist |
 | `int` | All except `from_bytes` and `to_bytes` |
 | `float` | All |
 | `dict` | `fromkeys` |
@@ -190,6 +191,8 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), also th
 | Module | Feature | Content |
 | --- | --- | --- |
 | `asyncio` | `asyncio` | `run`, `create_task`, `current_task`, `sleep`, `sleep_ms`, `gather`, `wait_for`, `wait_for_ms`, `Event`, `Lock`, `CancelledError`, `TimeoutError` |
+| `array` | `array` | `array`. The feature also adds the built-in name `memoryview` |
+| `binascii` | `binascii` | `a2b_base64`, `b2a_base64`, `crc32`, `hexlify`, `unhexlify` |
 | `collections` | `collections` | `deque`, `namedtuple`, `OrderedDict` |
 | `json` | `json` | `dump`, `dumps`, `load`, `loads` |
 | `io` | `json` or `files` | `BytesIO`, `StringIO`, `open` |
@@ -200,7 +203,7 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), also th
 | `struct` | `struct` | `calcsize`, `pack`, `pack_into`, `unpack`, `unpack_from` |
 | `sys` | `sys` | `argv`, `byteorder`, `exit`, `implementation`, `path`, `print_exception`, `version`, `version_info`. There is no `stdin`, `stdout`, `stderr`, `modules` or `platform` |
 
-No other module of CPython or MicroPython exists. There is no `re`, `array` or `gc`, and no module for
+No other module of CPython or MicroPython exists. There is no `re` or `gc`, and no module for
 hardware such as `machine`. A script cannot use a package with compiled extensions, such as
 NumPy.
 
@@ -266,7 +269,31 @@ The module `struct` differs from CPython:
 - A number must not be an instance of a class, also not of a subclass of `int` or `float`: `TypeError`. This also
   applies to the offset.
 - A format whose bytes do not fit in the heap raises `ValueError`.
-- `pack_into` needs a `bytearray` (feature `extended-language`).
+- `pack_into` needs a `bytearray` (feature `extended-language`), or an `array` or a `memoryview` (feature `array`).
+
+`bytearray`, `array` and `memoryview` differ from CPython:
+
+- The type codes are `b`, `B`, `h`, `H`, `i`, `I`, `l`, `L`, `q`, `Q`, `f` and `d`. An array with `q` or `Q` needs
+  `big-integers`, and one with `f` or `d` needs `float`. Without the feature, it keeps no value and each item reads 0.
+- An item that is too large loses its high bits, with no `OverflowError`.
+- An item must not be an instance of a class, also not of a subclass of `int` or `float`: `TypeError`.
+- An array has `append`, `extend`, `+`, `+=`, comparisons, `len`, an index and iteration. There is no `del`, `insert`,
+  `pop`, `tolist`, `typecode` or `itemsize`, and `in` does not search for a number. A comparison of two arrays with
+  different type codes, or with `f` or `d`, raises `NotImplementedError`.
+- Slices need `extended-language`, and they have no step. A slice assignment also needs the feature `array`. It takes
+  a `bytearray`, an `array` or a `memoryview` with items of the same size, or `bytes` for items of one byte. If the
+  value is a view of the array that changes, the result can differ from CPython.
+- A `memoryview` has an index, slices, `len`, iteration and, with `binascii`, `hex`. There is no `cast`, `tolist`,
+  `format` or `itemsize`. It also takes a `str`.
+- A view does not prevent the growth of its array, and there is no `BufferError`. After the growth, the view can keep
+  the old items: a change of the one then does not show in the other. A view also keeps its length when a slice
+  assignment makes the array shorter.
+
+The module `binascii` differs from CPython:
+
+- An error raises `ValueError` or `TypeError`. There is no `binascii.Error`.
+- `b2a_base64` takes the keyword argument `newline`. `a2b_base64` takes no keyword argument.
+- `hexlify` takes a `str` as separator and uses its first character only. It has no number of bytes for each group.
 
 `bytearray` differs from CPython:
 
