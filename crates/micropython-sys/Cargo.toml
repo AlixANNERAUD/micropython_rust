@@ -74,6 +74,7 @@ collections = []
 asyncio = ["bytecode", "extended-language", "time"]
 array = []
 binascii = []
+interactive = []
 # For the tests only: a garbage collection at each allocation, and a small limit of names.
 collect-always = []
 

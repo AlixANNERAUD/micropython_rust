@@ -33,6 +33,7 @@ all = [
     "asyncio",
     "array",
     "binascii",
+    "interactive",
 ]
 import = ["micropython/import"]
 files = ["micropython/files"]
@@ -54,6 +55,7 @@ collections = ["micropython/collections"]
 asyncio = ["bytecode", "extended-language", "time", "micropython/asyncio"]
 array = ["micropython/array"]
 binascii = ["micropython/binascii"]
+interactive = ["micropython/interactive"]
 
 [dependencies]
 micropython = { path = "../crates/micropython" }

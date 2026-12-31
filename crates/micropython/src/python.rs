@@ -53,6 +53,48 @@ impl<'python> Python<'python> {
         self.run_source(source, true).map(required)
     }
 
+    /// Whether `source` is the start of a statement that needs more lines: a block such as `if`, an
+    /// open bracket, a text with three quotes, or a `\` at the end. A Python prompt then asks for the
+    /// next line.
+    ///
+    /// Join the lines with `\n`, and add no `\n` at the end. A block ends with an empty line, so the
+    /// text then ends with `\n`. The check does not parse the text, and it does not know comments.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Memory`], [`Error::Stack`] or [`Error::Abort`].
+    #[cfg(feature = "interactive")]
+    pub fn needs_more_lines(self, source: &str) -> Result<bool, Error<'python>> {
+        // SAFETY: The text is valid during the call.
+        unsafe {
+            self.outcome(|result| {
+                sys::micropython_needs_more_lines(source.as_ptr(), source.len(), result)
+            })
+        }
+        .map(|more| more.is_some())
+    }
+
+    /// Run one statement in the module `__main__`, as a Python prompt does: the value of an
+    /// expression goes to [`Host::write`](crate::Host::write) as `repr` and a new line, if it is not
+    /// `None`. A text with no statement does nothing.
+    ///
+    /// The script can replace the function that writes the value: the name is `__repl_print__`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Python::execute`]. A text with two statements on two lines gives `SyntaxError`, and
+    /// none of them runs.
+    #[cfg(feature = "interactive")]
+    pub fn execute_interactive(self, source: &str) -> Result<(), Error<'python>> {
+        // SAFETY: The text is valid during the call.
+        unsafe {
+            self.outcome(|result| {
+                sys::micropython_run_statement(source.as_ptr(), source.len(), result)
+            })
+        }
+        .map(drop)
+    }
+
     fn run_source(
         self,
         source: &str,
