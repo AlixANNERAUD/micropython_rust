@@ -45,7 +45,7 @@ pub enum ExceptionKind {
 ///
 /// This is the innermost line of the script at which the exception was raised. If the script catches an
 /// exception and raises the same object again, the place is that of the first raise. When the program
-/// gets the error, the object loses its place, so a later raise gives a new one.
+/// gets the error, the object loses its place. A later `raise` with this object then gives a new one.
 ///
 /// Each part is `None` if it is not known:
 ///

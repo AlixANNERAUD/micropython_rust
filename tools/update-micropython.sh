@@ -52,9 +52,9 @@ hashes in $0."
 # `build.rs` gives new names to these functions in `py/vm.c` and `py/obj.c`. The parser and the compiler
 # call them for a new exception, which has no place outside the heap.
 check_tracebacks() {
-  files="$(cd "$submodule" && grep -rlE 'mp_obj_exception_(add|get)_traceback' --include='*.c' \
-    py extmod shared | sort | tr '\n' ' ')"
-  [ "$files" = "py/compile.c py/obj.c py/objexcept.c py/parse.c py/parsenum.c py/vm.c " ] ||
+  files="$(cd "$submodule" && grep -rlE 'mp_obj_exception_(add|get)_traceback' --include='*.[ch]' \
+    py extmod shared | LC_ALL=C sort | tr '\n' ' ')"
+  [ "$files" = "py/compile.c py/obj.c py/obj.h py/objexcept.c py/parse.c py/parsenum.c py/vm.c " ] ||
     fail "These files use the traceback of an exception: $files
 Read \`micropython_add_traceback\` in crates/micropython-sys/interface/interface.c. If a file uses an exception
 that a script can raise, add the file to \`tracebacks\` in build.rs. Then write the new list in $0."

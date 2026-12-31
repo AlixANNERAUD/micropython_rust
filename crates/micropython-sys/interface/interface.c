@@ -84,7 +84,7 @@ static int32_t exception_status(mp_obj_t exception) {
 // is not in use here, because it does not know its owner: with two exceptions, the first one gets the
 // place of the second one. `memory_place` is smaller and has an owner. The traceback of the exception
 // refers to it, as to a traceback of one entry in the heap. A new exception has no traceback, and
-// `exception.__traceback__ = None` sets the length to 0.
+// `exception.__traceback__ = None` sets the length to 0, but not for an instance of a subclass.
 //
 // An exception that lost `memory_place` to another one gets no other place, also when memory is free,
 // until its traceback is removed. This is rare, and a correction needs more flash.
