@@ -17,6 +17,7 @@ The API reference is on [docs.rs](https://docs.rs/micropython). These pages add 
 - [Load Rust modules on demand](how-to/load-modules-on-demand.md)
 - [Run a module as bytecode](how-to/run-bytecode.md)
 - [Stop or interrupt a script, or run other tasks](how-to/stop-a-script.md)
+- [Run several tasks in a script](how-to/run-several-tasks.md)
 - [Handle errors](how-to/handle-errors.md)
 - [Choose the heap and the stack](how-to/choose-heap-and-stack.md)
 - [Recover a lost interpreter](how-to/recover-a-lost-interpreter.md)

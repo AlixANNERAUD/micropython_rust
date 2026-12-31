@@ -204,6 +204,42 @@ No other module of CPython or MicroPython exists. There is no `re`, `array` or `
 hardware such as `machine`. A script cannot use a package with compiled extensions, such as
 NumPy.
 
+### The module `asyncio`
+
+The module is a short form of the `asyncio` of MicroPython, in one Python file of the crate. See
+[how to run several tasks](../how-to/run-several-tasks.md). It needs a `Host::monotonic` that moves.
+
+It differs from CPython:
+
+- A task has only `cancel` and `done`. There is no `result`, `exception`, `add_done_callback` or name. `await` the task to
+  get its result.
+- An `Event` has `set`, `clear`, `is_set` and `wait`. A `Lock` has `acquire`, `release`, `locked` and `async with`.
+- There is no `Queue`, `Semaphore`, `TaskGroup`, `timeout`, `to_thread`, event loop object or stream.
+- `TimeoutError` is `asyncio.TimeoutError`. There is no built-in `TimeoutError`.
+- `run` raises `RuntimeError` if all tasks wait for each other or for an event that no task can set. `await` of a task
+  that waits for the current task raises it too.
+- When `run` ends, the tasks that did not end stop. Their `finally` blocks do not run. CPython cancels them.
+- An `Event` or a `Lock` keeps the tasks of an earlier `run` that wait for it. Make them in the coroutine of `run`.
+- A task cannot cancel itself: `RuntimeError`.
+- If no task awaits a task before the turn after its exception, the module prints `Task exception wasn't retrieved:` and
+  the exception on the output of the script. It prints them also if a task awaits it after that, and for an exception that
+  comes after `gather` raised its first one.
+- A cancelled `gather` cancels its tasks, and does not wait for their clean-up.
+- If two tasks of a `gather` fail in the same turn, it raises the exception of the first one in the order of the
+  arguments.
+- The time of `sleep` starts at the call, not at the `await`.
+- `wait_for` with a time of 0 or less starts the coroutine, and gives its value if it ends with no wait. CPython does not
+  start it.
+- `Lock.locked` gives `True` between `release` and the turn of the task that gets the lock.
+- `sleep_ms` and `wait_for_ms` are additions of MicroPython. Without `float`, give `sleep` an integer.
+- A traceback gives line 1 for each line of `asyncio.py`: the bytecode has no line numbers.
+
+It also differs from the `asyncio` of MicroPython:
+
+- `create_task` outside `run` raises `RuntimeError`, as in CPython. Each `run` starts with no task.
+- There is no `ThreadSafeFlag`, `Loop` or `run_until_complete`.
+- `gather` accepts a task that another task awaits.
+
 The modules `random` and `os` differ from CPython:
 
 - The first number that a script takes from `random` gets the seed from `Host::random`, once for each interpreter.

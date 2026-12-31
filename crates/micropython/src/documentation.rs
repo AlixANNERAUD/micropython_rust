@@ -42,6 +42,10 @@ struct HandleErrors;
 #[doc = include_str!("../documentation/how-to/stop-a-script.md")]
 struct StopAScript;
 
+#[cfg(feature = "asyncio")]
+#[doc = include_str!("../documentation/how-to/run-several-tasks.md")]
+struct RunSeveralTasks;
+
 #[doc = include_str!("../documentation/how-to/choose-heap-and-stack.md")]
 struct ChooseHeapAndStack;
 
