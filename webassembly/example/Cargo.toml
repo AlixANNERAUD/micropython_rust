@@ -8,4 +8,4 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-micropython = { path = "../../crates/micropython", features = ["float"] }
+micropython = { path = "../../crates/micropython", features = ["big-integers", "extended-language", "json", "math"] }

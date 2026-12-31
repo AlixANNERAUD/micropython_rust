@@ -18,9 +18,27 @@ export async function testExample() {
     await wait(() => !element("run").disabled);
     if (!element("output").textContent.includes(expected)) throw new Error(`not "${expected}"`);
   };
+  const examples = {
+    "Call a Rust function": "The total is 299995\n",
+    "Draw the Mandelbrot set": "@@@@@@@@",
+    "Calculate with large integers": "10! = 3628800\n",
+    "Use classes, generators and JSON": "\nTrue\n",
+    "Raise an exception": "ZeroDivisionError: divide by zero\n",
+    "Run without an end": "the program stopped the script",
+  };
   const tests = {
-    "the script of the page": async () => {
-      await run("The total is 299995\n");
+    "each script that the page offers": async () => {
+      const names = [...element("script").options].map((option) => option.value);
+      if (names.join() !== Object.keys(examples).join()) throw new Error("other scripts");
+      for (const name of names) {
+        element("script").value = name;
+        element("script").dispatchEvent(new Event("change"));
+        await run(examples[name]);
+      }
+    },
+    "the progress": async () => {
+      element("source").value = "import page\npage.progress(1)\nprint('end')";
+      await run("end\n");
       if (element("progress").value !== 1) throw new Error("the progress is not complete");
     },
     "an exception": async () => {

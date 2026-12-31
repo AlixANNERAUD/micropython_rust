@@ -1,6 +1,13 @@
-const [source, run, stop, progress, output] = ["source", "run", "stop", "progress", "output"].map(
-  (name) => document.getElementById(name),
-);
+import { scripts } from "./scripts.js";
+
+const [script, source, run, stop, progress, output] = [
+  "script",
+  "source",
+  "run",
+  "stop",
+  "progress",
+  "output",
+].map((name) => document.getElementById(name));
 let worker;
 
 function setRunning(running) {
@@ -39,4 +46,8 @@ run.onclick = () => {
   worker.postMessage(source.value);
 };
 stop.onclick = replaceWorker;
+
+for (const name of Object.keys(scripts)) script.add(new Option(name));
+script.onchange = () => (source.value = scripts[script.value]);
+script.onchange();
 startWorker();
