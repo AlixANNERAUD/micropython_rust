@@ -134,7 +134,7 @@ fn large_frames() {
     raises_with_heap(4 * 1024 * 1024, [format!("import a{}", ".a".repeat(STACK))]);
     let zeros = "0,".repeat(STACK / 4);
     raises([format!(
-        "def large(): return max({zeros})\ndef full():\n  held = []\n  size = 500000\n  \
+        "def large(): return [{zeros}]\ndef full():\n  held = []\n  size = 500000\n  \
          while size > 100:\n    try: held.append(bytes(size))\n    \
          except MemoryError: size //= 2\n  \
          try: large()\n  finally: held.clear()\nfull()"

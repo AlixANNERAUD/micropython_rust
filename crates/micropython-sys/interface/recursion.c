@@ -27,6 +27,14 @@ mp_obj_t micropython_native_stream(mp_obj_t object);
 void micropython_checked_stream_write_adaptor(void *stream, const char *text, size_t length);
 void micropython_checked_obj_cell_set(mp_obj_t cell, mp_obj_t object);
 void micropython_checked_emit_bc_set_source_line(emit_t *emit, mp_uint_t line);
+void micropython_checked_emit_bc_start_pass(emit_t *emit, pass_kind_t pass, scope_t *scope);
+void micropython_checked_emit_bc_call_function(
+    emit_t *emit, mp_uint_t positional, mp_uint_t keywords, mp_uint_t star_flags);
+void micropython_checked_emit_bc_call_method(
+    emit_t *emit, mp_uint_t positional, mp_uint_t keywords, mp_uint_t star_flags);
+void micropython_checked_emit_bc_make_closure(emit_t *emit, scope_t *scope, mp_uint_t closed_over,
+    mp_uint_t positional_defaults, mp_uint_t keyword_defaults);
+void micropython_checked_emit_bc_unpack_ex(emit_t *emit, mp_uint_t left, mp_uint_t right);
 
 mp_obj_t micropython_checked_binary_op(mp_binary_op_t operation, mp_obj_t left, mp_obj_t right) {
     mp_cstack_check();
@@ -233,4 +241,50 @@ void micropython_checked_obj_cell_set(mp_obj_t cell, mp_obj_t object) {
 void micropython_checked_emit_bc_set_source_line(emit_t *emit, mp_uint_t line) {
     mp_cstack_check();
     mp_emit_bc_set_source_line(emit, line);
+}
+
+// UPSTREAM(compiler-counts): the functions below check the numbers that the bytecode or a frame
+// keeps in fewer bits than the compiler counts. Remove each one when MicroPython checks its number.
+static void check_count(size_t count, size_t maximum) {
+    if (count > maximum) {
+        mp_raise_msg(&mp_type_SyntaxError, MP_ERROR_TEXT("too complex to compile"));
+    }
+}
+
+void micropython_checked_emit_bc_start_pass(emit_t *emit, pass_kind_t pass, scope_t *scope) {
+    // The bytecode has one byte for the local of each cell. The locals have their numbers before the
+    // second pass, which has an `assert` for this.
+    if (pass == MP_PASS_STACK_SIZE) {
+        for (size_t i = 0; i < scope->id_info_len; ++i) {
+            if (scope->id_info[i].kind == ID_INFO_KIND_CELL) {
+                check_count(scope->id_info[i].local_num, UINT8_MAX);
+            }
+        }
+    }
+    mp_emit_bc_start_pass(emit, pass, scope);
+}
+
+// The bytecode has one byte for each of these numbers. The virtual machine then moves the value stack
+// by another number than the compiler counted.
+void micropython_checked_emit_bc_call_function(
+    emit_t *emit, mp_uint_t positional, mp_uint_t keywords, mp_uint_t star_flags) {
+    check_count(positional | keywords, UINT8_MAX);
+    mp_emit_bc_call_function(emit, positional, keywords, star_flags);
+}
+
+void micropython_checked_emit_bc_call_method(
+    emit_t *emit, mp_uint_t positional, mp_uint_t keywords, mp_uint_t star_flags) {
+    check_count(positional | keywords, UINT8_MAX);
+    mp_emit_bc_call_method(emit, positional, keywords, star_flags);
+}
+
+void micropython_checked_emit_bc_make_closure(emit_t *emit, scope_t *scope, mp_uint_t closed_over,
+    mp_uint_t positional_defaults, mp_uint_t keyword_defaults) {
+    check_count(closed_over, UINT8_MAX);
+    mp_emit_bc_make_closure(emit, scope, closed_over, positional_defaults, keyword_defaults);
+}
+
+void micropython_checked_emit_bc_unpack_ex(emit_t *emit, mp_uint_t left, mp_uint_t right) {
+    check_count(left | right, UINT8_MAX);
+    mp_emit_bc_unpack_ex(emit, left, right);
 }

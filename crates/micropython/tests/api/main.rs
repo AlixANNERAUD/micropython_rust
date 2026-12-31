@@ -7,6 +7,7 @@ mod bytecode;
 mod class;
 mod classes;
 mod common;
+mod compiler;
 mod conversions;
 #[cfg(unix)]
 mod coroutines;
