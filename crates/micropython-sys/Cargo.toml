@@ -68,7 +68,7 @@ random = []
 environment = []
 dynamic-modules = []
 bytecode = ["dynamic-modules"]
-# For the tests only: a garbage collection at each allocation.
+# For the tests only: a garbage collection at each allocation, and a small limit of names.
 collect-always = []
 
 [package.metadata.docs.rs]

@@ -297,6 +297,7 @@ jobs:
           submodules: true
       - uses: jdx/mise-action@v5
       - run: mise run check-micropython
+      - run: mise run check-bytecode
 
   msrv:
     name: MSRV
