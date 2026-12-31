@@ -6,42 +6,9 @@
 
 #include "py/builtin.h"
 #include "py/cstack.h"
-#include "py/emit.h"
 #include "py/objtuple.h"
 #include "py/persistentcode.h"
 #include "py/runtime.h"
-
-// A table of names has 16 bits for the number of a name. Without this check, a name after the last number
-// would become another name. The tests with `collect-always` have a small limit, because the time to add a
-// name increases with the number of names.
-#if MICROPYTHON_FEATURE_COLLECT_ALWAYS
-#define LARGEST_NAME (5000)
-#else
-#define LARGEST_NAME (UINT16_MAX)
-#endif
-
-void micropython_check_name(qstr name) {
-    if (name > LARGEST_NAME) {
-        mp_raise_msg(&mp_type_RuntimeError, MP_ERROR_TEXT("too many names"));
-    }
-}
-
-// `emitbc.c` calls this function for each name in the code of a script.
-qstr_short_t micropython_checked_use_qstr(mp_emit_common_t *emit, qstr name);
-qstr_short_t micropython_checked_use_qstr(mp_emit_common_t *emit, qstr name) {
-    micropython_check_name(name);
-    return mp_emit_common_use_qstr(emit, name);
-}
-
-// `persistentcode.c` calls this function for each name of a module. The header declares the real function
-// only with the option of the loader.
-qstr qstr_from_strn_static(const char *text, size_t length);
-qstr micropython_checked_from_strn_static(const char *text, size_t length);
-qstr micropython_checked_from_strn_static(const char *text, size_t length) {
-    qstr name = qstr_from_strn_static(text, length);
-    micropython_check_name(name);
-    return name;
-}
 
 // The build script gives the names of the next two functions to the calls in `persistentcode.c`. The
 // loader calls itself for each function in a function and for each tuple in a tuple, and has no check

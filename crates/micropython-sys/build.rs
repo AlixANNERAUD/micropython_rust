@@ -428,45 +428,34 @@ fn main() {
         }
     }
 
+    // `interface/port.c` has the functions that add a name. They check its number, and call these functions.
+    let names = micropython.join("py/qstr.c");
+    sources.retain(|path| *path != names);
+    let mut named = build.clone();
+    named
+        .define("qstr_from_str", "micropython_unused_from_str")
+        .define("qstr_from_strn", "micropython_add_name")
+        .define("qstr_from_strn_static", "micropython_add_static_name")
+        .file(names);
     // The loader of bytecode. `mpconfigport.h` says why the other files do not have its option. With
     // `MICROPY_VFS_ROM`, names, strings and code stay in the data of the program. For all files, this
-    // option needs a file system of MicroPython. `interface/bytecode.c` has the functions with new names. The
-    // compiler (`emitbc.c`) has one of them, and not the options.
+    // option needs a file system of MicroPython. `interface/bytecode.c` has the two functions.
+    let mut loader = build.clone();
     if feature("BYTECODE") {
-        let on = Some("1");
-        let options = [
-            ("MICROPY_PERSISTENT_CODE_LOAD", on),
-            ("MICROPY_VFS_ROM", on),
-        ];
-        let loader = [
-            (
-                "mp_reader_try_read_rom",
-                Some("micropython_checked_try_read_rom"),
-            ),
-            ("mp_obj_new_tuple", Some("micropython_checked_new_tuple")),
-            (
-                "qstr_from_strn_static",
-                Some("micropython_checked_from_strn_static"),
-            ),
-        ];
-        let compiler = [(
-            "mp_emit_common_use_qstr",
-            Some("micropython_checked_use_qstr"),
-        )];
-        for (path, definitions) in [
-            ("py/persistentcode.c", [&options[..], &loader].concat()),
-            ("py/qstr.c", options.to_vec()),
-            ("py/emitbc.c", compiler.to_vec()),
-        ] {
-            let path = micropython.join(path);
-            sources.retain(|source| *source != path);
-            let mut separate = build.clone();
-            for (name, value) in definitions {
-                separate.define(name, value);
-            }
-            for object in separate.file(path).compile_intermediates() {
-                build.object(object);
-            }
+        let source = micropython.join("py/persistentcode.c");
+        sources.retain(|path| *path != source);
+        loader
+            .define("mp_reader_try_read_rom", "micropython_checked_try_read_rom")
+            .define("mp_obj_new_tuple", "micropython_checked_new_tuple")
+            .file(source);
+        for part in [&mut named, &mut loader] {
+            part.define("MICROPY_PERSISTENT_CODE_LOAD", "1")
+                .define("MICROPY_VFS_ROM", "1");
+        }
+    }
+    for part in [named, loader] {
+        for object in part.compile_intermediates() {
+            build.object(object);
         }
     }
 

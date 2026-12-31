@@ -115,8 +115,6 @@ void micropython_get_traceback(mp_obj_t exception, size_t *count, size_t **value
 // With `dynamic-modules`, `builtinimport.c` calls these functions. See `interface.c`.
 mp_obj_t micropython_find_module(qstr name, bool extensible);
 void micropython_load_path(mp_obj_t module, qstr name, mp_obj_t *dest);
-// With `bytecode`, raise `RuntimeError` if the number of the name is too large for a table of names.
-void micropython_check_name(qstr name);
 // With `bytecode`, run the bytecode in the new module, and add the module to the loaded modules. After an
 // exception or a stop, the name is not loaded. The data must stay valid until `micropython_stop`.
 void micropython_run_bytecode(mp_module_context_t *module, qstr name, const uint8_t *data, size_t length);

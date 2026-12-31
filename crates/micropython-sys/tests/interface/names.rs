@@ -1,9 +1,11 @@
-//! More names than a table of names can have. Only `collect-always` has a limit that is small enough for a
-//! test: see `LARGEST_NAME` in `interface/bytecode.c`.
+//! More names than an interpreter can have. Only `collect-always` has a limit that is small enough for a
+//! test: see `LARGEST_NAME` in `interface/port.c`.
 
 use micropython_sys::PRINT_EXCEPTION;
 
 use crate::common::*;
+
+const TOO_MANY: &str = "RuntimeError: too many names";
 
 /// The error of a script, or nothing.
 fn error(source: &str) -> String {
@@ -14,26 +16,39 @@ fn error(source: &str) -> String {
 
 #[test]
 fn too_many() {
-    let mut host = Host {
-        bytecode: Some((
-            "counter",
-            include_bytes!("../../../micropython/tests/api/bytecode/counter.mpy"),
-        )),
-        ..Host::default()
-    };
-    host.files.insert("helper.py", b"fill = 1".to_vec());
+    #[allow(unused_mut, reason = "only some features change it")]
+    let mut host = Host::default();
+    #[allow(unused_mut, reason = "only some features change it")]
+    let mut sources = vec![
+        "new_variable = 1",
+        "def new_function(): pass",
+        "class NewClass: pass",
+        "type('new_type', (), {})",
+        "hasattr(1, 'new_attribute')",
+    ];
+    #[cfg(feature = "import")]
+    {
+        host.files.insert("helper.py", b"fill = 1".to_vec());
+        sources.push("import helper");
+    }
+    #[cfg(feature = "bytecode")]
+    {
+        let counter = include_bytes!("../../../micropython/tests/api/bytecode/counter.mpy");
+        host.bytecode = Some(("counter", counter));
+        sources.push("import counter");
+    }
     with(&mut host, || {
         // The interpreter has the names `counter` and `helper` before the limit, but not `helper.py`.
-        let fill = "counter = helper = 0\ndef fill(count):\n    \
+        let fill = "counter = helper = 0\ndef old_function(count):\n    \
                     for i in range(count): hasattr(i, 'x' * (i % 40) + str(i))";
         assert_eq!(error(fill), "");
-        assert_eq!(error("fill(4000)\nnew_name = 1"), "");
-        assert_eq!(error("fill(5001)"), "");
-        // The compiler, the loader of bytecode, and the name of a file.
-        for source in ["another_name = 1", "import counter", "import helper"] {
-            assert_eq!(error(source), "RuntimeError: too many names", "{source}");
+        assert_eq!(error("old_function(4000)\nold_variable = 1"), "");
+        assert_eq!(error("old_function(5001)"), TOO_MANY);
+        // Two times: the first error must not leave the name.
+        for source in sources.iter().chain(&sources) {
+            assert_eq!(error(source), TOO_MANY, "{source}");
         }
         // The names before the limit stay correct.
-        assert_eq!(error("assert new_name == 1 and counter == 0"), "");
+        assert_eq!(error("old_function(4000)\nassert old_variable == 1"), "");
     });
 }
