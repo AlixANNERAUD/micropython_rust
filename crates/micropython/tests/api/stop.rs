@@ -73,7 +73,7 @@ fn in_python_that_rust_called() {
                     assert!(matches!(error, Error::Abort));
                     assert!(matches!(python.object(1), Err(Error::Abort)));
                 }
-                Err(Error::Memory)
+                Err(Error::Memory(MemoryPlace::default()))
             })),
         )],
     };

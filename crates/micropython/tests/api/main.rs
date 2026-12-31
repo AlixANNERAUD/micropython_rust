@@ -16,6 +16,7 @@ mod host;
 mod language;
 mod lifecycle;
 mod memory;
+mod memory_place;
 #[cfg(feature = "extended-methods")]
 mod methods;
 mod modules;

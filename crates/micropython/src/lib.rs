@@ -119,7 +119,7 @@ mod object;
 mod python;
 
 pub use convert::{FromObject, ToObject};
-pub use error::{Error, ExceptionKind};
+pub use error::{Error, ExceptionKind, MemoryPlace};
 pub use files::{FileNumber, Files, OpenMode, PathKind, SeekFrom, Status};
 pub use host::{ErrorNumber, Host};
 pub use interpreter::{Interpreter, Limits, SetupError};

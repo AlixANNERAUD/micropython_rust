@@ -58,7 +58,15 @@ fn memory() {
             ),
             MEMORY
         );
-        assert_eq!(status("raise MemoryError"), MEMORY);
+        let failure = execute("def f():\n  raise MemoryError\nf()").unwrap_err();
+        assert_eq!(failure.status, MEMORY);
+        assert_eq!(
+            failure.place,
+            Some(("<string>".to_owned(), 2, "f".to_owned()))
+        );
+        // No script runs.
+        let failure = Handle::bytes(&[0; 1 << 20]).unwrap_err();
+        assert_eq!((failure.status, failure.place), (MEMORY, None));
         // The collector frees the items. Old words on the stack can keep some objects alive that
         // nothing uses, so the script removes the items: each word then keeps at most one item.
         execute("b = bytes(50000)").unwrap();

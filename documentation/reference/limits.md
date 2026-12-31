@@ -69,6 +69,18 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
 - **Memory after an error.** The garbage collector reads the stack and cannot tell an old word from an address. After
   `Error::Memory`, or at other times, an object that nothing uses can stay in memory until the word changes. A new
   interpreter starts with an empty heap. This occurs more often in a debug build.
+- **The place of a `MemoryError`.** `Error::Memory` has the innermost line only, not the complete traceback. The place is
+  not known if no script was running. On a 32-bit target, a name after the first 65,535 names of the interpreter is not
+  known. Three more limits apply when a script keeps an exception object and raises it again:
+  - The place is that of the first raise, until the program gets the error or the script sets `__traceback__` to `None`.
+  - If the heap has no space for a traceback, the interpreter keeps the place of one `MemoryError` only. If a second one
+    needs it, the first exception loses its place. It then gets no other place, also when memory is free again, until the
+    program gets the error or the script sets `__traceback__` to `None`.
+  - When the program gets a `MemoryError`, the exception object loses its traceback, also if the script still handles it.
+    `sys.print_exception` then prints no traceback. A later `raise` without an object gives the line of the caller, or
+    no place at the level of the module.
+
+  To set `__traceback__` has no effect for an instance of a subclass of `MemoryError`.
 - **Time.** There is no time limit. Use [`Host::poll`](../how-to/stop-a-script.md).
 
 ## Restrictions of the build

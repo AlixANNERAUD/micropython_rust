@@ -256,7 +256,7 @@ fn urandom() {
     let error = start(&mut host, |python| {
         matches!(
             python.execute("import os\nos.urandom(1 << 28)"),
-            Err(Error::Memory)
+            Err(Error::Memory(_))
         )
     });
     assert!(error);

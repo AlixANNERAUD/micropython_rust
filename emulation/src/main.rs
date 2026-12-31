@@ -576,6 +576,27 @@ fn caught_error_frees_the_memory(heap: &mut Heap) -> Check {
     Ok(())
 }
 
+/// The script keeps all blocks of the heap, so the place needs memory from outside the heap.
+fn memory_error_has_its_place(heap: &mut Heap) -> Check {
+    with(&mut heap[..8 * 1024], &mut Console::new(), |python| {
+        ok!(python.execute("def fill():\n    global a\n    a = None\n    while True: a = (a,)"));
+        let result = python.execute("fill()");
+        let Err(ref error @ Error::Memory(ref place)) = result else {
+            return Err(line!());
+        };
+        check!(place.file() == Some("<string>"));
+        check!(place.line() == Some(4));
+        check!(place.function() == Some("fill"));
+        let mut text = Text::new();
+        check!(error.write_traceback(&mut text).is_ok());
+        check!(
+            text.bytes()
+                == b"Traceback (most recent call last):\n  File \"<string>\", line 4, in fill\nMemoryError\n"
+        );
+        Ok(())
+    })
+}
+
 /// The state of the generator of `random` is static, and each interpreter takes a new seed.
 fn random_and_environment(heap: &mut Heap) -> Check {
     const SCRIPT: &str = "import os, random
@@ -637,6 +658,7 @@ fn program() -> i32 {
             "a script that catches a memory error can continue",
             caught_error_frees_the_memory,
         ),
+        ("a memory error has its place", memory_error_has_its_place),
         ("start, stop, start", start_stop_start),
         (
             "random numbers and environment variables",

@@ -163,7 +163,9 @@ fn traceback_to_the_host() {
     assert_eq!(
         host.text(),
         "before\nTraceback (most recent call last):\n  File \"<string>\", line 2, in <module>\n\
-         NameError: name 'missing' isn't defined\nafter\nMemoryError\nMemoryError\n"
+         NameError: name 'missing' isn't defined\nafter\n\
+         Traceback (most recent call last):\n  File \"<string>\", line 2, in <module>\nMemoryError\n\
+         Traceback (most recent call last):\n  File \"<string>\", line 2, in <module>\nMemoryError\n"
     );
 }
 
@@ -178,7 +180,7 @@ fn errors_of_the_program() {
                 Err(match arguments.get(0)?.extract::<i32>()? {
                     0 => Error::Exception(python.object("not an exception")?),
                     1 => Error::Exit(python.none()?),
-                    2 => Error::Memory,
+                    2 => Error::Memory(MemoryPlace::default()),
                     3 => Error::Stack,
                     _ => Error::Abort,
                 })
@@ -213,7 +215,10 @@ fn errors_of_the_program() {
         assert_eq!(wrong.exit_code(), Some(1));
         assert!(!wrong.is(ExceptionKind::BaseException));
         assert_eq!(traceback(&wrong), "'text'\n");
-        assert_eq!(traceback(&Error::Memory), "MemoryError\n");
+        assert_eq!(
+            traceback(&Error::Memory(MemoryPlace::default())),
+            "MemoryError\n"
+        );
     });
 }
 

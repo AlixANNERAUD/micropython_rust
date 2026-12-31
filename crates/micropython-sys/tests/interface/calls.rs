@@ -21,7 +21,11 @@ static FAIL: Function = Function(|arguments| {
         EXCEPTION => Some(Handle::exception(KEY_ERROR, "text from Rust")?),
         _ => None,
     };
-    Err(Failure { status, exception })
+    Err(Failure {
+        status,
+        exception,
+        place: None,
+    })
 });
 
 static NOTHING: Function = Function(|_| Ok(None));
@@ -35,6 +39,7 @@ static MODULE: Module = Module(&[
         Err(Failure {
             status: EXCEPTION,
             exception: Some(Handle::exception(VALUE_ERROR, "no")?),
+            place: None,
         })
     }),
 ]);

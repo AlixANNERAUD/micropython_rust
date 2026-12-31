@@ -7,7 +7,9 @@
 //!
 //! - [`OK`]: the object, or null if the function gives no object.
 //! - [`EXCEPTION`] and [`EXIT`]: the exception.
-//! - [`MEMORY`], [`STACK`] and [`ABORT`]: null.
+//! - [`MEMORY`]: the place of the error, or null. The cell holds no object: only
+//!   [`micropython_place_name`], [`micropython_place_line`] and [`micropython_release`] accept it.
+//! - [`STACK`] and [`ABORT`]: null.
 
 #![no_std]
 
@@ -270,6 +272,15 @@ unsafe extern "C" {
     pub fn micropython_string(cell: *const Cell, bytes: bool, length: *mut usize) -> *const u8;
     /// Give the name of the type. It can be invalid UTF-8.
     pub fn micropython_type_name(cell: *const Cell, length: *mut usize) -> *const u8;
+    /// Give the name of the file or of the function of a [`MEMORY`] status, or null if it is not
+    /// known. It can be invalid UTF-8.
+    pub fn micropython_place_name(
+        place: *const Cell,
+        function: bool,
+        length: *mut usize,
+    ) -> *const u8;
+    /// Give the line of a [`MEMORY`] status, or 0 if it is not known.
+    pub fn micropython_place_line(place: *const Cell) -> usize;
     /// Read an integer.
     pub fn micropython_get_integer(
         cell: *const Cell,

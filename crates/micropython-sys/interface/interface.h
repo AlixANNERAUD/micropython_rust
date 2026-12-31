@@ -11,7 +11,9 @@ typedef struct _micropython_cell_t micropython_cell_t;
 // The status of each function that has a `result`. These functions always write `*result`:
 //   - OK: the object, or NULL if the function gives no object.
 //   - EXCEPTION and EXIT: the exception. EXIT is `SystemExit`.
-//   - MEMORY, STACK and ABORT: NULL.
+//   - MEMORY: the place of the error for `micropython_place_name` and `micropython_place_line`, or NULL.
+//     The cell holds no object, so give it to no other function but `micropython_release`.
+//   - STACK and ABORT: NULL.
 // Give each cell back to `micropython_release`, or let `micropython_leave` remove it.
 // These functions can call Python code and the functions of `micropython_functions_t`. Call
 // them only between `micropython_enter` and `micropython_leave`.
@@ -170,6 +172,15 @@ bool micropython_is_kind(const micropython_cell_t *cell, int32_t kind);
 const uint8_t *micropython_string(const micropython_cell_t *cell, bool bytes, size_t *length);
 // The name of the type. It is valid until `micropython_stop`, and can be invalid UTF-8.
 const uint8_t *micropython_type_name(const micropython_cell_t *cell, size_t *length);
+
+// The place of a MEMORY status: the innermost line of the script that was running. These two functions
+// also do not raise and do not allocate.
+//
+// The name of the file, or of the function if `function` is true. It is NULL if it is not known. It is
+// valid until `micropython_stop`, and can be invalid UTF-8.
+const uint8_t *micropython_place_name(const micropython_cell_t *place, bool function, size_t *length);
+// The number of the line, or 0 if it is not known.
+size_t micropython_place_line(const micropython_cell_t *place);
 
 // These functions write the value only on success.
 // It raises `TypeError` for another type, and `OverflowError` for a value that does not fit.
