@@ -16,6 +16,7 @@ fn main() {
             "-specs=sys.qemu.specs",
             "-Wl,--defsym=entire_dram_seg=1",
             "-Tmemory.elf.ld",
+            &format!("-T{manifest}/link/xtensa.ld"),
             "-Tapp.elf.ld",
             "-Wl,--start-group,-lc,-lgloss,--whole-archive,-lsys_qemu,--no-whole-archive,-lpthread_stubs,-lgcc,--end-group",
         ]
