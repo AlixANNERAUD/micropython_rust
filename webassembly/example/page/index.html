@@ -2,31 +2,39 @@
 <html lang="en">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width" />
-  <title>Python in a web page</title>
+  <meta name="description" content="Run Python scripts in a Rust program that is compiled to WebAssembly." />
+  <title>Python in a web page, with Rust and MicroPython</title>
   <style>
-    body { max-width: 50rem; margin: 2rem auto; padding: 0 1rem; font-family: sans-serif; }
+    :root { color-scheme: light dark; }
+    body { max-width: 50rem; margin: 2rem auto; padding: 0 1rem; font-family: sans-serif; line-height: 1.5; }
     textarea, pre, progress { box-sizing: border-box; width: 100%; }
-    textarea, pre { font: 1rem monospace; }
-    pre { min-height: 8rem; max-height: 24rem; overflow: auto; padding: 0.5rem; border: 1px solid; }
+    textarea, pre { font: 0.9rem/1.3 monospace; }
+    pre { min-height: 8rem; max-height: 32rem; overflow: auto; padding: 0.5rem; border: 1px solid; }
+    select, button { font: inherit; }
   </style>
   <h1>Python in a web page</h1>
+  <p>
+    A Rust program runs these scripts in your browser. It embeds the MicroPython interpreter with the crate
+    <a href="https://github.com/AlixANNERAUD/micropython_rust"><code>micropython</code></a>. No server receives your
+    script.
+  </p>
+  <p>
+    <label for="script">Example</label>
+    <select id="script"></select>
+  </p>
   <label for="source">Script</label>
-  <textarea id="source" rows="10" spellcheck="false">
-import page
-
-total = 0
-for number in range(100000):
-    total += number % 7
-    if number % 1000 == 999:
-        page.progress((number + 1) / 100000)
-print("The total is", total)
-</textarea>
+  <textarea id="source" rows="20" wrap="off" spellcheck="false" autocapitalize="off"></textarea>
   <p>
     <button id="run">Run</button>
     <button id="stop" disabled>Stop</button>
   </p>
   <progress id="progress" value="0" aria-label="Progress"></progress>
   <h2>Output</h2>
-  <pre id="output" role="log"></pre>
+  <pre id="output" role="log" tabindex="0" aria-label="Output"></pre>
+  <p>
+    <a href="https://github.com/AlixANNERAUD/micropython_rust/tree/main/webassembly/example">Source of this page</a> -
+    <a href="https://docs.rs/micropython">Documentation of the crate</a>
+  </p>
+  <p><small>This is an independent project, not a part of the MicroPython project.</small></p>
   <script type="module" src="page.js"></script>
 </html>

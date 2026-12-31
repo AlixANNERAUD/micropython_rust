@@ -114,6 +114,9 @@ target directory at the same time.
 `.github/workflows/ci.yml` runs these tasks, except `fuzz` (it runs
 `fuzz-quiet`), `measure`, `check` and `coverage` (`coverage.yml` runs it).
 
+`.github/workflows/pages.yml` publishes the example page of `webassembly/example` at
+<https://alixanneraud.github.io/micropython_rust/> after a push to `main` that changes the page or a crate.
+
 ## Release
 
 The owner approves each release: the merge of the release pull request publishes

@@ -19,7 +19,7 @@ const files = {
   "/suite.js": "page/suite.js",
   "/tests.js": "page/tests.js",
 };
-for (const name of ["index.html", "page.js", "worker.js", "example.wasm"]) {
+for (const name of ["index.html", "page.js", "scripts.js", "worker.js", "example.wasm"]) {
   files[`/example/${name}`] = `example/page/${name}`;
 }
 const profile = mkdtempSync(join(tmpdir(), "browser-"));

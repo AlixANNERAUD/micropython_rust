@@ -1,8 +1,9 @@
 # How to run scripts in a web browser
 
 This page shows how to run Python scripts in a web page, with the example of the repository:
-[`webassembly/example`](../../webassembly/example). The example runs the interpreter in a Web Worker, because a page
-cannot answer while a script runs in it.
+[`webassembly/example`](../../webassembly/example). To see the result first,
+[open the example in your browser](https://alixanneraud.github.io/micropython_rust/). The example runs the interpreter
+in a Web Worker, because a page cannot answer while a script runs in it.
 
 The tests run in Node, Chrome and Firefox. **Safari is not tested.**
 
@@ -40,7 +41,7 @@ release profile:
 
 ```toml
 [dependencies]
-micropython = { version = "0.3", features = ["float"] }
+micropython = { version = "0.3", features = ["big-integers", "extended-language", "json", "math"] }
 
 [profile.release]
 opt-level = "s"
@@ -54,6 +55,9 @@ cargo build --release --target wasm32-unknown-unknown
 cp target/wasm32-unknown-unknown/release/example.wasm page/
 python3 -m http.server 8000 --bind 127.0.0.1 --directory page
 ```
+
+The file `page/scripts.js` contains the scripts that the page offers. Remove the features that your scripts do not
+need: see [the features](../reference/features.md).
 
 The program declares the functions that JavaScript supplies, and it exports one function. These declarations are the
 only `unsafe` code. To give scripts functions of your page, see the module `page` of the example and
