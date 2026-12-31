@@ -50,7 +50,8 @@ collector for WebAssembly depends on, and it says what you must read again.
 - Features are off by default: `import`, `files`, `float`, `big-integers`, `json`,
   `math` (enables `float`), `time`, `sys`, `input`, `extended-language`,
   `extended-methods`, `random`, `environment`, `dynamic-modules`, `bytecode`
-  (enables `dynamic-modules`), `struct`, `collections`.
+  (enables `dynamic-modules`), `struct`, `collections`, `asyncio` (enables `bytecode`,
+  `extended-language` and `time`).
   `micropython-sys` also has `collect-always`, for tests only. Do not test with
   `--all-features`: it turns on `collect-always`.
 - Code from MicroPython (MIT) keeps its notice (`NOTICE`). Copy no code from
@@ -104,7 +105,7 @@ apply` for the C compilers and the emulators. `mise tasks` lists all tasks.
 | `mise run fuzz-quiet` | Fuzz with no crash details in the output, for public logs. |
 | `mise run measure` | Measure flash, static RAM, heap and stack. |
 | `mise run compare-tables`, `check-micropython` | Check the generated tables and the commit of the MicroPython submodule. |
-| `mise run check-bytecode` | Check the compiled files of the bytecode tests. After a change of a `.py` file there, run `tools/compile-bytecode.sh`. |
+| `mise run check-bytecode` | Check the compiled Python files, of `asyncio` and of the bytecode tests. After a change of such a `.py` file, run `tools/compile-bytecode.sh`. |
 | `mise run deny`, `msrv`, `doc`, `package`, `coverage` | Dependencies, minimum Rust version, documentation, packages, coverage. |
 
 Cargo goes through mbx (a shared build cache). Do not run two builds in the same

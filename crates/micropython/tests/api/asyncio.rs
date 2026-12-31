@@ -222,6 +222,8 @@ async def main():
     await asyncio.sleep_ms(1)
     lock.release()
     assert lock.locked()
+    # The lock is for `b`, so nobody can release it before `b` runs.
+    print(raises(RuntimeError, lock.release))
     tasks[0].cancel()
     print(await tasks[1])
     assert not lock.locked()
@@ -229,7 +231,8 @@ asyncio.run(main())
 ";
     assert_eq!(
         check(script),
-        "d True\ne True\nLock not acquired\nin a True\nin b True\nin c True\nin a True\nin c True\nin c True\nc\n"
+        "d True\ne True\nLock not acquired\nin a True\nin b True\nin c True\nin a True\nin c True\n\
+         Lock not acquired\nin c True\nc\n"
     );
 }
 
@@ -320,6 +323,11 @@ async def main():
     except asyncio.CancelledError:
         print('cancelled', task.done())
     # A wrong time raises in the caller, not in another task.
+    for wrong in ([], 'ab', 1):
+        try:
+            await asyncio.wait_for_ms(wrong, 1)
+        except TypeError:
+            print('refused')
     for wrong in ('1', [], {}):
         try:
             await asyncio.wait_for_ms(after(1), wrong)
@@ -330,9 +338,89 @@ asyncio.run(main())
     assert_eq!(
         output(&mut host, script),
         "in time\ntimeout\nno limit\nno limit\nignored the cancel\nsame time\n\
-         complete\ncomplete\ncomplete\nfailed\ncancelled True\nrefused\nrefused\nrefused\n"
+         complete\ncomplete\ncomplete\nfailed\ncancelled True\n\
+         refused\nrefused\nrefused\nrefused\nrefused\nrefused\n"
     );
     assert!(host.slept < 100_000, "{}", host.slept);
+}
+
+/// A cancel from another task must have its effect when it comes near the end of the time.
+#[test]
+fn cancel_and_timeout() {
+    let script = "
+async def slow():
+    try:
+        await asyncio.sleep(100)
+    except asyncio.CancelledError:
+        await asyncio.sleep_ms(50)
+        raise
+async def outcome(awaitable):
+    try:
+        return await awaitable
+    except asyncio.CancelledError:
+        return 'cancelled'
+    except asyncio.TimeoutError:
+        return 'timeout'
+async def main():
+    # Before the end of the time, at this moment, and in the clean-up.
+    for milliseconds in (8, 10, 12):
+        task = asyncio.create_task(asyncio.wait_for_ms(slow(), 10))
+        await asyncio.sleep_ms(milliseconds)
+        task.cancel()
+        print(await outcome(task))
+    # A task that waits for its child refuses a cancel by it: this cancel does not count.
+    async def child(parent):
+        await asyncio.sleep_ms(1)
+        print(raises(RuntimeError, parent.cancel))
+        await asyncio.sleep_ms(100)
+    task = asyncio.create_task(child(asyncio.current_task()))
+    print(await outcome(asyncio.wait_for_ms(task, 10)))
+    for inner, outer in ((10, 10), (10, 20), (20, 10)):
+        print(await outcome(asyncio.wait_for_ms(asyncio.wait_for_ms(slow(), inner), outer)))
+    # `wait_for` gives the lock to its caller, or nobody has it.
+    lock = asyncio.Lock()
+    await lock.acquire()
+    task = asyncio.create_task(asyncio.wait_for_ms(lock.acquire(), 50))
+    await asyncio.sleep_ms(1)
+    lock.release()
+    await asyncio.sleep_ms(0)
+    task.cancel()
+    assert lock.locked() == (await outcome(task) is True)
+asyncio.run(main())
+";
+    assert_eq!(
+        check(script),
+        "cancelled\ncancelled\ncancelled\ncannot cancel the current task\ntimeout\n\
+         timeout\ntimeout\ntimeout\n"
+    );
+}
+
+/// The cancel of a task that waits for its own lock must not release the lock.
+#[test]
+fn lock_that_the_task_holds() {
+    let script = "
+async def twice(lock):
+    async with lock:
+        try:
+            await lock.acquire()
+        except asyncio.CancelledError:
+            await asyncio.sleep_ms(5)
+            print('out a')
+async def use(lock, name):
+    async with lock:
+        print('in', name)
+        await asyncio.sleep_ms(5)
+        print('out', name)
+async def main():
+    lock = asyncio.Lock()
+    tasks = [asyncio.create_task(task) for task in (twice(lock), use(lock, 'b'), use(lock, 'c'))]
+    await asyncio.sleep_ms(1)
+    tasks[0].cancel()
+    await asyncio.gather(*tasks)
+    assert not lock.locked()
+asyncio.run(main())
+";
+    assert_eq!(check(script), "out a\nin b\nout b\nin c\nout c\n");
 }
 
 /// MicroPython waits without end here.
@@ -498,6 +586,136 @@ fn stop_and_interrupt() {
         interpreter.run(&mut host, |python| python.execute(AGAIN).unwrap());
         assert_eq!(host.text(), "again True\n");
     }
+}
+
+/// Objects that the functions and the objects of `asyncio` do not expect. Each case ends with a
+/// result or with a Python exception. A time from such an object can be long, so `poll` stops it.
+#[test]
+fn strange_objects() {
+    const CASES: &str = "
+import asyncio
+saved = [(name, getattr(asyncio, name)) for name in ('_queue', '_current', '_loop', '_asyncio',
+         'time', 'Task', 'Event', '_push', '_running', 'CancelledError')]
+# New objects for each case: a case can change them.
+def value(index):
+    return (None, 0, -1, 1 << 29, 'x', b'x', [], [1], (), {}, {1: 2}, object(), int, print,
+            asyncio, ValueError(), range(3), True, asyncio.Event(), asyncio.Lock(),
+            asyncio.Task(None))[index]
+async def call(index):
+    for function in (asyncio.create_task, asyncio.sleep, asyncio.sleep_ms, asyncio.gather,
+                     lambda v: asyncio.wait_for(v, 1), lambda v: asyncio.wait_for(after(1), v),
+                     lambda v: asyncio.wait_for_ms(after(1), v), asyncio.Task.__iter__,
+                     asyncio.Task.cancel, asyncio.Event.wait, asyncio.Event.set, asyncio.Lock.acquire,
+                     asyncio.Lock.release, asyncio.Lock.__aenter__, asyncio.run, asyncio._push,
+                     asyncio._report, asyncio._task, asyncio._sleep_until):
+        try:
+            await function(value(index))
+        except BaseException:
+            pass
+async def change(name, index):
+    event = asyncio.Event()
+    lock = asyncio.Lock()
+    await lock.acquire()
+    tasks = [asyncio.create_task(after(1)), asyncio.create_task(event.wait()),
+             asyncio.create_task(lock.acquire())]
+    tasks.append(asyncio.create_task(asyncio.gather(tasks[0], tasks[1])))
+    await asyncio.sleep_ms(0)
+    for target in tasks + [event, lock]:
+        if hasattr(target, name):
+            setattr(target, name, value(index))
+    for action in [task.cancel for task in tasks] + [event.set, lock.release]:
+        try:
+            action()
+        except Exception:
+            pass
+    for task in tasks:
+        try:
+            await asyncio.wait_for_ms(task, 1)
+        except BaseException:
+            pass
+async def replace(name, index):
+    asyncio.create_task(after(1))
+    setattr(asyncio, name, value(index))
+    await asyncio.wait_for_ms(asyncio.gather(after(1), after(2)), 10)
+def case(number):
+    index, kind = divmod(number, 20)
+    for name, original in saved:
+        setattr(asyncio, name, original)
+    if kind == 0:
+        coroutine = call(index)
+    elif kind <= 9:
+        coroutine = change(('coroutine', 'data', 'waiting', 'cancelling', 'result', 'error',
+                            'unseen', 'key', 'state')[kind - 1], index)
+    else:
+        coroutine = replace(saved[kind - 10][0], index)
+    try:
+        asyncio.run(coroutine)
+    except BaseException:
+        pass
+";
+    let _lock = lock();
+    let mut heap = heap(256 * 1024);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    let mut host = TestHost::default();
+    interpreter.run(&mut host, |python| {
+        python.execute(PRELUDE).unwrap();
+        python.execute(CASES).unwrap();
+    });
+    for number in 0..21 * 20 {
+        host.polls = 0;
+        host.polls_before_stop = Some(20_000);
+        let case = format!("case({number})");
+        interpreter.run(&mut host, |python| match python.execute(&case) {
+            Ok(()) | Err(Error::Abort) => {}
+            Err(error) => panic!("case {number}: {error}"),
+        });
+    }
+    host.polls_before_stop = None;
+    interpreter.run(&mut host, |python| {
+        python
+            .execute("case(0)\nassert asyncio.run(after(1, 'usable')) == 'usable'")
+            .unwrap();
+    });
+}
+
+/// No memory stays after many turns of the loop.
+#[test]
+fn memory() {
+    let _lock = lock();
+    let mut heap = heap(32 * 1024);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    let mut host = TestHost::default();
+    let script = "
+async def forever():
+    while True:
+        await asyncio.sleep(10)
+async def use(lock, event):
+    async with lock:
+        event.set()
+async def main():
+    server = asyncio.create_task(forever())
+    lock = asyncio.Lock()
+    for i in range(10000):
+        await asyncio.sleep_ms(1)
+        event = asyncio.Event()
+        await asyncio.gather(use(lock, event), event.wait())
+        await asyncio.wait_for_ms(after(0), 5)
+        try:
+            await asyncio.wait_for_ms(after(5), 1)
+        except asyncio.TimeoutError:
+            pass
+        try:
+            await asyncio.gather(server, fail(0))
+        except ValueError:
+            pass
+    print('end')
+asyncio.run(main())
+";
+    interpreter.run(&mut host, |python| {
+        python.execute(PRELUDE).unwrap();
+        python.execute(script).unwrap();
+    });
+    assert_eq!(host.text(), "end\n");
 }
 
 /// The module of the crate comes before those of the program.

@@ -24,6 +24,8 @@
 | Floating-point numbers | Single precision |
 | Numbers that `random.randrange` and `random.randint` get, and the length for `random.choice` | From -2147483647 to 2147483647. A larger one raises `OverflowError` |
 | Bits of `random.getrandbits` | At most 32 |
+| Time of `asyncio.sleep` and `asyncio.wait_for` | Less than 2^29 milliseconds (about 6 days) on a 32-bit target. A longer time raises `OverflowError` |
+| Tasks of `asyncio` | No limit in the crate. Each wait looks at the waiting tasks, so use tens of tasks, not thousands |
 | Size of a format of `struct` | At most the size of the heap. A larger one raises `ValueError` |
 | Maximum length of a `deque` | At most the size of the heap divided by the size of a pointer. A larger one raises `MemoryError`, or `OverflowError` if it does not fit in a machine word |
 
