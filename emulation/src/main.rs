@@ -798,6 +798,81 @@ print(objects.total)"
     Ok(())
 }
 
+/// One connection that receives the data that it sent. Each first call of `receive` is not ready.
+struct Echo {
+    data: [u8; 16],
+    length: usize,
+    ready: bool,
+    output: Text,
+}
+
+impl Host for Echo {
+    fn write(&mut self, text: &[u8]) {
+        self.output.push(text);
+    }
+
+    fn sockets(&mut self) -> Option<&mut dyn Sockets> {
+        Some(self)
+    }
+}
+
+impl Sockets for Echo {
+    fn open(&mut self, _: SocketKind) -> Result<SocketNumber, ErrorNumber> {
+        Ok(SocketNumber(3))
+    }
+
+    fn connect(&mut self, _: SocketNumber, host: &str, port: u16) -> Result<(), ErrorNumber> {
+        let expected = (host, port) == ("example.com", 80);
+        expected.then_some(()).ok_or(ErrorNumber::NOT_FOUND)
+    }
+
+    fn send(&mut self, _: SocketNumber, data: &[u8]) -> Result<usize, ErrorNumber> {
+        let count = data.len().min(self.data.len() - self.length);
+        self.data[self.length..][..count].copy_from_slice(&data[..count]);
+        self.length += count;
+        Ok(count)
+    }
+
+    fn receive(&mut self, _: SocketNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+        self.ready = !self.ready;
+        if !self.ready {
+            return Err(ErrorNumber::NOT_READY);
+        }
+        let count = buffer.len().min(self.length);
+        buffer[..count].copy_from_slice(&self.data[..count]);
+        self.data.copy_within(count.., 0);
+        self.length -= count;
+        Ok(count)
+    }
+
+    fn close(&mut self, _: SocketNumber) -> Result<(), ErrorNumber> {
+        Ok(())
+    }
+}
+
+fn script_uses_a_socket(heap: &mut Heap) -> Check {
+    let mut echo = Echo {
+        data: [0; 16],
+        length: 0,
+        ready: false,
+        output: Text::new(),
+    };
+    let mut interpreter = ok!(Interpreter::new(heap, LIMITS));
+    interpreter.run(&mut echo, |python| {
+        ok!(python.execute(
+            "import socket
+with socket.socket() as s:
+    s.settimeout(1)
+    s.connect(('example.com', 80))
+    s.write(b'ping\\nrest')
+    print(s.readline(), s.recv(9))"
+        ));
+        Ok(())
+    })?;
+    check!(echo.output.bytes() == b"b'ping\\n' b'rest'\n");
+    Ok(())
+}
+
 fn prompt_writes_a_value(heap: &mut Heap) -> Check {
     let mut console = Console::new();
     with(heap, &mut console, |python| {
@@ -864,6 +939,7 @@ fn program() -> i32 {
         ("a memory error has its place", memory_error_has_its_place),
         ("start, stop, start", start_stop_start),
         ("a prompt writes a value", prompt_writes_a_value),
+        ("a script uses a socket", script_uses_a_socket),
         ("the host gives a module", host_gives_a_module),
         ("the host gives bytecode", host_gives_bytecode),
         (

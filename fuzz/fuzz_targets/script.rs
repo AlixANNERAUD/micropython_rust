@@ -8,6 +8,8 @@
 //! multiple of 4, it runs line by line, as at a prompt. The host also gives the module `lazy` at its
 //! import, and the module `counter` as bytecode.
 //!
+//! The host also has a network: a socket receives the bytes of the input.
+//!
 //! A null byte ends the script. Each byte after it is the number of calls of `poll` before the next
 //! `KeyboardInterrupt`.
 
@@ -42,6 +44,7 @@ struct Script<'input> {
     open: HashMap<u32, (String, usize)>,
     /// The names that each open directory did not give yet.
     listings: HashMap<u32, Vec<String>>,
+    sockets: HashSet<u32>,
     opened: u32,
     polls: u32,
     /// The numbers of calls of `poll` before each interrupt.
@@ -66,6 +69,10 @@ impl Host for Script<'_> {
     }
 
     fn files(&mut self) -> Option<&mut dyn Files> {
+        Some(self)
+    }
+
+    fn sockets(&mut self) -> Option<&mut dyn Sockets> {
         Some(self)
     }
 
@@ -279,6 +286,56 @@ impl Files for Script<'_> {
     }
 }
 
+impl Script<'_> {
+    fn socket(&mut self, socket: SocketNumber) -> Result<(), ErrorNumber> {
+        self.wait()?;
+        assert!(self.sockets.contains(&socket.0), "the socket is not open");
+        Ok(())
+    }
+}
+
+impl Sockets for Script<'_> {
+    fn open(&mut self, _: SocketKind) -> Result<SocketNumber, ErrorNumber> {
+        self.wait()?;
+        self.opened += 1;
+        self.sockets.insert(self.opened);
+        Ok(SocketNumber(self.opened))
+    }
+
+    fn connect(&mut self, socket: SocketNumber, _: &str, port: u16) -> Result<(), ErrorNumber> {
+        self.socket(socket)?;
+        if port == 0 {
+            return Err(ErrorNumber(111));
+        }
+        Ok(())
+    }
+
+    fn send(&mut self, socket: SocketNumber, data: &[u8]) -> Result<usize, ErrorNumber> {
+        self.socket(socket)?;
+        // Some calls send a part, and some give a number that is not possible.
+        Ok(match self.polls % 7 {
+            0 => data.len() + 1,
+            1 => data.len().min(3),
+            _ => data.len(),
+        })
+    }
+
+    fn receive(&mut self, socket: SocketNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+        self.socket(socket)?;
+        let block = if self.polls % 7 == 1 { 3 } else { usize::MAX };
+        let count = buffer.len().min(self.input.len()).min(block);
+        buffer[..count].copy_from_slice(&self.input[..count]);
+        self.input = &self.input[count..];
+        Ok(count)
+    }
+
+    fn close(&mut self, socket: SocketNumber) -> Result<(), ErrorNumber> {
+        self.socket(socket)?;
+        self.sockets.remove(&socket.0);
+        Ok(())
+    }
+}
+
 /// Discards text. The interpreter still makes it.
 struct Discard;
 
@@ -468,6 +525,7 @@ fuzz_target!(|data: &[u8]| {
         directories: HashSet::new(),
         open: HashMap::new(),
         listings: HashMap::new(),
+        sockets: HashSet::new(),
         opened: 0,
         polls: POLLS,
         interrupts: interrupts.get(1..).unwrap_or_default(),
