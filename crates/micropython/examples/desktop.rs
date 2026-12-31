@@ -1,5 +1,5 @@
 //! Run a Python script from a file, with its arguments, and exit with its exit code. Control+C raises
-//! `KeyboardInterrupt` in the script.
+//! `KeyboardInterrupt` in the script. If the script did not get it yet, a second one ends the program.
 //!
 //! ```sh
 //! cargo run --example desktop --features import,files,sys,time,input,float -- script.py one two
@@ -11,12 +11,12 @@ use std::io::{Read, Seek, Write};
 use std::mem::MaybeUninit;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::time::{Duration, Instant, SystemTime};
 
 use micropython::{
-    Control, ErrorNumber, FileNumber, Files, Host, Input, Interpreter, Limits, OpenMode, PathKind, SeekFrom,
-    Status,
+    Control, ErrorNumber, FileNumber, Files, Host, Input, Interpreter, Limits, OpenMode, PathKind,
+    SeekFrom, Status,
 };
 
 /// The user pressed Control+C, and the script does not know it yet.
@@ -55,7 +55,7 @@ impl Host for Desktop {
     fn read_input(&mut self) -> Input {
         // A read of the input waits, and Control+C does not end it. Another thread thus reads.
         let input = self.input.get_or_insert_with(|| {
-            let (sender, receiver) = channel();
+            let (sender, receiver) = sync_channel(1024);
             std::thread::spawn(move || {
                 let mut bytes = std::io::stdin().lock().bytes();
                 while let Some(Ok(byte)) = bytes.next() {
@@ -216,7 +216,12 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let [script, arguments @ ..] = arguments.as_slice() else {
         return Err("usage: desktop <script> [argument]...".into());
     };
-    ctrlc::set_handler(|| CONTROL_C.store(true, Ordering::Relaxed))?;
+    ctrlc::set_handler(|| {
+        // One long operation in C, or a file that waits, does not call `poll`.
+        if CONTROL_C.swap(true, Ordering::Relaxed) {
+            std::process::exit(130);
+        }
+    })?;
 
     let mut heap = vec![MaybeUninit::uninit(); 1024 * 1024];
     let limits = Limits {

@@ -1,7 +1,12 @@
 # How to move from version 0.1 to version 0.2
 
-Version 0.2 changes the trait `Host` and the error `Error::Memory`. A program that has only `Host::write` and the clock
-functions, and does not match `Error::Memory`, needs no change in its code.
+Version 0.2 changes the traits, one error and the limits. The code of a program needs no change if all these conditions
+are true:
+
+- Its `Host` has only `write` and the functions for the time.
+- It does not name `Error::Memory`.
+- It makes each `Limits` with `Limits::default()` or `..Limits::default()`.
+- It does not use `micropython-sys` directly.
 
 ## 1. Change the version
 
@@ -14,7 +19,7 @@ If your program also has `micropython-sys` as a dependency, change its version t
 
 ## 2. Move the files to the trait `Files`
 
-This step is necessary if your program uses `import` or `Python::run_file`. The functions for files are no longer in
+This step is necessary if your `Host` has `path_kind`, `open`, `read` or `close`. These functions are no longer in
 `Host`. Implement the trait `Files`, and give it in `Host::files`. The same type can implement both traits.
 
 | Version 0.1, in `Host` | Version 0.2, in `Files` |
@@ -26,6 +31,10 @@ This step is necessary if your program uses `import` or `Python::run_file`. The 
 | `close()` | `close(file) -> Result<(), ErrorNumber>` |
 
 These four functions have no default. The other functions of `Files` have one.
+
+- If your program has a type with the name `Files`, give it another name.
+- Error 11 (`EAGAIN`) is now `ErrorNumber::NOT_READY`. It no longer raises `OSError`: the interpreter calls the function
+  again.
 
 For example, this is a host of version 0.1 with one file:
 
@@ -156,7 +165,15 @@ let limits = Limits {
 
 The structure `Functions` has new fields and another order. `poll` now returns `CONTINUE`, `INTERRUPT` or `STOP`, and
 the functions for files have other arguments and results. Read the comments of `interface/interface.h`, and change your
-functions.
+functions. The compiler does not find these changes:
+
+- `read_input` gives `-1` at the end of the input, and `-11` (`EAGAIN`) if no byte is there.
+- The values of `PATH_DIRECTORY` and `PATH_FILE` are different. `PATH_MISSING` does not exist: give the error 2
+  (`ENOENT`).
+- After the status `MEMORY`, the result can be a cell that has a place and no object. Give it only to
+  `micropython_place_name`, `micropython_place_line` and `micropython_release`.
+
+`micropython_enter` has the new argument `sleep_interval`.
 
 ## Result
 
