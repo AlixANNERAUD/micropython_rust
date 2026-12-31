@@ -97,6 +97,8 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
   interpreter starts with an empty heap.
 - **Received data in a full heap.** `recv` and `recvfrom` of a socket can raise `MemoryError` after the program gave the
   data. This data is lost. `recv_into` and `readinto` do not have this limit.
+- **A full heap in `asyncio`.** If the heap is full when the loop of `asyncio.run` starts or stops a task, `run` raises
+  `MemoryError`, and all tasks stop. Limit the number of connections that your `Sockets::accept` gives.
 - **The place of a `MemoryError`.** `Error::Memory` has the innermost line only, not the complete traceback. The place is
   not known if no script was running. Three more limits apply when a script keeps an exception object and raises it again:
   - The place is that of the first raise, until the program gets the error or the script sets `__traceback__` to `None`.

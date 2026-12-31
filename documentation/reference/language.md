@@ -277,10 +277,17 @@ With the features `asyncio` and `socket`, the module has streams for TCP connect
   send is lost. A stream has no `async with` and no `is_closing`.
 - `get_extra_info` knows `'peername'` only, and only on a stream of a server. Another name raises `KeyError`, and there
   is no default argument.
-- `readexactly` raises `EOFError` at the end, not `IncompleteReadError`. There is no `readuntil`.
+- `readexactly` raises `EOFError` at the end, not `IncompleteReadError`. With a negative size, it reads to the end. There
+  is no `readuntil`.
+- `write` tries to send at once, so it can raise `OSError`. In CPython, `drain` raises it.
+- Two tasks can read from one stream. Each byte goes to one of them. CPython raises `RuntimeError`.
+- Give `readinto` a `bytearray`. After a cancelled read, an array of larger items can get one byte in each item.
 - `open_connection` takes a host and a port. There is no `ssl` or another keyword argument.
-- `start_server` takes `callback`, `host`, `port` and `backlog`. The callback must be an `async def` function. The result
-  has `close`, `wait_closed` and `async with` only: there is no `sockets` or `serve_forever`.
+- `start_server` takes `callback`, `host`, `port` and `backlog`. The callback must be an `async def` function: the first
+  connection of another function ends the server with a `TypeError`. The result has `close`, `wait_closed` and
+  `async with` only: there is no `sockets` or `serve_forever`.
+- `wait_closed` of a server does not wait for the tasks of its connections. They stop when `run` ends.
+- If the heap is full when a server accepts a connection, the server closes this connection and continues.
 - A cancel of `wait_closed` of a server closes the server, also in `wait_for`. A later `wait_closed` then raises
   `CancelledError`, as in MicroPython.
 - A task that waits for a socket tries again after 1, 2, 4, 8 and then each 16 ms.
@@ -294,8 +301,8 @@ Without `socket`, these names raise `AttributeError`, and `from asyncio import` 
 They also differ from the streams of MicroPython:
 
 - A read that a cancel ends keeps the data that it received. The next read gets this data.
-- `open_connection` does not call `getaddrinfo`.
-- There is no `awrite`, `awritestr` or `aclose`.
+- `open_connection` does not call `getaddrinfo`. `awrite`, `awritestr` and `aclose` exist, but `awrite` has no offset or
+  size.
 
 The modules `random` and `os` differ from CPython:
 
