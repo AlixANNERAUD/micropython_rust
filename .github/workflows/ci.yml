@@ -118,6 +118,9 @@ jobs:
           - name: interactive
             key: interactive
             command: mise run test -- --features interactive
+          - name: socket
+            key: socket
+            command: mise run test -- --features socket
           - name: all features
             key: all-features
             command: mise run test-all-features
