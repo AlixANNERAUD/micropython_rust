@@ -33,6 +33,8 @@ pub enum ExceptionKind {
     OverflowError = sys::OVERFLOW_ERROR,
     /// `RuntimeError`.
     RuntimeError = sys::RUNTIME_ERROR,
+    /// `StopIteration`. The `__next__` of a [`Class`](crate::Class) returns it at the end.
+    StopIteration = sys::STOP_ITERATION,
     /// `SyntaxError`.
     SyntaxError = sys::SYNTAX_ERROR,
     /// `TypeError`.
