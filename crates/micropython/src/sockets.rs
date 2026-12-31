@@ -1,6 +1,7 @@
 //! The network that the program gives to its scripts.
 
 use core::ffi::c_void;
+use core::net::{IpAddr, SocketAddr};
 
 use micropython_sys as sys;
 
@@ -59,6 +60,53 @@ pub trait Sockets {
     /// network stack drops this data when it closes a socket, give
     /// [`ErrorNumber::NOT_READY`] until all of it is sent.
     fn close(&mut self, socket: SocketNumber) -> Result<(), ErrorNumber>;
+
+    /// Give the socket a port of your machine, for [`listen`](Sockets::listen) or
+    /// [`receive_from`](Sockets::receive_from). An empty host means all addresses of the machine.
+    ///
+    /// The default of this function and of the functions below gives
+    /// [`ErrorNumber::NOT_SUPPORTED`]: a program that needs only clients does not implement them.
+    fn bind(&mut self, socket: SocketNumber, host: &str, port: u16) -> Result<(), ErrorNumber> {
+        let _ = (socket, host, port);
+        Err(ErrorNumber::NOT_SUPPORTED)
+    }
+
+    /// Wait for connections. `backlog` is the number of connections that can wait for
+    /// [`accept`](Sockets::accept).
+    fn listen(&mut self, socket: SocketNumber, backlog: u32) -> Result<(), ErrorNumber> {
+        let _ = (socket, backlog);
+        Err(ErrorNumber::NOT_SUPPORTED)
+    }
+
+    /// Accept a connection. Give a number for its socket and the address of the other side. The
+    /// script has this socket, or your function did not accept the connection.
+    fn accept(&mut self, socket: SocketNumber) -> Result<(SocketNumber, SocketAddr), ErrorNumber> {
+        let _ = socket;
+        Err(ErrorNumber::NOT_SUPPORTED)
+    }
+
+    /// Send `data` as one datagram to a port of a host, and give the number of bytes that you sent.
+    fn send_to(
+        &mut self,
+        socket: SocketNumber,
+        data: &[u8],
+        host: &str,
+        port: u16,
+    ) -> Result<usize, ErrorNumber> {
+        let _ = (socket, data, host, port);
+        Err(ErrorNumber::NOT_SUPPORTED)
+    }
+
+    /// Receive the next datagram. Give the number of its bytes and the address of its sender. If the
+    /// datagram is longer than `buffer`, its other bytes are lost.
+    fn receive_from(
+        &mut self,
+        socket: SocketNumber,
+        buffer: &mut [u8],
+    ) -> Result<(usize, SocketAddr), ErrorNumber> {
+        let _ = (socket, buffer);
+        Err(ErrorNumber::NOT_SUPPORTED)
+    }
 }
 
 /// The number of an open socket. The program selects it.
@@ -101,6 +149,8 @@ unsafe fn operate(
     let socket = SocketNumber(request.socket);
     // The C code refuses a number that is larger than the data.
     let count = |count| i32::try_from(count).map_err(|_| ErrorNumber::INPUT_OUTPUT);
+    // The C code refuses a larger number.
+    let port = request.value as u16;
     match request.operation {
         sys::SOCKET_OPEN => {
             let kind = match request.value {
@@ -112,28 +162,79 @@ unsafe fn operate(
         sys::SOCKET_CONNECT => {
             // SAFETY: By the condition above.
             let host = unsafe { text(request.host, request.host_length) }?;
-            // The C code refuses a larger number.
-            sockets.connect(socket, host, request.value as u16)?;
+            sockets.connect(socket, host, port)?;
+        }
+        sys::SOCKET_BIND => {
+            // SAFETY: By the condition above.
+            let host = unsafe { text(request.host, request.host_length) }?;
+            sockets.bind(socket, host, port)?;
+        }
+        sys::SOCKET_LISTEN => sockets.listen(socket, request.value)?,
+        sys::SOCKET_ACCEPT => {
+            let (new, peer) = sockets.accept(socket)?;
+            write_peer(request, peer);
+            request.socket = new.0;
         }
         sys::SOCKET_SEND => {
             // SAFETY: By the condition above.
             let data = unsafe { slice(request.data, request.length) };
             return count(sockets.send(socket, data)?);
         }
+        sys::SOCKET_SEND_TO => {
+            // SAFETY: By the condition above.
+            let host = unsafe { text(request.host, request.host_length) }?;
+            // SAFETY: By the condition above.
+            let data = unsafe { slice(request.data, request.length) };
+            return count(sockets.send_to(socket, data, host, port)?);
+        }
         sys::SOCKET_RECEIVE => {
-            // An empty buffer of a script can have no address.
-            let buffer: &mut [u8] = if request.length == 0 {
-                &mut []
-            } else {
-                // SAFETY: By the condition above.
-                unsafe { core::slice::from_raw_parts_mut(request.data, request.length) }
-            };
+            // SAFETY: By the condition above.
+            let buffer = unsafe { buffer(request) };
             return count(sockets.receive(socket, buffer)?);
+        }
+        sys::SOCKET_RECEIVE_FROM => {
+            // SAFETY: By the condition above.
+            let buffer = unsafe { buffer(request) };
+            let (length, peer) = sockets.receive_from(socket, buffer)?;
+            write_peer(request, peer);
+            return count(length);
         }
         // `sys::SOCKET_CLOSE`.
         _ => sockets.close(socket)?,
     }
     Ok(0)
+}
+
+/// The data of `request`, as a buffer that the program fills.
+///
+/// # Safety
+///
+/// `request.data` refers to `request.length` bytes that stay valid during `'call`, and nothing else
+/// uses them.
+unsafe fn buffer<'call>(request: &sys::SocketRequest) -> &'call mut [u8] {
+    // An empty buffer of a script can have no address.
+    if request.length == 0 {
+        &mut []
+    } else {
+        // SAFETY: By the condition above.
+        unsafe { core::slice::from_raw_parts_mut(request.data, request.length) }
+    }
+}
+
+/// Write the address of the other side. The C code makes its text, which costs less flash.
+fn write_peer(request: &mut sys::SocketRequest, peer: SocketAddr) {
+    let [start @ .., _, _, _, _, _, _, _, _, _, _, _, _] = &mut request.peer;
+    request.peer_length = match peer.ip() {
+        IpAddr::V4(address) => {
+            *start = address.octets();
+            4
+        }
+        IpAddr::V6(address) => {
+            request.peer = address.octets();
+            16
+        }
+    };
+    request.peer_port = peer.port();
 }
 
 /// The host of a script. It can give a text that is not UTF-8.
