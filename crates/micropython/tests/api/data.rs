@@ -1,4 +1,4 @@
-//! The modules `struct` and `collections`.
+//! The modules `struct`, `collections`, and the faults of `bytearray`.
 
 use crate::common::*;
 
@@ -529,5 +529,158 @@ class Table(OrderedDict):
                 "{use_of_self}: {error}"
             );
         }
+    }
+}
+
+/// MicroPython writes outside an array in these scripts.
+#[cfg(feature = "extended-language")]
+mod byte_array {
+    use super::*;
+
+    /// `__int__` and `__float__` of an item would run while MicroPython holds the place of the item.
+    #[test]
+    fn item_that_changes_the_array() {
+        raises(
+            r"
+a = bytearray(b'12345678')
+class Item:
+    def __int__(self):
+        for i in range(9):
+            a.append(i)
+        return 65
+items = []
+class Next:
+    def __int__(self):
+        if len(items) < 600:
+            items.append(Next())
+        return 65
+def construct():
+    items.append(Next())
+    bytearray(items)",
+            "TypeError",
+            &[
+                "a.append(Item())",
+                "a.extend([Item()])",
+                "a[0] = Item()",
+                "bytearray([Item()])",
+                "construct()",
+            ],
+        );
+    }
+
+    /// The other items of `extend` can add items too: they are not instances.
+    #[test]
+    fn grows_during_extend() {
+        let output = run(r"
+a = bytearray(b'ab')
+def items():
+    yield 99
+    a.extend(b'0123456789')
+    yield 100
+a.extend(items())
+a.extend(a)
+a += a
+print(len(a), a[:14])
+")
+        .unwrap();
+        assert_eq!(output, "56 bytearray(b'abc0123456789d')\n");
+    }
+    /// `__eq__` removes the key that MicroPython removes, so `len` becomes smaller than the number of keys.
+    #[test]
+    fn length_that_is_too_small() {
+        raises(
+            r"
+class Key:
+    armed = False
+    def __init__(self, other):
+        self.other = other
+    def __hash__(self):
+        return 1
+    def __eq__(self, x):
+        if Key.armed and type(x) is Key:
+            Key.armed = False
+            del d[x.other]
+        return True
+d = {i: 33 for i in range(100, 1100)}
+while len(d) >= 100:
+    stored = Key(None)
+    d[stored] = 0
+    Key.armed = True
+    try:
+        del d[Key(stored)]
+    except KeyError:
+        pass
+assert len(list(d)) == 1000",
+            "ValueError",
+            &["bytearray(d)"],
+        );
+    }
+
+    /// The iterator of a range near the largest integer wraps. On a 32-bit target, a length of 2^30
+    /// is not a small integer.
+    #[cfg(feature = "big-integers")]
+    #[test]
+    fn length_of_a_large_range() {
+        let top = isize::MAX;
+        let wraps = format!("bytearray(range({top} - 9, {top}, 100))");
+        raises("", "ValueError", &[&wraps]);
+        raises("", "MemoryError", &["bytearray(range(1 << 30))"]);
+    }
+
+    /// `__str__` can move the text that `format` reads.
+    #[test]
+    fn format() {
+        raises("", "TypeError", &["bytearray(b'{}').format(1)"]);
+    }
+
+    /// No collection frees the old items while a function in C runs, so they must not move often.
+    #[cfg(target_family = "wasm")]
+    #[test]
+    fn many_items_in_a_small_heap() {
+        let output = run("print(len(bytearray(len(str(i)) for i in range(4000))))").unwrap();
+        assert_eq!(output, "4000\n");
+    }
+
+    /// These operations copy 0 bytes.
+    #[test]
+    fn empty() {
+        let output = run(r"
+a = bytearray(bytearray())
+a.extend(bytearray())
+print(a, a + bytearray(), a[0:])
+")
+        .unwrap();
+        assert_eq!(output, "bytearray(b'') bytearray(b'') bytearray(b'')\n");
+    }
+
+    /// `readinto` gets the buffer before the script gives the number of bytes. MicroPython then writes
+    /// in the objects that take the place of the old items.
+    #[cfg(feature = "files")]
+    #[test]
+    fn grows_during_read_into() {
+        let mut host = TestHost::default();
+        host.files
+            .insert("data".into(), "0123456789012345678901234567890123456789");
+        with(&mut host, |python| {
+            let script = r"
+b = bytearray(b'.' * 640)
+# These objects are after the items, so they move when the array grows.
+question = b'?' * 640
+more = bytes(700)
+keep = [None] * 100
+class Count:
+    def __int__(self):
+        b.extend(more)
+        for i in range(100):
+            keep[i] = bytearray(question)
+        return 40
+with open('data', 'rb') as f:
+    f.readinto(b, Count())
+print(len(b), all(bytes(k) == b'?' * 640 for k in keep))
+";
+            python.execute(script).map_err(|error| error.to_string())
+        })
+        .unwrap();
+        assert_eq!(host.text(), "1340 True\n");
     }
 }

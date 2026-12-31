@@ -10,7 +10,11 @@ mod common;
 mod conversions;
 #[cfg(unix)]
 mod coroutines;
-#[cfg(any(feature = "struct", feature = "collections"))]
+#[cfg(any(
+    feature = "struct",
+    feature = "collections",
+    feature = "extended-language"
+))]
 mod data;
 #[cfg(feature = "environment")]
 mod environment;
