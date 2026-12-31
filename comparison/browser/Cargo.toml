@@ -1,0 +1,32 @@
+[package]
+name = "browser"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# Use one feature: the engine.
+[features]
+micropython = ["dep:micropython"]
+monty = ["dep:monty", "dep:monty-types"]
+# All standard packages.
+rhai = ["dep:rhai", "rhai/no_std", "rhai/no_time", "rhai/only_i32"]
+# Only the core package.
+rhai-core = [
+    "rhai",
+    "rhai/no_closure",
+    "rhai/no_custom_syntax",
+    "rhai/no_module",
+    "rhai/no_optimize",
+    "rhai/no_position",
+]
+rustpython = ["dep:rustpython-vm", "rustpython-vm/wasmbind"]
+
+[dependencies]
+micropython = { workspace = true, optional = true }
+monty = { workspace = true, optional = true }
+monty-types = { workspace = true, optional = true }
+rhai = { workspace = true, optional = true }
+rustpython-vm = { workspace = true, optional = true }

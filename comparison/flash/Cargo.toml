@@ -1,0 +1,23 @@
+[package]
+name = "flash"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+# The smallest program that we found: no core package, no checks and no optimizer.
+smallest = ["rhai/no_optimize", "rhai/unchecked"]
+# As `smallest`, but the device has no parser. The example `compile` makes the bytecode.
+compiled = ["smallest", "rhai/grain", "rhai/no_ast"]
+
+[dependencies]
+rhai = { workspace = true, features = [
+    "no_closure",
+    "no_custom_syntax",
+    "no_float",
+    "no_module",
+    "no_position",
+    "no_std",
+    "no_time",
+    "only_i32",
+] }

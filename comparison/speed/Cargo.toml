@@ -1,0 +1,22 @@
+[package]
+name = "speed"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Use one feature: the engine.
+[features]
+micropython = ["dep:micropython"]
+mlua = ["dep:mlua"]
+monty = ["dep:monty", "dep:monty-types"]
+rhai = ["dep:rhai", "rhai/std"]
+rhai-grain = ["rhai", "rhai/grain"]
+rustpython = ["dep:rustpython-vm", "rustpython-vm/default"]
+
+[dependencies]
+micropython = { workspace = true, optional = true }
+mlua = { workspace = true, optional = true }
+monty = { workspace = true, optional = true }
+monty-types = { workspace = true, optional = true }
+rhai = { workspace = true, optional = true }
+rustpython-vm = { workspace = true, optional = true }
