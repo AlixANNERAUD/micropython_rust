@@ -432,40 +432,53 @@ fn main() {
         }
     }
 
+    // `interface/port.c` has the functions that add a name. They check its number, and
+    // call these functions.
+    let names = micropython.join("py/qstr.c");
+    sources.retain(|path| *path != names);
+    let mut named = build.clone();
+    named
+        .define("qstr_from_str", "micropython_unused_from_str")
+        .define("qstr_from_strn", "micropython_add_name")
+        .define("qstr_from_strn_static", "micropython_add_static_name")
+        .file(names);
     // The loader of bytecode. `mpconfigport.h` says why the other files do not have its option. With
     // `MICROPY_VFS_ROM`, names, strings and code stay in the data of the program. For all files, this
     // option needs a file system of MicroPython. `interface/bytecode.c` has the two functions.
+    let mut loader = build.clone();
     if feature("BYTECODE") {
-        let loader = ["py/persistentcode.c", "py/qstr.c"].map(|path| micropython.join(path));
-        sources.retain(|path| !loader.contains(path));
-        for object in build
-            .clone()
-            .define("MICROPY_PERSISTENT_CODE_LOAD", "1")
-            .define("MICROPY_VFS_ROM", "1")
+        let source = micropython.join("py/persistentcode.c");
+        sources.retain(|path| *path != source);
+        loader
             .define("mp_reader_try_read_rom", "micropython_checked_try_read_rom")
             .define("mp_obj_new_tuple", "micropython_checked_new_tuple")
-            .files(loader)
-            .compile_intermediates()
-        {
+            .file(source);
+        for part in [&mut named, &mut loader] {
+            part.define("MICROPY_PERSISTENT_CODE_LOAD", "1")
+                .define("MICROPY_VFS_ROM", "1");
+        }
+    }
+    for part in [named, loader] {
+        for object in part.compile_intermediates() {
             build.object(object);
         }
     }
 
-    let (checked_sources, mut others): (Vec<_>, Vec<_>) = sources
-        .iter()
-        .partition(|path| CHECKED_SOURCES.iter().any(|name| path.ends_with(name)));
-    let mut checked = build.clone();
-    checked
-        .flag("-include")
-        .flag(manifest.join("interface/recursion.h"))
-        .files(checked_sources);
-    for object in checked.compile_intermediates() {
-        build.object(object);
-    }
+    // Include a header of `interface/` before each file.
+    let include = |build: &mut cc::Build, header: &str| {
+        build
+            .flag("-include")
+            .flag(manifest.join("interface").join(header));
+    };
     // Each of these files needs its header of `interface/`, with this feature or always.
-    // `MICROPY_CPYTHON_COMPAT`, which `extended-methods` sets, adds a fault to two of them.
+    // `MICROPY_CPYTHON_COMPAT`, which `extended-methods` sets, adds a fault to three of them.
     for (needed, source, header) in [
         (true, "map.c", "table_growth.h"),
+        (
+            feature("EXTENDED_METHODS"),
+            "objdict.c",
+            "dictionary_copy.h",
+        ),
         (feature("EXTENDED_METHODS"), "runtime.c", "star_import.h"),
         (
             feature("EXTENDED_METHODS"),
@@ -477,16 +490,26 @@ fn main() {
         (feature("COLLECTIONS"), "objnamedtuple.c", "field_names.h"),
     ] {
         if needed {
-            others.retain(|path| !path.ends_with(source));
+            sources.retain(|path| !path.ends_with(source));
             let mut corrected = build.clone();
-            corrected
-                .flag("-include")
-                .flag(manifest.join("interface").join(header))
-                .file(micropython.join("py").join(source));
+            if CHECKED_SOURCES.contains(&source) {
+                include(&mut corrected, "recursion.h");
+            }
+            include(&mut corrected, header);
+            corrected.file(micropython.join("py").join(source));
             for object in corrected.compile_intermediates() {
                 build.object(object);
             }
         }
+    }
+    let (checked_sources, others): (Vec<_>, Vec<_>) = sources
+        .iter()
+        .partition(|path| CHECKED_SOURCES.iter().any(|name| path.ends_with(name)));
+    let mut checked = build.clone();
+    include(&mut checked, "recursion.h");
+    checked.files(checked_sources);
+    for object in checked.compile_intermediates() {
+        build.object(object);
     }
     build.files(others);
     let assembly = manifest.join("interface/xtensa.S");

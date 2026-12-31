@@ -169,8 +169,8 @@ void micropython_get_traceback(mp_obj_t exception, size_t *count, size_t **value
     }
 }
 
-// A name of a place has half a word, so that the cell stays one block. On a 32-bit target, a name with a
-// larger number is not known.
+// A name of a place has half a word, so that the cell stays one block. This is sufficient: `port.c` refuses a
+// name with a number of more than 16 bits.
 #define NAME_BITS (4 * sizeof(size_t))
 #define NAME_MASK (((size_t)1 << NAME_BITS) - 1)
 
@@ -181,8 +181,8 @@ static void move_place(micropython_cell_t *cell, mp_obj_t exception) {
     size_t *traceback;
     micropython_get_traceback(exception, &count, &traceback);
     // The first entry is the innermost one: the file, the line and the function.
-    if (count != 0 && traceback[0] <= NAME_MASK) {
-        cell->names = traceback[0] | (traceback[2] <= NAME_MASK ? traceback[2] << NAME_BITS : 0);
+    if (count != 0) {
+        cell->names = traceback[0] | traceback[2] << NAME_BITS;
         cell->line = traceback[1];
     }
     mp_obj_exception_clear_traceback(exception);
@@ -605,19 +605,25 @@ static mp_obj_t function_call(mp_obj_t self, size_t count, size_t keyword_count,
 
 static MP_DEFINE_CONST_OBJ_TYPE(function_type, MP_QSTR_function, MP_TYPE_FLAG_NONE, call, function_call);
 
+// Find a name in a table of the program. The result is MP_OBJ_NULL if the name does not exist.
+// Without `always_inline`, a program without classes pays for this function.
+static inline __attribute__((always_inline)) mp_obj_t find_in_table(micropython_lookup_t lookup, const void *table, qstr name) {
+    size_t length;
+    const byte *text = qstr_data(name, &length);
+    micropython_cell_t *result = NULL;
+    nlr_buf_t *jump = MP_STATE_THREAD(nlr_top);
+    START_CALL();
+    int32_t status = lookup(table, text, length, &result);
+    END_CALL();
+    return finish_call(status, result);
+}
+
 // `__getattr__` of a module.
 static mp_obj_t table_call(mp_obj_t self, size_t count, size_t keyword_count, const mp_obj_t *arguments) {
     mp_arg_check_num(count, keyword_count, 1, 1, false);
     qstr name = mp_obj_str_get_qstr(arguments[0]);
-    size_t length;
-    const byte *text = qstr_data(name, &length);
     const rust_object_t *table = MP_OBJ_TO_PTR(self);
-    micropython_cell_t *result = NULL;
-    nlr_buf_t *jump = MP_STATE_THREAD(nlr_top);
-    START_CALL();
-    int32_t status = micropython_state.functions->lookup(table->pointer, text, length, &result);
-    END_CALL();
-    mp_obj_t object = finish_call(status, result);
+    mp_obj_t object = find_in_table(micropython_state.functions->lookup, table->pointer, name);
     if (object == MP_OBJ_NULL) {
         mp_raise_msg_varg(&mp_type_AttributeError, MP_ERROR_TEXT("module has no attribute '%q'"), name);
     }
@@ -734,6 +740,82 @@ int32_t micropython_new_module(const uint8_t *name, size_t length, const void *t
     return protect(new_module_body, &request, result);
 }
 
+// Objects of the program: a class, which is a table, and a number.
+
+// A script cannot make this type or a subclass of it, because it has no `make_new`.
+typedef struct {
+    mp_obj_base_t base;
+    const void *table;
+    size_t number;
+    qstr name;
+} instance_t;
+
+// The function that finds a name in the table of a class. It is the same for each class. It is not in
+// `micropython_functions_t`, so that a program without classes does not contain it.
+static micropython_lookup_t class_lookup;
+
+static void instance_print(const mp_print_t *print, mp_obj_t self, mp_print_kind_t kind) {
+    (void)kind;
+    const instance_t *instance = MP_OBJ_TO_PTR(self);
+    mp_printf(print, "<%q>", instance->name);
+}
+
+static void instance_attribute(mp_obj_t self, qstr name, mp_obj_t *destination) {
+    // To store or to delete, MicroPython puts a value here. If it stays, MicroPython raises `AttributeError`.
+    if (destination[0] != MP_OBJ_NULL) {
+        return;
+    }
+    // A function in C, such as `sum`, can call an endless `__next__` with no jump of the bytecode.
+    if (name == MP_QSTR___next__) {
+        micropython_poll_jump(true);
+    }
+    const instance_t *instance = MP_OBJ_TO_PTR(self);
+    destination[0] = find_in_table(class_lookup, instance->table, name);
+    // A function of the class is a method of the object.
+    if (destination[0] != MP_OBJ_NULL && mp_obj_is_exact_type(destination[0], &function_type)) {
+        destination[1] = self;
+    }
+}
+
+// The object is its own iterator, so `for` uses the `__next__` of the class.
+static mp_obj_t instance_iterate(mp_obj_t self, mp_obj_iter_buf_t *buffer) {
+    (void)buffer;
+    return self;
+}
+
+static MP_DEFINE_CONST_OBJ_TYPE(instance_type, MP_QSTR_object, MP_TYPE_FLAG_NONE,
+    print, instance_print, attr, instance_attribute, iter, instance_iterate);
+
+static mp_obj_t new_instance_body(const request_t *request) {
+    qstr name = qstr_from_strn(request->data, request->length);
+    instance_t *instance = mp_obj_malloc(instance_t, &instance_type);
+    instance->table = request->value;
+    instance->number = request->integer;
+    instance->name = name;
+    return MP_OBJ_FROM_PTR(instance);
+}
+
+int32_t micropython_new_instance(micropython_lookup_t lookup, const void *table, const uint8_t *name, size_t length, size_t number, micropython_cell_t **result) {
+    class_lookup = lookup;
+    request_t request = { .data = name, .length = length, .value = table, .integer = number };
+    return protect(new_instance_body, &request, result);
+}
+
+static mp_obj_t instance_number_body(const request_t *request) {
+    mp_obj_t object = request->cell->object;
+    const instance_t *instance = MP_OBJ_TO_PTR(object);
+    if (!mp_obj_is_exact_type(object, &instance_type) || instance->table != request->value) {
+        mp_raise_TypeError(MP_ERROR_TEXT("argument has wrong type"));
+    }
+    *(size_t *)request->output = instance->number;
+    return MP_OBJ_NULL;
+}
+
+int32_t micropython_instance_number(const micropython_cell_t *object, const void *table, size_t *number, micropython_cell_t **result) {
+    request_t request = { .cell = object, .value = table, .output = number };
+    return protect(instance_number_body, &request, result);
+}
+
 // Make objects.
 
 static mp_obj_t new_constant_body(const request_t *request) {
@@ -820,6 +902,7 @@ static const mp_obj_type_t *const exception_types[] = {
     [MICROPYTHON_SYNTAX_ERROR] = &mp_type_SyntaxError,
     [MICROPYTHON_TYPE_ERROR] = &mp_type_TypeError,
     [MICROPYTHON_VALUE_ERROR] = &mp_type_ValueError,
+    [MICROPYTHON_STOP_ITERATION] = &mp_type_StopIteration,
 };
 
 static mp_obj_t new_exception_body(const request_t *request) {

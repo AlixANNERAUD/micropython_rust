@@ -175,7 +175,7 @@ fn after_abort() {
 fn interrupted() {
     let interrupt_after = |polls: usize| {
         // The garbage of a call that waits stays. With 64 KB, some builds get a `MemoryError`.
-        let mut heap = vec![MaybeUninit::uninit(); 84 * 1024];
+        let mut heap = vec![MaybeUninit::uninit(); 128 * 1024];
         assert_eq!(start(&mut heap), OK);
         let mut host = Host {
             interrupts: polls..polls + 1,

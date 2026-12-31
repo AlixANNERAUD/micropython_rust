@@ -11,7 +11,7 @@
 | A Python name, such as a variable, an attribute or a module in Rust | At most 255 bytes. In a script, a longer name raises `RuntimeError` |
 | A module of `Host::module` (feature `dynamic-modules`) | Its name has no dot, so it has no submodules. Exception: with the feature `import`, a table with the entry `__path__` (the name of a directory) loads its submodules from the files of that directory. It stays loaded until the interpreter stops |
 | A module as bytecode (feature `bytecode`) | The output of `mpy-cross` for MicroPython 1.29.0, without native code |
-| Names in one interpreter, with the feature `bytecode` | At most 65,535, with the built-in names. MicroPython does not check this limit: a script then uses a wrong name |
+| Names in one interpreter | At most 65,535, with the built-in names. After this, code that needs a new name raises `RuntimeError: too many names`. A character of a string, such as `'é'[0]`, can also need a new name |
 | Path of an imported file | At most 127 bytes on a 32-bit target, 255 bytes on a 64-bit target. A longer path raises `RuntimeError: path too long` |
 | Files that `import` opens at a time | 1 |
 | Files that a script opens at a time | No limit in the crate. Your `Files::open` can refuse a file |
@@ -79,8 +79,7 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
   with another operation than `execute`, `evaluate`, `run_file` or `call`, or the C code has no optimisation. A new
   interpreter starts with an empty heap.
 - **The place of a `MemoryError`.** `Error::Memory` has the innermost line only, not the complete traceback. The place is
-  not known if no script was running. On a 32-bit target, a name after the first 65,535 names of the interpreter is not
-  known. Three more limits apply when a script keeps an exception object and raises it again:
+  not known if no script was running. Three more limits apply when a script keeps an exception object and raises it again:
   - The place is that of the first raise, until the program gets the error or the script sets `__traceback__` to `None`.
   - If the heap has no space for a traceback, the interpreter keeps the place of one `MemoryError` only. If a second one
     needs it, the first exception loses its place. It then gets no other place, also when memory is free again, until the

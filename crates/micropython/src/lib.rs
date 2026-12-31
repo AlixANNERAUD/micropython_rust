@@ -116,6 +116,7 @@
 
 #[cfg(feature = "bytecode")]
 mod bytecode;
+mod class;
 mod convert;
 mod error;
 mod files;
@@ -127,6 +128,7 @@ mod python;
 
 #[cfg(feature = "bytecode")]
 pub use bytecode::Bytecode;
+pub use class::{Class, Member, Method};
 pub use convert::{FromObject, ToObject};
 pub use error::{Error, ExceptionKind, MemoryPlace};
 pub use files::{FileNumber, Files, OpenMode, PathKind, SeekFrom, Status};

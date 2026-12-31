@@ -176,7 +176,7 @@ impl fmt::Debug for Arguments<'_, '_> {
 /// # Safety
 ///
 /// `result` is a valid place. The caller releases the cell.
-unsafe fn give<'python>(
+pub(crate) unsafe fn give<'python>(
     outcome: Result<Option<Object<'python>>, Error<'python>>,
     result: *mut *mut sys::Cell,
 ) -> i32 {
@@ -197,8 +197,8 @@ pub(crate) extern "C" fn call(
     count: usize,
     result: *mut *mut sys::Cell,
 ) -> i32 {
-    // SAFETY: `lookup` gave this address of an entry of a module. `register` borrows the module for
-    // as long as the interpreter can be used, and a module of `Host::module` is `'static`.
+    // SAFETY: `lookup` gave this address in a module or a class. `register` borrows a module for as
+    // long as the interpreter can be used. A module of `Host::module` and a class are `'static`.
     let function = unsafe { &*function.cast::<Function<'_>>() };
     // SAFETY: The C code calls this function only during a call of the interface, so during `run`.
     // The function accepts each lifetime, so it cannot keep a value with this one.
@@ -214,6 +214,26 @@ pub(crate) extern "C" fn call(
     unsafe { give(outcome, result) }
 }
 
+/// The value of the first entry with this name.
+pub(crate) fn find<'table, T>(entries: &'table [(&str, T)], name: &[u8]) -> Option<&'table T> {
+    let entry = entries.iter().find(|(entry, _)| entry.as_bytes() == name);
+    entry.map(|(_, value)| value)
+}
+
+/// Make a function object.
+///
+/// # Safety
+///
+/// `function` stays valid and does not move for as long as the interpreter can be used.
+pub(crate) unsafe fn function_object<'python>(
+    python: Python<'python>,
+    function: &Function<'_>,
+) -> Result<Object<'python>, Error<'python>> {
+    let function: *const Function<'_> = function;
+    // SAFETY: `call` reads the pointer as a `Function`, which stays valid by the condition above.
+    unsafe { python.object_from(|result| sys::micropython_new_function(function.cast(), result)) }
+}
+
 pub(crate) extern "C" fn lookup(
     table: *const c_void,
     name: *const u8,
@@ -226,26 +246,14 @@ pub(crate) extern "C" fn lookup(
     // SAFETY: The C code calls this function only during a call of the interface, so during `run`.
     // The objects do not leave this function, except the cell of the result.
     let python = unsafe { Python::new() };
-    let entry = module
-        .entries
-        .iter()
-        .find(|(entry, _)| entry.as_bytes() == name);
-    let outcome = entry
-        .map(|(_, value)| match value {
+    let outcome = find(module.entries, name)
+        .map(|value| match value {
             Value::Integer(value) => value.to_object(python),
             #[cfg(feature = "float")]
             Value::Float(value) => value.to_object(python),
             Value::Text(value) => value.to_object(python),
-            Value::Function(function) => {
-                let function: *const Function<'_> = function;
-                // SAFETY: `call` reads the pointer as a `Function`, which stays valid as the
-                // module.
-                unsafe {
-                    python.object_from(|result| {
-                        sys::micropython_new_function(function.cast(), result)
-                    })
-                }
-            }
+            // SAFETY: The function stays valid as the module.
+            Value::Function(function) => unsafe { function_object(python, function) },
         })
         .transpose();
     // SAFETY: The C code gives a valid place, and it releases the cell.

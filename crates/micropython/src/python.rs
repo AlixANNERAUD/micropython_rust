@@ -102,7 +102,8 @@ impl<'python> Python<'python> {
     ///
     /// # Errors
     ///
-    /// The conversion of the value fails, or the heap is full.
+    /// The conversion of the value fails, or the heap is full. `RuntimeError` if the name has more
+    /// than 255 bytes or the interpreter has too many names.
     pub fn set_global(
         self,
         name: &str,

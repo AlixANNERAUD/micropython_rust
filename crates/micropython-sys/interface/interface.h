@@ -56,6 +56,7 @@ enum {
     MICROPYTHON_SYNTAX_ERROR,
     MICROPYTHON_TYPE_ERROR,
     MICROPYTHON_VALUE_ERROR,
+    MICROPYTHON_STOP_ITERATION,
 };
 // The kind of module that `module` gives.
 enum { MICROPYTHON_MODULE_NONE, MICROPYTHON_MODULE_RUST, MICROPYTHON_MODULE_BYTECODE };
@@ -189,6 +190,17 @@ int32_t micropython_get_global(const uint8_t *name, size_t length, micropython_c
 int32_t micropython_set_global(const uint8_t *name, size_t length, const micropython_cell_t *value, micropython_cell_t **result);
 // Make a module whose names come from `lookup`. It raises `ValueError` if the module exists.
 int32_t micropython_new_module(const uint8_t *name, size_t length, const void *table, micropython_cell_t **result);
+
+// As `lookup` of `micropython_functions_t`: it finds a name in a table, and can call this interface.
+typedef int32_t (*micropython_lookup_t)(const void *table, const uint8_t *name, size_t length, micropython_cell_t **result);
+// Make an object of a class. The interpreter reads each attribute of the object with `lookup` from
+// `table`, and a function that `lookup` gives is a method: the object is its first argument. `table`
+// and `lookup` must stay valid until `micropython_stop`. All calls must give the same `lookup`.
+// `name` is the name of the class for the text of the object, at most 255 bytes of valid UTF-8.
+int32_t micropython_new_instance(micropython_lookup_t lookup, const void *table, const uint8_t *name, size_t length, size_t number, micropython_cell_t **result);
+// Write the number of an object that `micropython_new_instance` made with `table`. It raises
+// `TypeError` for another object.
+int32_t micropython_instance_number(const micropython_cell_t *object, const void *table, size_t *number, micropython_cell_t **result);
 
 int32_t micropython_new_constant(int32_t constant, micropython_cell_t **result);
 // Without the feature `big-integers`, a large value raises `OverflowError`.
