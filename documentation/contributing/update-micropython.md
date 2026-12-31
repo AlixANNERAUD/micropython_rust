@@ -12,7 +12,9 @@ the network, [mise](https://mise.jdx.dev), Python 3 and [uv](https://docs.astral
    Give the tag of the new release.
 2. Compare `crates/micropython-sys/interface/mpconfigport.h` with the release notes. A new option of MicroPython can
    add code or change the behaviour of scripts.
-3. Compare the file list in `crates/micropython-sys/Cargo.toml` with the files of `py/`.
+3. Compare the file list in `crates/micropython-sys/Cargo.toml` with the files of `py/`. If a new file of `py/`
+   includes `scope.h` or `emit.h` and reads their structures, add it to the files of `wide_counts.h` in
+   `crates/micropython-sys/build.rs`.
 4. Check the submodule and the generated tables:
 
    ```sh

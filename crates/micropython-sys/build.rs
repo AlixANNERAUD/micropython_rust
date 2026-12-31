@@ -500,6 +500,11 @@ fn main() {
         (true, "vstr.c", "vstr_checks.h"),
         (feature("STRUCT"), "modstruct.c", "struct_checks.h"),
         (feature("COLLECTIONS"), "objnamedtuple.c", "field_names.h"),
+        // These four files share the structures of the compiler. The header has the reason.
+        (true, "compile.c", "wide_counts.h"),
+        (true, "emitbc.c", "wide_counts.h"),
+        (true, "emitcommon.c", "wide_counts.h"),
+        (true, "scope.c", "wide_counts.h"),
     ] {
         if needed {
             sources.retain(|path| !path.ends_with(source));

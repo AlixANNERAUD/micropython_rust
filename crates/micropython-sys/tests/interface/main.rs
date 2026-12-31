@@ -2,6 +2,7 @@
 
 mod calls;
 mod common;
+mod counts;
 #[cfg(feature = "import")]
 mod files;
 mod lifecycle;
