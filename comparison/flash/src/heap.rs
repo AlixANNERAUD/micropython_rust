@@ -14,7 +14,7 @@ struct State {
     largest: usize,
 }
 
-#[repr(align(8))]
+#[repr(C, align(8))]
 struct Heap {
     area: UnsafeCell<[u8; SIZE]>,
     state: UnsafeCell<State>,
@@ -46,16 +46,20 @@ fn class(layout: Layout) -> usize {
     size.next_power_of_two().trailing_zeros() as usize
 }
 
-// SAFETY: A block comes from the area one time, or from the list of its size. The alignment is
-// correct, because no block needs more than 8 bytes.
+// SAFETY: A block comes from the area one time, or from the list of its size. The area is the first
+// field, and `Heap` has an alignment of 8. Each block starts at a multiple of 8, and `alloc` refuses
+// a larger alignment.
 unsafe impl GlobalAlloc for Heap {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if layout.align() > 8 {
+            return null_mut();
+        }
         // SAFETY: No other reference exists: see `Sync`.
         let state = unsafe { &mut *self.state.get() };
         let class = class(layout);
         let mut block = state.free[class];
         if block.is_null() {
-            if layout.align() > 8 || state.next + (1 << class) > SIZE {
+            if state.next + (1 << class) > SIZE {
                 return null_mut();
             }
             // SAFETY: The test above keeps the block in the area.

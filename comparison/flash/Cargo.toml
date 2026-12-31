@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [features]
-# The smallest program that we found: no core package, no checks and no optimizer.
+# The smallest program with a parser that we found: no core package, no checks and no optimizer.
 smallest = ["rhai/no_optimize", "rhai/unchecked"]
 # As `smallest`, but the device has no parser. The example `compile` makes the bytecode.
 compiled = ["smallest", "rhai/grain", "rhai/no_ast"]

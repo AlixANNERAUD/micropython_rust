@@ -11,7 +11,7 @@ Checked on 31 December 2026, in the documentation and the source of each project
 | [RustPython](https://github.com/RustPython/RustPython) | Python 3 | [Not yet](https://github.com/RustPython/RustPython/issues/6372) | Interpreter in Rust. Also runs in WebAssembly |
 | [Monty](https://github.com/pydantic/monty) | Python (a subset) | No | Sandbox in Rust for untrusted code, with resource limits, snapshots and worker processes. Also runs in WebAssembly |
 | [pocketpy](https://github.com/pocketpy/pocketpy) | Python 3 | Needs the C standard library | C11 interpreter for game scripting. [`pocketpy-sys`](https://crates.io/crates/pocketpy-sys) has raw Rust bindings. Also runs in WebAssembly |
-| [Small Python](https://github.com/soasme/small-python) | Python 3, without the standard library | Needs the C standard library | C11 interpreter, compiled by Cargo, with its own Rust API. Can run untrusted code in a separate process. Has a WebAssembly package |
+| [Small Python](https://github.com/soasme/small-python) | Python 3, without the standard library | Needs the C standard library, and its safe Rust API needs `std` | C11 interpreter, compiled by Cargo, with its own Rust API. Can run untrusted code in a separate process. Has a WebAssembly package |
 | [Rhai](https://github.com/rhaiscript/rhai) | Rhai, similar to JavaScript and Rust | Yes, with an allocator | Interpreter in Rust, made for Rust programs. Also runs in WebAssembly |
 | [mlua](https://github.com/mlua-rs/mlua) | Lua 5.1 to 5.5, LuaJIT, Luau | No | Uses an installed Lua, or compiles it. Supports `async` and WebAssembly |
 | [Wasmi](https://github.com/wasmi-labs/wasmi) | No scripts: WebAssembly modules, from Rust, C and other languages | Yes, with an allocator | Interpreter in Rust, a sandbox with a limit for the work of a module. Each change of a module needs a compiler |
@@ -28,9 +28,10 @@ is not a sandbox: see [the threat model](threat-model.md).
 - **RustPython**: you want a Python interpreter in Rust on a desktop or in a browser.
 - **Monty**, or **Small Python** with its worker processes: you do not trust the scripts, and they are Python.
 - **pocketpy**: you write a game or an application in C or C++.
-- **Rhai**: the scripts do not have to be Python, and you want no C code or limits for scripts that you do not trust.
+- **Rhai**: the scripts do not have to be Python, and you want no C code. Rhai also has limits
+  for scripts that you do not trust.
 - **mlua**: you or your users prefer Lua, or speed is more important than Python, on a system with `std`.
-- **Wasmi**: the users of your program can compile their code, or you do not trust it.
+- **Wasmi**: the users of your program can compile their code. Wasmi also limits code that you do not trust.
 - **`ports/embed`**: you write C, or you need full control of the configuration.
 - The [official MicroPython firmware](https://micropython.org/download/): Python is the main program of the device.
 
@@ -43,14 +44,16 @@ with a loop, a list, a dictionary and one line of output.
 | Program | Flash (bytes) | Heap (bytes) | Stack (bytes) |
 | --- | --- | --- | --- |
 | **micropython**, no feature | 78,700 | 2,112 | 928 |
-| Rhai, with its core and array packages | 353,806 | 39,236 | 5,548 |
-| Rhai, with its array package only, no checks and no optimizer | 284,725 | 18,822 | 5,836 |
-| Rhai, as above, with a script that a computer compiled before | 251,590 | 15,722 | 3,844 |
+| Rhai, with its core and array packages | 353,798 | 39,236 | 5,548 |
+| Rhai, with its array package only, no checks and no optimizer | 284,717 | 18,822 | 5,836 |
+| Rhai, as above, with a script that a computer compiled before | 251,582 | 15,722 | 3,844 |
 
 - The last program has no parser: it cannot run the source of a script. The others can.
-- The Rhai programs have no floating point, no modules, no closures, no custom syntax, no line numbers in errors and
-  integers of 32 bits. The program with this crate also has no floating point.
-- The flash is the complete program, with its start and its output. This crate also needs 480 bytes of static RAM.
+- The Rhai programs use `no_std` and `no_time`. They have no floating point, no modules, no closures, no custom syntax,
+  no line numbers in errors and integers of 32 bits. The program with this crate also has no floating point.
+- The flash is the complete program, with its start and its output. [The features](../reference/features.md) gives
+  77,188 bytes for this crate, because it gives only what the interpreter adds to a program.
+- This crate also needs 480 bytes of static RAM.
 - The heap of this crate is the smallest buffer that is sufficient. The heap of Rhai is the largest sum of its
   allocations at one time, without the losses of an allocator.
 
@@ -72,7 +75,7 @@ Each module gets a script from JavaScript, runs it and gives a number to JavaScr
 - RustPython and Monty have much more of Python than this crate. For the parts that this crate does not have, see
   [the language](../reference/language.md).
 - The first Rhai module has no modules, no closures, no custom syntax, no optimizer and no line numbers in errors. Both
-  have floating point and integers of 32 bits.
+  use `no_std` and `no_time`, and have floating point and integers of 32 bits.
 - We did not measure mlua, because it needs a C library for WebAssembly, nor pocketpy and Small Python.
 
 ## Speed
