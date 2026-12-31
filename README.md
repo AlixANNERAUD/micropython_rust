@@ -92,7 +92,8 @@ MicroPython is a Python made for small devices. Its C API uses raw pointers, a g
 project puts a safe Rust API in front of it.
 
 - **No dangling Python objects.** A handle ends with its scope, and the garbage collector finds each live handle.
-- **Rust functions as Python modules.** A module is a constant table that stays in flash.
+- **Rust functions as Python modules.** A module is a constant table that stays in flash. With the feature `dynamic-modules`, your program can give it at its first `import`.
+- **Python modules as bytecode.** With the feature `bytecode`, a module that you compile on your computer stays in flash. This needs one `unsafe` promise: that the file is the output of `mpy-cross`.
 - **You keep control.** Stop a script, or yield to other tasks, from one function.
 - **It adapts to your program.** The crates depend on no operating system, async runtime or hardware crate.
 - **You pay for what you use.** All [Cargo features](https://github.com/AlixANNERAUD/micropython_rust/blob/main/documentation/reference/features.md) are off by default.

@@ -132,7 +132,8 @@ The function does not follow symbolic links.
 - `import helper` loads `helper.py`, or the directory `helper`. A directory needs no `__init__.py`.
 - Relative imports, such as `from . import sibling`, work in a file of a directory.
 - A module stays loaded until the interpreter stops.
-- `.mpy` files are not loaded. A module has no `__file__`.
+- `.mpy` files are not loaded. Your program can give a module [as bytecode](run-bytecode.md). A module has no
+  `__file__`.
 - A file `time.py`, `json.py` or `io.py` replaces the module of this name. `math`, `sys`, `builtins` and your modules
   in Rust come before a file.
 - Paths are at most 127 bytes on a 32-bit target, and 255 bytes on a 64-bit target: see [the limits](../reference/limits.md).

@@ -1,6 +1,6 @@
 // The build script includes this header before `map.c`.
 //
-// UPSTREAM(ordered-dictionary-growth): `mp_map_lookup` adds 4 places to `alloc` of an ordered
+// UPSTREAM(#68): `mp_map_lookup` adds 4 places to `alloc` of an ordered
 // dictionary before it gets the larger table. If the heap is full, `alloc` stays too large, and the
 // next items go after the end of the table. Only an ordered dictionary grows with `m_renew` in
 // `map.c`. Remove this header when `mp_map_lookup` changes `alloc` after the allocation.

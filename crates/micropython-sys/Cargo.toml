@@ -6,8 +6,8 @@ links = "micropython"
 keywords = ["micropython", "python", "interpreter", "embedded", "ffi"]
 categories = ["embedded", "no-std::no-alloc", "external-ffi-bindings"]
 # The files of the build and their licenses. The `!` lines are files of `py/` that are empty in
-# each configuration: native code, precompiled code, threads, the interactive prompt, the profiler
-# and complex numbers.
+# each configuration: native code, frozen modules, threads, the interactive prompt, the profiler and
+# complex numbers.
 include = [
     "/build.rs",
     "/build/**",
@@ -31,7 +31,6 @@ include = [
     "!/micropython/py/objcomplex.c",
     "!/micropython/py/objringio.c",
     "!/micropython/py/objtemplate.c",
-    "!/micropython/py/persistentcode.c",
     "!/micropython/py/profile.c",
     "!/micropython/py/pystack.c",
     "!/micropython/py/repl.c",
@@ -67,6 +66,8 @@ extended-language = []
 extended-methods = []
 random = []
 environment = []
+dynamic-modules = []
+bytecode = ["dynamic-modules"]
 struct = []
 collections = []
 # For the tests only: a garbage collection at each allocation.

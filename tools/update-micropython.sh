@@ -60,6 +60,26 @@ Read \`micropython_add_traceback\` in crates/micropython-sys/interface/interface
 that a script can raise, add the file to \`tracebacks\` in build.rs. Then write the new list in $0."
 }
 
+# With the feature `dynamic-modules`, `build.rs` gives new names to two functions in
+# `py/builtinimport.c`: `micropython_find_module` asks the program for a module, and
+# `micropython_load_path` reads `__path__`. Both depend on the text of this file. After you read a
+# change, write the new hash here: git hash-object py/builtinimport.c
+#
+# The list of files finds a new caller of `mp_module_get_builtin` in another file.
+check_modules() {
+  files="$(cd "$submodule" && grep -rlw mp_module_get_builtin --include='*.c' py extmod shared |
+    LC_ALL=C sort | tr '\n' ' ')"
+  [ "$files" = "py/builtinimport.c py/objmodule.c " ] ||
+    fail "These files look for a built-in module: $files
+Read \`micropython_find_module\` in crates/micropython-sys/interface/interface.c. If a new file does an
+\`import\`, add it to the renamed files in build.rs. Then write the new list in $0."
+  [ "$(git -C "$submodule" hash-object py/builtinimport.c)" = dfdb6e297d702465b6d3c9702e6b144b1a1bdd7f ] ||
+    fail "py/builtinimport.c is not the version for which the modules on demand were read.
+Read \`micropython_find_module\` and \`micropython_load_path\` in crates/micropython-sys/interface/interface.c.
+Then compare them with the new text: the order of the search, each call of \`mp_module_get_builtin\`
+and of \`mp_load_method_maybe\`, and their arguments. Then write the new hash in $0."
+}
+
 [ $# -eq 1 ] || fail "usage: $0 <tag> | --check"
 [ -e "$submodule/.git" ] || fail "no submodule. Run: git submodule update --init"
 [ -z "$(git -C "$submodule" status --porcelain)" ] || fail "the submodule has local changes"
@@ -83,6 +103,7 @@ if [ "$1" = "--check" ]; then
   echo "The submodule is at $tag."
   check_collector
   check_tracebacks
+  check_modules
 else
   tag="$1"
   case "$tag" in

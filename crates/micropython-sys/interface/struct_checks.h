@@ -1,12 +1,12 @@
 // The build script includes this header before `modstruct.c`. It gives new names to some calls of
 // that file.
 //
-// UPSTREAM(struct-count): `modstruct.c` adds and multiplies the counts of a format with no check.
+// UPSTREAM(#65): `modstruct.c` adds and multiplies the counts of a format with no check.
 // The size of `'1073741823x' * 4 + '8x'` is 4 in 32 bits, and `pack` then writes 1 GB in 4 bytes.
 // Each function reads the format with `mp_obj_str_get_str`, which checks it first here. Remove
 // this check when `calc_size_items` has it.
 //
-// UPSTREAM(struct-buffer): `pack_into` and `unpack_from` get the address of the buffer, then call
+// UPSTREAM(#66): `pack_into` and `unpack_from` get the address of the buffer, then call
 // `__int__` or `__float__` of the script, which can move the buffer. They refuse an instance of a
 // class here, so no code of the script runs. They also add the offset to the address before they
 // check it. Remove these functions when `modstruct.c` gets the buffer after the last call.

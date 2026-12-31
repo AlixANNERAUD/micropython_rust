@@ -4,7 +4,7 @@
 
 #if MICROPY_PY_COLLECTIONS_DEQUE
 
-// UPSTREAM(deque-length): `deque` allocates `4 * (maxlen + 1)` bytes, or 8 with 64-bit pointers,
+// UPSTREAM(#67): `deque` allocates `4 * (maxlen + 1)` bytes, or 8 with 64-bit pointers,
 // with no check of the product. It then writes after the end of a small table. A deque that does
 // not fit in the heap raises `MemoryError` here. Remove this function when `deque_make_new` checks.
 static mp_int_t micropython_deque_length(mp_obj_t object) {
@@ -21,7 +21,7 @@ static mp_int_t micropython_deque_length(mp_obj_t object) {
 #include "py/objdeque.c"
 #undef mp_type_deque
 
-// UPSTREAM(deque-iteration): the iterator of MicroPython goes on until it reaches the end of the
+// UPSTREAM(#69): the iterator of MicroPython goes on until it reaches the end of the
 // deque, and `append` moves this end. `d.extend(d)` is then a loop in C that nothing can stop.
 // As in CPython, this iterator raises `RuntimeError` when the deque changes. Remove it, and set
 // `MICROPY_PY_COLLECTIONS_DEQUE_ITER`, when the loop of MicroPython ends.

@@ -24,6 +24,15 @@ struct GiveFilesToScripts;
 #[doc = include_str!("../documentation/how-to/write-a-module.md")]
 struct WriteAModule;
 
+#[cfg(feature = "dynamic-modules")]
+#[doc = include_str!("../documentation/how-to/load-modules-on-demand.md")]
+struct LoadModulesOnDemand;
+
+// One block has `ignore`, because it includes a file of the program.
+#[cfg(feature = "bytecode")]
+#[doc = include_str!("../documentation/how-to/run-bytecode.md")]
+struct RunBytecode;
+
 #[doc = include_str!("../documentation/how-to/handle-errors.md")]
 struct HandleErrors;
 

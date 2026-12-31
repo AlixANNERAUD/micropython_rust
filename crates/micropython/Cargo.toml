@@ -29,6 +29,8 @@ extended-language = ["micropython-sys/extended-language"]
 extended-methods = ["micropython-sys/extended-methods"]
 random = ["micropython-sys/random"]
 environment = ["micropython-sys/environment"]
+dynamic-modules = ["micropython-sys/dynamic-modules"]
+bytecode = ["dynamic-modules", "micropython-sys/bytecode"]
 struct = ["micropython-sys/struct"]
 collections = ["micropython-sys/collections"]
 

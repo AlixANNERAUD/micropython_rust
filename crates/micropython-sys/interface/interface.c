@@ -545,13 +545,24 @@ static mp_obj_t new_rust_object(const mp_obj_type_t *type, const void *pointer) 
     return MP_OBJ_FROM_PTR(object);
 }
 
+// The Rust code can suspend its coroutine, and the program can then start another call of the interface. If
+// that call has not ended when the coroutine continues, the state is that of the other call: a jump would go
+// to its frames. No correct jump is possible. This test is sufficient, because each other function of the
+// host runs with `running` = true, and no call can start then.
+static void continue_script(nlr_buf_t *jump, uint8_t running) {
+    if (MP_STATE_THREAD(nlr_top) != jump || micropython_state.running != running) {
+        __builtin_trap();
+    }
+    micropython_state.running = true;
+}
+
 // The start and the end of a call of a Rust function, which can call the interface.
 #if defined(__wasm__)
 #define START_CALL() micropython_activation_t activation; micropython_activate(&activation); micropython_state.running = false
-#define END_CALL() micropython_state.running = true; micropython_deactivate()
+#define END_CALL() continue_script(jump, false); micropython_deactivate()
 #else
 #define START_CALL() micropython_state.running = false
-#define END_CALL() micropython_state.running = true
+#define END_CALL() continue_script(jump, false)
 #endif
 
 // The Rust function has returned, so a jump is possible.
@@ -582,6 +593,7 @@ static mp_obj_t function_call(mp_obj_t self, size_t count, size_t keyword_count,
     mp_arg_check_num(count, keyword_count, 0, MP_OBJ_FUN_ARGS_MAX, false);
     const rust_object_t *function = MP_OBJ_TO_PTR(self);
     micropython_cell_t *result = NULL;
+    nlr_buf_t *jump = MP_STATE_THREAD(nlr_top);
     START_CALL();
     int32_t status = micropython_state.functions->call(function->pointer, arguments, count, &result);
     END_CALL();
@@ -601,6 +613,7 @@ static mp_obj_t table_call(mp_obj_t self, size_t count, size_t keyword_count, co
     const byte *text = qstr_data(name, &length);
     const rust_object_t *table = MP_OBJ_TO_PTR(self);
     micropython_cell_t *result = NULL;
+    nlr_buf_t *jump = MP_STATE_THREAD(nlr_top);
     START_CALL();
     int32_t status = micropython_state.functions->lookup(table->pointer, text, length, &result);
     END_CALL();
@@ -626,6 +639,84 @@ void micropython_forget_incomplete_modules(void) {
     }
 }
 
+// A module that `import` does not find yet.
+static mp_module_context_t *new_module(qstr name) {
+    mp_module_context_t *module = mp_obj_malloc(mp_module_context_t, &mp_type_module);
+    mp_obj_t globals = mp_obj_new_dict(2);
+    module->module.globals = MP_OBJ_TO_PTR(globals);
+    mp_obj_dict_store(globals, MP_OBJ_NEW_QSTR(MP_QSTR___name__), MP_OBJ_NEW_QSTR(name));
+    return module;
+}
+
+// A module whose names come from a table of the program. Each step can raise, so `import` finds the
+// module only when it is complete.
+static mp_obj_t add_module(qstr name, const void *table) {
+    mp_module_context_t *module = new_module(name);
+    mp_obj_t globals = MP_OBJ_FROM_PTR(module->module.globals);
+    mp_obj_dict_store(globals, MP_OBJ_NEW_QSTR(MP_QSTR___getattr__), new_rust_object(&table_type, table));
+    mp_obj_dict_store(MP_OBJ_FROM_PTR(&MP_STATE_VM(mp_loaded_modules_dict)), MP_OBJ_NEW_QSTR(name), MP_OBJ_FROM_PTR(module));
+    return MP_OBJ_FROM_PTR(module);
+}
+
+#if MICROPYTHON_FEATURE_DYNAMIC_MODULES
+
+// The build script gives this name to the calls of `mp_module_get_builtin` in `builtinimport.c`.
+// A name that is not a built-in module can be a module of the program.
+mp_obj_t micropython_find_module(qstr name, bool extensible) {
+    mp_obj_t builtin = mp_module_get_builtin(name, extensible);
+    // A file comes before an extensible built-in module, so the host gets no such name.
+    if (builtin != MP_OBJ_NULL || extensible || mp_module_get_builtin(name, true) != MP_OBJ_NULL) {
+        return builtin;
+    }
+    #if MICROPY_ENABLE_EXTERNAL_IMPORT && MICROPY_PY_SYS
+    // MicroPython does not look in the loaded modules if `sys.path` is empty. A module of the program
+    // has a table or bytecode. A module of a file stays hidden.
+    mp_map_elem_t *elem = mp_map_lookup(&MP_STATE_VM(mp_loaded_modules_dict).map, MP_OBJ_NEW_QSTR(name), MP_MAP_LOOKUP);
+    if (elem != NULL) {
+        #if MICROPYTHON_FEATURE_BYTECODE
+        // Only the loader of bytecode writes the constants of a module object: a file has them in
+        // another object. A script cannot change them. The allocator clears each block.
+        _Static_assert(MICROPY_GC_CONSERVATIVE_CLEAR, "the constants of a new module are not NULL");
+        if (((mp_module_context_t *)MP_OBJ_TO_PTR(elem->value))->constants.qstr_table != NULL) {
+            return elem->value;
+        }
+        #endif
+        mp_map_t *globals = &mp_obj_module_get_globals(elem->value)->map;
+        mp_map_elem_t *table = mp_map_lookup(globals, MP_OBJ_NEW_QSTR(MP_QSTR___getattr__), MP_MAP_LOOKUP);
+        if (table != NULL && mp_obj_is_type(table->value, &table_type)) {
+            return elem->value;
+        }
+    }
+    #endif
+    size_t length;
+    const byte *text = qstr_data(name, &length);
+    const void *data;
+    size_t data_length;
+    int32_t kind = HOST(module, text, length, &data, &data_length);
+    if (kind == MICROPYTHON_MODULE_NONE) {
+        return MP_OBJ_NULL;
+    }
+    #if MICROPYTHON_FEATURE_BYTECODE
+    if (kind == MICROPYTHON_MODULE_BYTECODE) {
+        mp_module_context_t *module = new_module(name);
+        micropython_run_bytecode(module, name, data, data_length);
+        return MP_OBJ_FROM_PTR(module);
+    }
+    #endif
+    return add_module(name, data);
+}
+
+#if MICROPY_ENABLE_EXTERNAL_IMPORT
+// The build script gives this name to the call of `mp_load_method_maybe` in `builtinimport.c`, which
+// reads `__path__` of the parent of a dotted name. A module with a table raises `AttributeError` for
+// it, and the script must get `ImportError`.
+void micropython_load_path(mp_obj_t module, qstr name, mp_obj_t *dest) {
+    mp_load_method_protected(module, name, dest, false);
+}
+#endif
+
+#endif
+
 static mp_obj_t new_module_body(const request_t *request) {
     qstr name = qstr_from_strn(request->data, request->length);
     micropython_forget_incomplete_modules();
@@ -634,13 +725,7 @@ static mp_obj_t new_module_body(const request_t *request) {
         || mp_module_get_builtin(name, true) != MP_OBJ_NULL) {
         mp_raise_ValueError(MP_ERROR_TEXT("module exists"));
     }
-    // Make the complete module before `import` can find it, because each step can raise.
-    mp_module_context_t *module = mp_obj_malloc(mp_module_context_t, &mp_type_module);
-    mp_obj_t globals = mp_obj_new_dict(2);
-    module->module.globals = MP_OBJ_TO_PTR(globals);
-    mp_obj_dict_store(globals, MP_OBJ_NEW_QSTR(MP_QSTR___name__), MP_OBJ_NEW_QSTR(name));
-    mp_obj_dict_store(globals, MP_OBJ_NEW_QSTR(MP_QSTR___getattr__), new_rust_object(&table_type, request->value));
-    mp_obj_dict_store(MP_OBJ_FROM_PTR(&MP_STATE_VM(mp_loaded_modules_dict)), MP_OBJ_NEW_QSTR(name), MP_OBJ_FROM_PTR(module));
+    add_module(name, request->value);
     return MP_OBJ_NULL;
 }
 
@@ -943,9 +1028,10 @@ int32_t micropython_next(const micropython_cell_t *iterator, micropython_cell_t 
 
 static void print_text(void *data, const char *text, size_t length) {
     const request_t *request = data;
+    nlr_buf_t *jump = MP_STATE_THREAD(nlr_top);
     micropython_state.running = FORMATTING;
     bool success = request->write(request->output, (const uint8_t *)text, length);
-    micropython_state.running = true;
+    continue_script(jump, FORMATTING);
     if (!success) {
         mp_raise_OSError(MP_EIO);
     }

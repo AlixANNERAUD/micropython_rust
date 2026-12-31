@@ -2,6 +2,7 @@
 #pragma once
 
 #include "interface.h"
+#include "py/bc.h"
 #include "py/obj.h"
 
 #if defined(__wasm__)
@@ -110,6 +111,13 @@ void micropython_random_reset(void);
 // The functions for tracebacks that `vm.c` and `obj.c` call. See `interface.c`.
 void micropython_add_traceback(mp_obj_t exception, qstr file, size_t line, qstr function);
 void micropython_get_traceback(mp_obj_t exception, size_t *count, size_t **values);
+
+// With `dynamic-modules`, `builtinimport.c` calls these functions. See `interface.c`.
+mp_obj_t micropython_find_module(qstr name, bool extensible);
+void micropython_load_path(mp_obj_t module, qstr name, mp_obj_t *dest);
+// With `bytecode`, run the bytecode in the new module, and add the module to the loaded modules. After an
+// exception or a stop, the name is not loaded. The data must stay valid until `micropython_stop`.
+void micropython_run_bytecode(mp_module_context_t *module, qstr name, const uint8_t *data, size_t length);
 
 // Keep a heap block alive until this line. The collector finds a block only by the address of its
 // start. After the last use of that address, the compiler can drop it, although the program still

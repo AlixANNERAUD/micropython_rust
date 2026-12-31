@@ -1,5 +1,7 @@
 //! Tests of the safe API, one module for each topic.
 
+#[cfg(feature = "bytecode")]
+mod bytecode;
 mod classes;
 mod common;
 mod conversions;
@@ -22,6 +24,8 @@ mod memory;
 mod memory_place;
 #[cfg(feature = "extended-methods")]
 mod methods;
+#[cfg(feature = "dynamic-modules")]
+mod module_source;
 mod modules;
 #[cfg(feature = "files")]
 mod open;

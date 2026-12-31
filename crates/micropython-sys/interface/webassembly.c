@@ -58,6 +58,9 @@
 // - The allocator has 2 bits for each block: 0 is free, 1 is the start of an allocation, 2 is the
 //   rest of it, and 3 is a start with a mark. `gc_collect_root` marks only from a start.
 // - No function of MicroPython runs a script from the allocator or the collector.
+// - The loader of bytecode (`py/persistentcode.c`) holds its objects in local variables only. It calls no
+//   Python code and no function of the program, so it has no safe point. The body of the module is a new
+//   activation, and all objects of the loader are older.
 #if defined(__wasm__)
 
 #include <string.h>

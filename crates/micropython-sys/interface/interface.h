@@ -57,6 +57,8 @@ enum {
     MICROPYTHON_TYPE_ERROR,
     MICROPYTHON_VALUE_ERROR,
 };
+// The kind of module that `module` gives.
+enum { MICROPYTHON_MODULE_NONE, MICROPYTHON_MODULE_RUST, MICROPYTHON_MODULE_BYTECODE };
 
 // What `status` writes: the size of a file, and the time of its last change in seconds since 1970, or a
 // negative number if the time is not known.
@@ -138,6 +140,16 @@ typedef struct {
     // value must be UTF-8. It must stay valid until the next call of a function of this structure:
     // the interpreter copies it immediately.
     const uint8_t *(*environment_variable)(void *host, const uint8_t *name, size_t name_length, size_t *value_length);
+    // Only the feature `dynamic-modules` calls this function. It is always here, as `random`.
+    //
+    // A module for a name that is not loaded, at its `import`: `MICROPYTHON_MODULE_NONE` if there is
+    // none. For `MICROPYTHON_MODULE_RUST`, `*data` is the table for `lookup`, and `*length` has no
+    // meaning. For `MICROPYTHON_MODULE_BYTECODE`, which needs the feature `bytecode`, `*data` and
+    // `*length` are the unchanged output of `mpy-cross` of the same release. MicroPython does not verify
+    // it: other data can corrupt memory. Both must stay valid and unchanged until `micropython_stop`. The
+    // name comes from the script: it can hold any byte, also a dot, and it is UTF-8 only if the script
+    // gave UTF-8.
+    int32_t (*module)(void *host, const uint8_t *name, size_t name_length, const void **data, size_t *length);
 } micropython_functions_t;
 
 // Start the interpreter in `heap`. The heap must stay valid until `micropython_stop`. The

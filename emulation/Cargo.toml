@@ -26,6 +26,8 @@ all = [
     "extended-methods",
     "random",
     "environment",
+    "dynamic-modules",
+    "bytecode",
     "struct",
     "collections",
 ]
@@ -42,6 +44,8 @@ extended-language = ["micropython/extended-language"]
 extended-methods = ["micropython/extended-methods"]
 random = ["micropython/random"]
 environment = ["micropython/environment"]
+dynamic-modules = ["micropython/dynamic-modules"]
+bytecode = ["dynamic-modules", "micropython/bytecode"]
 struct = ["micropython/struct"]
 collections = ["micropython/collections"]
 

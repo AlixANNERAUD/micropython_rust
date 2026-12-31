@@ -26,6 +26,8 @@ pub struct Host {
     pub files: HashMap<&'static str, Vec<u8>>,
     /// The open file and the position in it.
     pub open: Option<(Vec<u8>, usize)>,
+    /// The bytecode that `module` gives for a name.
+    pub bytecode: Option<(&'static str, &'static [u8])>,
     pub opened: usize,
     /// `read` fails after this number of calls.
     pub reads_before_error: Option<usize>,
@@ -285,7 +287,29 @@ pub static FUNCTIONS: Functions = Functions {
     lookup,
     random,
     environment_variable,
+    module,
 };
+
+/// Only `webassembly/` gives bytecode.
+extern "C" fn module(
+    host: *mut c_void,
+    name: *const u8,
+    name_length: usize,
+    data: *mut *const c_void,
+    length: *mut usize,
+) -> i32 {
+    match self::host(host).bytecode {
+        Some((module, bytes)) if module == text(name, name_length) => {
+            // SAFETY: The C code gives valid places.
+            unsafe {
+                *data = bytes.as_ptr().cast();
+                *length = bytes.len();
+            }
+            MODULE_BYTECODE
+        }
+        _ => MODULE_NONE,
+    }
+}
 
 // No test of this crate reads the values: the tests of `micropython` do.
 extern "C" fn random(_: *mut c_void, _: *mut u8, _: usize) -> i32 {

@@ -29,6 +29,8 @@ features = [
     "extended-methods",
     "random",
     "environment",
+    "dynamic-modules",
+    "bytecode",
     "struct",
     "collections",
 ]

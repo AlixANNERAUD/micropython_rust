@@ -168,7 +168,9 @@ argument of `enumerate`.
 
 ## Modules
 
-A script can import your [modules in Rust](../how-to/write-a-module.md), your
+A script can import your [modules in Rust](../how-to/write-a-module.md), also those that your program gives
+[at their import](../how-to/load-modules-on-demand.md) with the feature `dynamic-modules`, your modules
+[as bytecode](../how-to/run-bytecode.md) with the feature `bytecode`, your
 [files](../how-to/import-files.md) with the feature `import`, `builtins`, and these:
 
 | Module | Feature | Content |
@@ -227,4 +229,5 @@ The module `collections` differs from CPython:
   `reversed` does not work on it. An `OrderedDict` is not equal to a `dict`, and it accepts a key that has no hash.
 - `json.dumps` of a named tuple or of a deque gives text that is not JSON.
 
-Threads, native code emitters and `.mpy` files are not available.
+Threads and native code emitters are not available. `import` does not load `.mpy` files, but your program can give a
+module [as bytecode](../how-to/run-bytecode.md) with the feature `bytecode`.

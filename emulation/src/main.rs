@@ -81,6 +81,15 @@ impl Host for Console {
         (name == "BOARD").then_some("emulated")
     }
 
+    fn module(&mut self, name: &str) -> Option<ModuleSource> {
+        match name {
+            "lazy" => Some(ModuleSource::Rust(&NEST)),
+            "counter" => Some(ModuleSource::Bytecode(COUNTER_AND_OBJECTS[0])),
+            "objects" => Some(ModuleSource::Bytecode(COUNTER_AND_OBJECTS[1])),
+            _ => None,
+        }
+    }
+
     fn poll(&mut self) -> Control {
         match self.polls_left.checked_sub(1) {
             Some(left) => {
@@ -242,6 +251,19 @@ const NEST: Module = Module {
         ("hold", Value::Function(Function(&hold))),
         ("floats", Value::Function(Function(&floats))),
     ],
+};
+
+// SAFETY: `tools/compile-bytecode.sh` makes the files with `mpy-cross`.
+#[expect(unsafe_code)]
+const COUNTER_AND_OBJECTS: [Bytecode; 2] = unsafe {
+    [
+        Bytecode::new(include_bytes!(
+            "../../crates/micropython/tests/api/bytecode/counter.mpy"
+        )),
+        Bytecode::new(include_bytes!(
+            "../../crates/micropython/tests/api/bytecode/objects.mpy"
+        )),
+    ]
 };
 
 // The tests.
@@ -716,6 +738,37 @@ print(random.getrandbits(16), os.urandom(2), os.getenv('BOARD'))";
     Ok(())
 }
 
+fn host_gives_a_module(heap: &mut Heap) -> Check {
+    with(heap, &mut Console::new(), |python| {
+        ok!(python.execute(
+            "import lazy
+assert lazy.call(lambda: 6) == 6
+import lazy as again
+assert lazy is again"
+        ));
+        Ok(())
+    })
+}
+
+fn host_gives_bytecode(heap: &mut Heap) -> Check {
+    let mut console = Console::new();
+    with(heap, &mut console, |python| {
+        ok!(python.execute(
+            "import counter
+c = counter.Counter(2)
+print(counter.add(2, 3), list(c.rest()), counter.NAMES[1])
+try: c.next()
+except ValueError as error: print(error)
+c = counter = None
+import objects
+print(objects.total)"
+        ));
+        Ok(())
+    })?;
+    check!(console.output.bytes() == b"5 [1, 2] two\nthe counter is at its limit, 2\n39800\n");
+    Ok(())
+}
+
 fn start_stop_start(heap: &mut Heap) -> Check {
     let mut second = [MaybeUninit::uninit(); 4096];
     for _ in 0..3 {
@@ -766,6 +819,8 @@ fn program() -> i32 {
         ),
         ("a memory error has its place", memory_error_has_its_place),
         ("start, stop, start", start_stop_start),
+        ("the host gives a module", host_gives_a_module),
+        ("the host gives bytecode", host_gives_bytecode),
         (
             "random numbers and environment variables",
             random_and_environment,
