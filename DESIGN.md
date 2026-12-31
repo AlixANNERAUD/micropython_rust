@@ -70,6 +70,12 @@ On WebAssembly, the loader holds objects that the collector cannot see. This is 
 
 **`asyncio`.** The feature `asyncio` adds one Python file of the crate (`crates/micropython/python/asyncio.py`), from the files of MicroPython, as bytecode in flash. The crate gives it before `Host::module`, so a program cannot replace it by mistake. It does not use `extmod/modasyncio.c`: this file does not check the types of its arguments, so a script could write in other objects. In Python, each access is checked, also after a script changes a part of the module. The queue of the loop is a list in the order of the times: it needs less code than the pairing heap of MicroPython, and each insertion looks at the waiting tasks. A stop does not run the `finally` block of `run`, and Python cannot see that a loop ended without it. The C interface thus counts the outermost operations of Rust, and the built-in module `_asyncio` gives this number.
 
+## A Python prompt
+
+The feature `interactive` gives the two parts of a prompt that need MicroPython: the check for more lines, from `py/repl.c`, and a statement whose values go to the output (`MP_PARSE_SINGLE_INPUT`). The program has the loop, because only the program knows its terminal. The loop of MicroPython blocks, and it keeps the state of one terminal in global variables.
+
+The check needs a zero byte at the end of the text, so the interface copies the text to the heap. In this copy, it replaces each zero byte of the text. The check would stop at such a byte, and after three quotes it would ask for more lines without end.
+
 ## Objects of the program
 
 A `Class` is a constant table, as a `Module`. An object is one C type in `interface.c`. It holds the address of its class, a number and the name of the class, in one block of the heap. It does not hold a Rust value: such a value needs a finaliser. The collector for WebAssembly does not support finalisers, and a finaliser runs at an unknown time.
