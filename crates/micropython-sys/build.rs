@@ -428,21 +428,33 @@ fn main() {
         }
     }
 
+    // `interface/port.c` has the functions that add a name. They check its number, and call these functions.
+    let names = micropython.join("py/qstr.c");
+    sources.retain(|path| *path != names);
+    let mut named = build.clone();
+    named
+        .define("qstr_from_str", "micropython_unused_from_str")
+        .define("qstr_from_strn", "micropython_add_name")
+        .define("qstr_from_strn_static", "micropython_add_static_name")
+        .file(names);
     // The loader of bytecode. `mpconfigport.h` says why the other files do not have its option. With
     // `MICROPY_VFS_ROM`, names, strings and code stay in the data of the program. For all files, this
     // option needs a file system of MicroPython. `interface/bytecode.c` has the two functions.
+    let mut loader = build.clone();
     if feature("BYTECODE") {
-        let loader = ["py/persistentcode.c", "py/qstr.c"].map(|path| micropython.join(path));
-        sources.retain(|path| !loader.contains(path));
-        for object in build
-            .clone()
-            .define("MICROPY_PERSISTENT_CODE_LOAD", "1")
-            .define("MICROPY_VFS_ROM", "1")
+        let source = micropython.join("py/persistentcode.c");
+        sources.retain(|path| *path != source);
+        loader
             .define("mp_reader_try_read_rom", "micropython_checked_try_read_rom")
             .define("mp_obj_new_tuple", "micropython_checked_new_tuple")
-            .files(loader)
-            .compile_intermediates()
-        {
+            .file(source);
+        for part in [&mut named, &mut loader] {
+            part.define("MICROPY_PERSISTENT_CODE_LOAD", "1")
+                .define("MICROPY_VFS_ROM", "1");
+        }
+    }
+    for part in [named, loader] {
+        for object in part.compile_intermediates() {
             build.object(object);
         }
     }

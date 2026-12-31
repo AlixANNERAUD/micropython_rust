@@ -109,7 +109,8 @@ pub enum SetupError {
     OutOfMemory,
     /// [`Limits::stack`] is too small.
     StackTooSmall,
-    /// A module with this name exists, or the name has more than 255 bytes.
+    /// A module with this name exists, the name has more than 255 bytes, or the interpreter has too
+    /// many names.
     ModuleName,
 }
 
@@ -119,7 +120,7 @@ impl fmt::Display for SetupError {
             Self::AlreadyActive => "an interpreter is already active",
             Self::OutOfMemory => "the MicroPython heap is too small",
             Self::StackTooSmall => "the stack limit is too small",
-            Self::ModuleName => "the name of the module exists or is too long",
+            Self::ModuleName => "the interpreter cannot add the name of the module",
         })
     }
 }

@@ -169,8 +169,8 @@ void micropython_get_traceback(mp_obj_t exception, size_t *count, size_t **value
     }
 }
 
-// A name of a place has half a word, so that the cell stays one block. On a 32-bit target, a name with a
-// larger number is not known.
+// A name of a place has half a word, so that the cell stays one block. This is sufficient: `port.c` refuses a
+// name with a number of more than 16 bits.
 #define NAME_BITS (4 * sizeof(size_t))
 #define NAME_MASK (((size_t)1 << NAME_BITS) - 1)
 
@@ -181,8 +181,8 @@ static void move_place(micropython_cell_t *cell, mp_obj_t exception) {
     size_t *traceback;
     micropython_get_traceback(exception, &count, &traceback);
     // The first entry is the innermost one: the file, the line and the function.
-    if (count != 0 && traceback[0] <= NAME_MASK) {
-        cell->names = traceback[0] | (traceback[2] <= NAME_MASK ? traceback[2] << NAME_BITS : 0);
+    if (count != 0) {
+        cell->names = traceback[0] | traceback[2] << NAME_BITS;
         cell->line = traceback[1];
     }
     mp_obj_exception_clear_traceback(exception);
