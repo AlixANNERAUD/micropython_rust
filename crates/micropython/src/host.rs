@@ -6,8 +6,8 @@ use core::ops::ControlFlow;
 use micropython_sys as sys;
 
 use crate::files::{Files, close, open, read, status};
-use crate::files::{create_directory, next_entry, open_directory, remove_directory, remove_file};
-use crate::files::{flush, rename, seek, write_file};
+use crate::files::{change_path, next_entry, open_directory};
+use crate::files::{flush, seek, write_file};
 use crate::module::{call, lookup};
 use crate::object::slice;
 
@@ -157,10 +157,7 @@ pub(crate) static FUNCTIONS: sys::Functions = sys::Functions {
     flush,
     open_directory,
     next_entry,
-    create_directory,
-    remove_file,
-    remove_directory,
-    rename,
+    change_path,
     monotonic,
     wall_clock,
     sleep,

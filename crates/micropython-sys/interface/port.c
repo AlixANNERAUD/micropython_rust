@@ -71,14 +71,6 @@ mp_obj_t micropython_import(size_t count, const mp_obj_t *arguments) {
 
 #if MICROPY_ENABLE_EXTERNAL_IMPORT || MICROPYTHON_FEATURE_FILES
 
-int32_t micropython_status(const char *path, size_t length, micropython_status_t *status) {
-    int32_t result;
-    do {
-        result = HOST(status, (const uint8_t *)path, length, status);
-    } while (micropython_wait_for_host(result));
-    return result;
-}
-
 // This function runs after an abort or an exception, so it does not wait for the host.
 void micropython_close_file(void) {
     if (micropython_state.file_open) {
@@ -183,11 +175,11 @@ mp_lexer_t *mp_lexer_new_from_file(qstr name) {
 }
 
 mp_import_stat_t mp_import_stat(const char *path) {
-    micropython_status_t status = { 0 };
-    if (micropython_status(path, strlen(path), &status) < 0) {
-        return MP_IMPORT_STAT_NO_EXIST;
-    }
-    switch (status.kind) {
+    int32_t kind;
+    do {
+        kind = HOST(status, (const uint8_t *)path, strlen(path), NULL);
+    } while (micropython_wait_for_host(kind));
+    switch (kind) {
         case MICROPYTHON_PATH_DIRECTORY:
             return MP_IMPORT_STAT_DIR;
         case MICROPYTHON_PATH_FILE:

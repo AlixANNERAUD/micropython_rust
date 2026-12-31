@@ -70,7 +70,11 @@ static mp_obj_t os_stat(mp_obj_t path_in) {
     size_t length;
     const char *path = mp_obj_str_get_data(path_in, &length);
     micropython_status_t status = { 0 };
-    check(micropython_status(path, length, &status));
+    int32_t kind;
+    do {
+        kind = HOST(status, (const uint8_t *)path, length, &status);
+    } while (micropython_wait_for_host(kind));
+    check(kind);
     uint64_t modified = status.modified < 0 ? 0 : status.modified;
     #if MICROPY_LONGINT_IMPL == MICROPY_LONGINT_IMPL_NONE
     // A time that does not fit is not known. A target with 32 bits needs `big-integers`.
@@ -81,7 +85,7 @@ static mp_obj_t os_stat(mp_obj_t path_in) {
     mp_obj_t time = number(modified);
     mp_obj_t zero = MP_OBJ_NEW_SMALL_INT(0);
     // `st_mode`, `st_ino`, `st_dev`, `st_nlink`, `st_uid`, `st_gid`, `st_size`, `st_atime`, `st_mtime`, `st_ctime`.
-    mp_obj_t items[10] = { mode_object(status.kind), zero, zero, zero, zero, zero, number(status.size), time, time, time };
+    mp_obj_t items[10] = { mode_object(kind), zero, zero, zero, zero, zero, number(status.size), time, time, time };
     return mp_obj_new_tuple(MP_ARRAY_SIZE(items), items);
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(os_stat_obj, os_stat);
@@ -154,45 +158,40 @@ static mp_obj_t os_ilistdir(size_t count, const mp_obj_t *arguments) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(os_ilistdir_obj, 0, 1, os_ilistdir);
 
-typedef int32_t (*path_function_t)(void *host, const uint8_t *path, size_t length);
-
-static mp_obj_t change_path(path_function_t function, mp_obj_t path_in) {
+// `other_in` is the new path of `rename`, and MP_OBJ_NULL for the other operations.
+static mp_obj_t change_path(int32_t operation, mp_obj_t path_in, mp_obj_t other_in) {
     size_t length;
     const char *path = mp_obj_str_get_data(path_in, &length);
+    const char *other = NULL;
+    size_t other_length = 0;
+    if (other_in != MP_OBJ_NULL) {
+        other = mp_obj_str_get_data(other_in, &other_length);
+    }
     int32_t result;
     do {
-        result = function(micropython_state.host, (const uint8_t *)path, length);
+        result = HOST(change_path, operation, (const uint8_t *)path, length, (const uint8_t *)other, other_length);
     } while (micropython_wait_for_host(result));
     check(result);
     return mp_const_none;
 }
 
 static mp_obj_t os_mkdir(mp_obj_t path) {
-    return change_path(micropython_state.functions->create_directory, path);
+    return change_path(MICROPYTHON_CHANGE_CREATE_DIRECTORY, path, MP_OBJ_NULL);
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(os_mkdir_obj, os_mkdir);
 
 static mp_obj_t os_remove(mp_obj_t path) {
-    return change_path(micropython_state.functions->remove_file, path);
+    return change_path(MICROPYTHON_CHANGE_REMOVE_FILE, path, MP_OBJ_NULL);
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(os_remove_obj, os_remove);
 
 static mp_obj_t os_rmdir(mp_obj_t path) {
-    return change_path(micropython_state.functions->remove_directory, path);
+    return change_path(MICROPYTHON_CHANGE_REMOVE_DIRECTORY, path, MP_OBJ_NULL);
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(os_rmdir_obj, os_rmdir);
 
-static mp_obj_t os_rename(mp_obj_t from_in, mp_obj_t to_in) {
-    size_t from_length;
-    const char *from = mp_obj_str_get_data(from_in, &from_length);
-    size_t to_length;
-    const char *to = mp_obj_str_get_data(to_in, &to_length);
-    int32_t result;
-    do {
-        result = HOST(rename, (const uint8_t *)from, from_length, (const uint8_t *)to, to_length);
-    } while (micropython_wait_for_host(result));
-    check(result);
-    return mp_const_none;
+static mp_obj_t os_rename(mp_obj_t from, mp_obj_t to) {
+    return change_path(MICROPYTHON_CHANGE_RENAME, from, to);
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(os_rename_obj, os_rename);
 

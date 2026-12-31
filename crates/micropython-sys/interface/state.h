@@ -81,8 +81,6 @@ bool micropython_wait_for_host(int32_t result);
 int32_t micropython_error_number(int32_t result);
 // Stop the script. The jump goes to the innermost entry from Rust.
 MP_NORETURN void micropython_abort(void);
-// What the path refers to. The result is 0 or a negative error number.
-int32_t micropython_status(const char *path, size_t length, micropython_status_t *status);
 // Close the file that the parser did not close, or the directory that `os` did not close, if there is one.
 void micropython_close_file(void);
 // Remove the modules that MicroPython did not make completely.

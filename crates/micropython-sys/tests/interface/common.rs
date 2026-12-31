@@ -76,15 +76,10 @@ extern "C" fn read_input(pointer: *mut c_void) -> i32 {
         input.remove(0).into()
     }
 }
-extern "C" fn status(
-    pointer: *mut c_void,
-    data: *const u8,
-    length: usize,
-    status: *mut Status,
-) -> i32 {
+extern "C" fn status(pointer: *mut c_void, data: *const u8, length: usize, _: *mut Status) -> i32 {
     let path = text(data, length);
     let files = &host(pointer).files;
-    let kind = if files.contains_key(path) {
+    if files.contains_key(path) {
         PATH_FILE
     } else if files
         .keys()
@@ -92,11 +87,8 @@ extern "C" fn status(
     {
         PATH_DIRECTORY
     } else {
-        return -2;
-    };
-    // SAFETY: The interface gives a valid place for the status.
-    unsafe { (*status).kind = kind };
-    0
+        -2
+    }
 }
 extern "C" fn open(
     pointer: *mut c_void,
@@ -162,10 +154,14 @@ extern "C" fn open_directory(_: *mut c_void, _: *const u8, _: usize, _: *mut u32
 extern "C" fn next_entry(_: *mut c_void, _: u32, _: *mut u8, _: usize, _: *mut i32) -> i32 {
     unreachable!("no test lists a directory")
 }
-extern "C" fn change_path(_: *mut c_void, _: *const u8, _: usize) -> i32 {
-    unreachable!("no test changes a path")
-}
-extern "C" fn rename(_: *mut c_void, _: *const u8, _: usize, _: *const u8, _: usize) -> i32 {
+extern "C" fn change_path(
+    _: *mut c_void,
+    _: i32,
+    _: *const u8,
+    _: usize,
+    _: *const u8,
+    _: usize,
+) -> i32 {
     unreachable!("no test changes a path")
 }
 extern "C" fn monotonic(pointer: *mut c_void) -> u64 {
@@ -274,10 +270,7 @@ pub static FUNCTIONS: Functions = Functions {
     flush,
     open_directory,
     next_entry,
-    create_directory: change_path,
-    remove_file: change_path,
-    remove_directory: change_path,
-    rename,
+    change_path,
     monotonic,
     wall_clock,
     sleep,

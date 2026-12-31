@@ -255,8 +255,11 @@ unsafe fn path_text<'call>(data: *const u8, length: usize) -> Result<&'call str,
 unsafe fn files<'call>(
     pointer: *mut c_void,
 ) -> Result<&'call mut (dyn Files + 'call), ErrorNumber> {
+    // Without `import` and `files`, only a program that turns one of them on for `micropython-sys`
+    // alone can use a file. The result is then an error at once, to save flash.
+    let pointer = cfg!(any(feature = "import", feature = "files")).then_some(pointer);
     // SAFETY: By the condition above.
-    unsafe { host(pointer) }
+    unsafe { host(pointer.ok_or(ErrorNumber::NOT_SUPPORTED)?) }
         .files()
         .ok_or(ErrorNumber::NOT_SUPPORTED)
 }
@@ -278,20 +281,19 @@ pub(crate) extern "C" fn status(
     length: usize,
     status: *mut sys::Status,
 ) -> i32 {
-    // SAFETY: The C code gives the pointer of `run`, and a path that is valid during the call.
-    let (files, path) = unsafe { (files(pointer), path_text(path, length)) };
+    // SAFETY: The C code gives the pointer of `run`.
+    let files = unsafe { files(pointer) };
     number(files.and_then(|files| {
-        let found = files.status(path?)?;
-        // SAFETY: The C code gives a valid and initialized place for the status.
-        let status = unsafe { &mut *status };
-        status.kind = kind_number(found.kind);
-        // `import` reads only the kind. Without `files`, the rest would cost flash.
-        cfg!(feature = "files").then(|| {
+        // SAFETY: The C code gives a path that is valid during the call.
+        let found = files.status(unsafe { path_text(path, length) }?)?;
+        // SAFETY: The C code gives a null pointer or a valid and initialized place for the status.
+        // `import` gives a null pointer. Without `files`, the rest would cost flash.
+        if let Some(status) = unsafe { status.as_mut() }.filter(|_| cfg!(feature = "files")) {
             status.size = found.size;
             let modified = found.modified.and_then(|time| i64::try_from(time).ok());
             status.modified = modified.unwrap_or(-1);
-        });
-        Ok(0)
+        }
+        Ok(kind_number(found.kind))
     }))
 }
 
@@ -302,10 +304,11 @@ pub(crate) extern "C" fn open(
     mode: u32,
     file: *mut u32,
 ) -> i32 {
-    // SAFETY: The C code gives the pointer of `run`, and a path that is valid during the call.
-    let (files, path) = unsafe { (files(pointer), path_text(path, length)) };
+    // SAFETY: The C code gives the pointer of `run`.
+    let files = unsafe { files(pointer) };
     number(files.and_then(|files| {
-        let opened = files.open(path?, OpenMode(mode))?;
+        // SAFETY: The C code gives a path that is valid during the call.
+        let opened = files.open(unsafe { path_text(path, length) }?, OpenMode(mode))?;
         // SAFETY: The C code gives a valid place for the number.
         unsafe { *file = opened.0 };
         Ok(0)
@@ -443,68 +446,30 @@ pub(crate) extern "C" fn next_entry(
     }))
 }
 
-/// Call a function that changes what one path refers to.
-///
-/// # Safety
-///
-/// The conditions are those of `script_files` and `path_text`.
-unsafe fn change(
+pub(crate) extern "C" fn change_path(
     pointer: *mut c_void,
+    operation: i32,
     path: *const u8,
     length: usize,
-    function: impl FnOnce(&mut dyn Files, &str) -> Result<(), ErrorNumber>,
-) -> i32 {
-    // SAFETY: The caller fulfils the conditions.
-    let files = unsafe { script_files(pointer) };
-    number(files.and_then(|files| {
-        // SAFETY: The caller fulfils the conditions. `open_directory` has the reason for the place.
-        function(files, unsafe { path_text(path, length) }?).map(|()| 0)
-    }))
-}
-
-pub(crate) extern "C" fn create_directory(
-    pointer: *mut c_void,
-    path: *const u8,
-    length: usize,
-) -> i32 {
-    // SAFETY: The C code gives the pointer of `run`, and a path that is valid during the call.
-    unsafe {
-        change(pointer, path, length, |files, path| {
-            files.create_directory(path)
-        })
-    }
-}
-
-pub(crate) extern "C" fn remove_file(pointer: *mut c_void, path: *const u8, length: usize) -> i32 {
-    // SAFETY: As in `create_directory`.
-    unsafe { change(pointer, path, length, |files, path| files.remove_file(path)) }
-}
-
-pub(crate) extern "C" fn remove_directory(
-    pointer: *mut c_void,
-    path: *const u8,
-    length: usize,
-) -> i32 {
-    // SAFETY: As in `create_directory`.
-    unsafe {
-        change(pointer, path, length, |files, path| {
-            files.remove_directory(path)
-        })
-    }
-}
-
-pub(crate) extern "C" fn rename(
-    pointer: *mut c_void,
-    from: *const u8,
-    from_length: usize,
-    to: *const u8,
-    to_length: usize,
+    other_path: *const u8,
+    other_length: usize,
 ) -> i32 {
     // SAFETY: The C code gives the pointer of `run`.
     let files = unsafe { script_files(pointer) };
     number(files.and_then(|files| {
-        // SAFETY: The C code gives paths that are valid during the call.
-        let (from, to) = unsafe { (path_text(from, from_length), path_text(to, to_length)) };
-        files.rename(from?, to?).map(|()| 0)
+        // Read the paths here: without the feature, the UTF-8 check would cost flash.
+        // SAFETY: The C code gives paths that are valid during the call. Without a second path, the
+        // length is 0.
+        let (path, other) =
+            unsafe { (path_text(path, length), path_text(other_path, other_length)) };
+        let (path, other) = (path?, other?);
+        match operation {
+            sys::CHANGE_CREATE_DIRECTORY => files.create_directory(path),
+            sys::CHANGE_REMOVE_FILE => files.remove_file(path),
+            sys::CHANGE_REMOVE_DIRECTORY => files.remove_directory(path),
+            // `sys::CHANGE_RENAME`.
+            _ => files.rename(path, other),
+        }
+        .map(|()| 0)
     }))
 }

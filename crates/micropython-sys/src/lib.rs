@@ -102,11 +102,18 @@ pub const TYPE_ERROR: i32 = 11;
 /// Exception type: `ValueError`.
 pub const VALUE_ERROR: i32 = 12;
 
-/// The result of `status`.
+/// Operation of `change_path`: make a directory.
+pub const CHANGE_CREATE_DIRECTORY: i32 = 0;
+/// Operation of `change_path`: remove a file.
+pub const CHANGE_REMOVE_FILE: i32 = 1;
+/// Operation of `change_path`: remove an empty directory.
+pub const CHANGE_REMOVE_DIRECTORY: i32 = 2;
+/// Operation of `change_path`: give a file or a directory a new path, the second one.
+pub const CHANGE_RENAME: i32 = 3;
+
+/// What `status` writes.
 #[repr(C)]
 pub struct Status {
-    /// [`PATH_DIRECTORY`] or [`PATH_FILE`].
-    pub kind: i32,
     /// The number of bytes of a file.
     pub size: u64,
     /// The time of the last change in seconds since 1970, or a negative number if it is not known.
@@ -120,8 +127,9 @@ pub struct Functions {
     pub write: extern "C" fn(host: *mut c_void, text: *const u8, length: usize),
     /// Give the next byte of the input, or a negative number at the end.
     pub read_input: extern "C" fn(host: *mut c_void) -> i32,
-    /// Write what the path refers to. The result is 0, or a negative error number. The functions for files
-    /// give `-11` (`EAGAIN`) if the interpreter must call `poll` and then call them again.
+    /// Give one of the `PATH_*` constants, or a negative error number, and write `status` if it is not
+    /// null. The functions for files give `-11` (`EAGAIN`) if the interpreter must call `poll` and then
+    /// call them again.
     pub status: extern "C" fn(
         host: *mut c_void,
         path: *const u8,
@@ -170,19 +178,14 @@ pub struct Functions {
         length: usize,
         kind: *mut i32,
     ) -> i32,
-    /// Make a directory.
-    pub create_directory: extern "C" fn(host: *mut c_void, path: *const u8, length: usize) -> i32,
-    /// Remove a file.
-    pub remove_file: extern "C" fn(host: *mut c_void, path: *const u8, length: usize) -> i32,
-    /// Remove an empty directory.
-    pub remove_directory: extern "C" fn(host: *mut c_void, path: *const u8, length: usize) -> i32,
-    /// Give a file or a directory a new path.
-    pub rename: extern "C" fn(
+    /// Do one of the `CHANGE_*` operations. The second path is only for [`CHANGE_RENAME`].
+    pub change_path: extern "C" fn(
         host: *mut c_void,
-        from: *const u8,
-        from_length: usize,
-        to: *const u8,
-        to_length: usize,
+        operation: i32,
+        path: *const u8,
+        length: usize,
+        other_path: *const u8,
+        other_length: usize,
     ) -> i32,
     /// Give the microseconds of a clock that never goes back.
     pub monotonic: extern "C" fn(host: *mut c_void) -> u64,
