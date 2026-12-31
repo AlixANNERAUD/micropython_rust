@@ -70,6 +70,7 @@ dynamic-modules = []
 bytecode = ["dynamic-modules"]
 struct = []
 collections = []
+asyncio = ["bytecode", "extended-language", "time"]
 # For the tests only: a garbage collection at each allocation, and a small limit of names.
 collect-always = []
 

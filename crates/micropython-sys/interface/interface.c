@@ -211,6 +211,9 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
     // is the top of the frame on some targets, but `alloca` always gives the bottom.
     if (nlr_get_abort() == NULL) {
         micropython_state.outermost = __builtin_alloca(sizeof(void *));
+        #if MICROPYTHON_FEATURE_ASYNCIO
+        micropython_state.operation++;
+        #endif
     }
     // A coroutine can have its own stack, so an address of another call has no meaning here.
     char *lowest = micropython_state.lowest;
@@ -720,6 +723,29 @@ void micropython_load_path(mp_obj_t module, qstr name, mp_obj_t *dest) {
     mp_load_method_protected(module, name, dest, false);
 }
 #endif
+
+#endif
+
+#if MICROPYTHON_FEATURE_ASYNCIO
+
+// For `asyncio.py`: the number of the outermost operation. A stop ends the operation without the
+// `finally` blocks of the script, so the state of `run` alone cannot show that it ended.
+static mp_obj_t asyncio_operation(void) {
+    return MP_OBJ_NEW_SMALL_INT(micropython_state.operation);
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(asyncio_operation_object, asyncio_operation);
+
+static const mp_rom_map_elem_t asyncio_globals_table[] = {
+    { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__asyncio) },
+    { MP_ROM_QSTR(MP_QSTR_operation), MP_ROM_PTR(&asyncio_operation_object) },
+};
+static MP_DEFINE_CONST_DICT(asyncio_globals, asyncio_globals_table);
+
+const mp_obj_module_t micropython_module_asyncio = {
+    .base = { &mp_type_module },
+    .globals = (mp_obj_dict_t *)&asyncio_globals,
+};
+MP_REGISTER_MODULE(MP_QSTR__asyncio, micropython_module_asyncio);
 
 #endif
 

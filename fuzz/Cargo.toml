@@ -33,6 +33,7 @@ features = [
     "bytecode",
     "struct",
     "collections",
+    "asyncio",
 ]
 
 [[bin]]
