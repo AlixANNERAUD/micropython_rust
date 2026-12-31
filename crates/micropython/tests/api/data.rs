@@ -1,4 +1,4 @@
-//! The modules `struct`, `collections`, and the faults of `bytearray`.
+//! The modules `struct`, `collections`, `array`, and the faults of `bytearray`.
 
 use crate::common::*;
 
@@ -682,5 +682,315 @@ print(len(b), all(bytes(k) == b'?' * 640 for k in keep))
         })
         .unwrap();
         assert_eq!(host.text(), "1340 True\n");
+    }
+}
+
+#[cfg(feature = "array")]
+mod array {
+    use super::*;
+
+    const START: &str = r"
+import array
+a = array.array('i', [1, 2, 3, 4])
+v = memoryview(a)";
+
+    #[test]
+    fn arrays() {
+        let output = run(r"
+import array
+a = array.array('h', [1, -2])
+a.append(3)
+a.extend((4, 5))
+a.extend(b'\x06\x00')
+a += array.array('h', [7])
+print(a)
+print(len(a), a[0], a[-1], list(a + array.array('h')), a == array.array('h', a))
+for code in 'bBhHiIlL':
+    print(array.array(code, [1])[0], end='')
+print()
+print(array.array('H', b'\x01\x00\x02\x00'), array.array('B', range(3)), array.array('B'))
+")
+        .unwrap();
+        assert_eq!(
+            output,
+            "array('h', [1, -2, 3, 4, 5, 6, 7])\n\
+             7 1 7 [1, -2, 3, 4, 5, 6, 7] True\n\
+             11111111\n\
+             array('H', [1, 2]) array('B', [0, 1, 2]) array('B')\n"
+        );
+    }
+
+    #[test]
+    fn views() {
+        let output = run(r"
+import array
+a = array.array('h', [1, 2, 3])
+v = memoryview(a)
+v[0] = -1
+a[2] = 9
+print(list(v), len(v), a[0], bytes(memoryview(b'xyz')), memoryview(v)[-1])
+")
+        .unwrap();
+        assert_eq!(output, "[-1, 2, 9] 3 -1 b'xyz' 9\n");
+        raises("v = memoryview(b'xyz')", "TypeError", &["v[0] = 1"]);
+    }
+
+    /// With these type codes, an array makes a pointer from a number, gives an address or keeps no value.
+    #[test]
+    fn refused_type_codes() {
+        raises(
+            "import array",
+            "ValueError",
+            &[
+                "array.array('O')",
+                "array.array('O', [1])",
+                "array.array('P', b'12345678')",
+                "array.array('S', bytes(16))",
+                "array.array('x')",
+                "array.array('')",
+                #[cfg(not(feature = "big-integers"))]
+                "array.array('q', [1])",
+                #[cfg(not(feature = "float"))]
+                "array.array('d', bytes(8))",
+            ],
+        );
+    }
+
+    /// A view keeps the items that the array had before it grew.
+    #[test]
+    fn view_of_an_array_that_grows() {
+        let output = run(r"
+import array
+a = array.array('i', [7] * 16)
+views = [memoryview(a)]
+a.extend(range(100))
+views.append(memoryview(a))
+for i in range(1000):
+    a.append(i)
+views.append(memoryview(a))
+a.extend(memoryview(a))
+keep = [[i] * 4 for i in range(500)]
+for v in views:
+    for i in range(16):
+        v[i] = -1
+print(all(x == [x[0]] * 4 for x in keep), [sum(v) for v in views], len(a))
+")
+        .unwrap();
+        assert_eq!(output, "True [-16, 4934, 504434] 2232\n");
+    }
+
+    #[test]
+    fn item_that_changes_the_array() {
+        let start = r"
+import array
+a = array.array('i', [1, 2, 3, 4])
+v = memoryview(a)
+class Item:
+    def __int__(self):
+        a.extend(range(9))
+        return 65
+    __float__ = __int__";
+        raises(
+            start,
+            "TypeError",
+            &[
+                "a.append(Item())",
+                "a.extend([Item()])",
+                "a[0] = Item()",
+                "v[0] = Item()",
+                "array.array('i', [Item()])",
+                #[cfg(feature = "float")]
+                "array.array('f', [Item()])",
+                "array.array.append(v, 1)",
+            ],
+        );
+    }
+
+    /// The length of the range does not fit in the size of the items.
+    #[test]
+    fn large_length() {
+        #[cfg(feature = "big-integers")]
+        let shift = usize::BITS - 3;
+        #[cfg(feature = "big-integers")]
+        let call = format!("array.array('q', range((1 << {shift}) + 4))");
+        raises(
+            START,
+            "MemoryError",
+            &[
+                #[cfg(feature = "big-integers")]
+                &call,
+                "array.array('B', range(1 << 29))",
+            ],
+        );
+    }
+
+    /// A view of a part of an array, from an instance of a subclass of `memoryview`.
+    #[cfg(feature = "extended-language")]
+    #[test]
+    fn view_of_a_subclass() {
+        let output = run(r"
+import array
+class View(memoryview):
+    pass
+def make():
+    return memoryview(View(memoryview(array.array('i', range(64)))[32:]))
+v = make()
+for i in range(3000):
+    x = [i] * 32
+print(len(v), sum(v))
+")
+        .unwrap();
+        assert_eq!(output, "32 1520\n");
+        // A function in C can use the items of the first view during the second call.
+        raises(
+            r"
+class View(memoryview):
+    def __init__(self, x):
+        super().__init__(x)
+v = View(b'xyz')
+assert v[0] == 120",
+            "TypeError",
+            &["v.__init__(b'x')"],
+        );
+    }
+
+    #[cfg(feature = "extended-language")]
+    #[test]
+    fn slices() {
+        let output = run(r"
+import array
+a = array.array('h', range(6))
+v = memoryview(a)
+part = v[1:-1]
+part[0] = 10
+part[1:3] = array.array('h', [20, 30])
+print(a[1:4], list(part), list(memoryview(part)[1:]), len(v[9:]), len(v[-100:2]))
+a[1:3] = a[0:0]
+a[0:0] = a
+print(a)
+a[1:2] = memoryview(a)[0:3]
+print(a)
+b = bytearray(b'abc')
+b[1:1] = b
+print(b)
+")
+        .unwrap();
+        assert_eq!(
+            output,
+            "array('h', [10, 20, 30]) [10, 20, 30, 4] [20, 30, 4] 0 2\n\
+             array('h', [0, 30, 4, 5, 0, 30, 4, 5])\n\
+             array('h', [0, 0, 30, 4, 4, 5, 0, 30, 4, 5])\n\
+             bytearray(b'aabcbc')\n"
+        );
+        raises(
+            START,
+            "ValueError",
+            &["v[0:2] = a", "a[0:1] = array.array('h', [1])"],
+        );
+        raises("v = memoryview(b'xyz')", "TypeError", &["v[0:1] = b'a'"]);
+    }
+
+    /// `__int__` of a limit of a slice makes the array shorter than the other limit.
+    #[cfg(feature = "extended-language")]
+    #[test]
+    fn slice_limit_that_shrinks_the_array() {
+        let output = run(r"
+import array
+class Limit:
+    def __int__(self):
+        a[0:] = b''
+        return 16
+for start in (8, Limit()):
+    for value in (b'xy', b''):
+        a = array.array('B', range(16))
+        a[start:Limit()] = value
+        print(bytes(a), end=';')
+")
+        .unwrap();
+        assert_eq!(output, "b'xy';b'';b'xy';b'';");
+    }
+
+    /// On a 32-bit target, MicroPython keeps the start of a view in 24 bits.
+    #[cfg(all(feature = "extended-language", target_pointer_width = "32"))]
+    #[test]
+    fn large_view() {
+        use micropython::Interpreter;
+
+        let _lock = lock();
+        let mut memory = heap(40 * 1024 * 1024);
+        let mut interpreter = Interpreter::new(&mut memory, LIMITS).unwrap();
+        let mut host = TestHost::default();
+        interpreter.run(&mut host, |python| {
+            python.execute("a = bytearray(1 << 24)").unwrap();
+            for script in ["a[1:]", "memoryview(a)[1:]", "a[0:1] = b''"] {
+                let error = python.execute(script).expect_err(script).to_string();
+                assert!(error.starts_with("OverflowError"), "{script}: {error}");
+            }
+            // The number of free items wraps. The array must not become shorter when it grows.
+            let script = r"
+a = None
+b = bytearray((1 << 24) - 5)
+b.append(0)
+v = memoryview(b)
+b[0:] = b''
+for i in range(4):
+    b.append(1)
+keep = [bytearray(b'?' * 16) for i in range(500)]
+assert all(v[i] != 63 for i in range(20000))";
+            python.execute(script).unwrap();
+        });
+    }
+
+    #[cfg(feature = "struct")]
+    #[test]
+    fn pack_into_an_array() {
+        let output = run(r"
+import array, struct
+a = array.array('H', [0, 0, 0])
+struct.pack_into('<HH', a, 2, 1, 2)
+struct.pack_into('<H', memoryview(a), -2, 3)
+print(a, struct.unpack_from('<H', memoryview(a), 2))
+")
+        .unwrap();
+        assert_eq!(output, "array('H', [0, 1, 3]) (1,)\n");
+        raises(
+            &format!("{START}\nimport struct"),
+            "ValueError",
+            &[
+                "struct.pack_into('i', v, 16, 1)",
+                "struct.pack_into('i', a, -20, 1)",
+                "struct.unpack_from('q', v, 12)",
+            ],
+        );
+    }
+
+    /// `readinto` gets the buffer before the script gives the number of bytes.
+    #[cfg(feature = "files")]
+    #[test]
+    fn read_into_a_view() {
+        let mut host = TestHost::default();
+        host.files.insert("data".into(), "0123456789");
+        with(&mut host, |python| {
+            let script = r"
+import array
+a = array.array('B', b'........')
+# This object is after the items, so they move when the array grows.
+keep = [array.array('B', b'........')]
+more, loops = bytes(100), range(200)
+class Count:
+    def __int__(self):
+        a.extend(more)
+        for i in loops:
+            keep.append(array.array('B', b'........'))
+        return 2
+with open('data', 'rb') as f:
+    f.readinto(memoryview(a))
+    f.readinto(a, Count())
+print(bytes(memoryview(a))[:8], len(a), all(bytes(k) == b'........' for k in keep))
+";
+            python.execute(script).map_err(|error| error.to_string())
+        })
+        .unwrap();
+        assert_eq!(host.text(), "b'01234567' 108 True\n");
     }
 }

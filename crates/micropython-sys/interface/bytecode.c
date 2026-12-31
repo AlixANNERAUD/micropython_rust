@@ -29,8 +29,8 @@ mp_obj_t micropython_checked_new_tuple(size_t count, const mp_obj_t *items) {
 
 // UPSTREAM(#58): the virtual machine takes an opcode that it does not have as a small integer, and its
 // stack is then wrong. `mpy-cross` makes one such opcode, for a slice. The build script thus adds it to
-// `vm.c`, and it calls this function. Only the types of `bytearray` and `memoryview`, which are not
-// there, use the type.
+// `vm.c`, and it calls this function. `vm.c` uses the type for `bytearray`, which is not there, and for
+// `memoryview`, which then refuses a slice as an index.
 MP_DEFINE_CONST_OBJ_TYPE(mp_type_slice, MP_QSTR_slice, MP_TYPE_FLAG_NONE);
 
 mp_obj_t mp_obj_new_slice(mp_obj_t start, mp_obj_t stop, mp_obj_t step) {

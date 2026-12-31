@@ -13,6 +13,7 @@ mod coroutines;
 #[cfg(any(
     feature = "struct",
     feature = "collections",
+    feature = "array",
     feature = "extended-language"
 ))]
 mod data;

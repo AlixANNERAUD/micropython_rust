@@ -126,6 +126,14 @@ void micropython_check_native_base(mp_obj_t object) {
     if (type == NULL || type == first || type == &mp_type_object) {
         mp_raise_TypeError(NULL);
     }
+    #if MICROPY_PY_BUILTINS_MEMORYVIEW
+    // UPSTREAM(#82): a second `__init__` replaces the view in the instance. Only the first view keeps
+    // the start of the items, and a function in C can still use an address inside them.
+    mp_obj_instance_t *instance = MP_OBJ_TO_PTR(object);
+    if (mp_obj_is_exact_type(instance->subobj[0], &mp_type_memoryview)) {
+        mp_raise_TypeError(NULL);
+    }
+    #endif
 }
 
 // UPSTREAM(#22): `super().name()` makes no object, so nothing checks its two
