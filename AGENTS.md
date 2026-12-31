@@ -104,7 +104,6 @@ apply` for the C compilers and the emulators. `mise tasks` lists all tasks.
 | `mise run fuzz-quiet` | Fuzz with no crash details in the output, for public logs. |
 | `mise run measure` | Measure flash, static RAM, heap and stack. |
 | `mise run compare-tables`, `check-micropython` | Check the generated tables and the commit of the MicroPython submodule. |
-| `mise run check-bytecode` | Check the compiled files of the bytecode tests. After a change of a `.py` file there, run `tools/compile-bytecode.sh`. |
 | `mise run deny`, `msrv`, `doc`, `package`, `coverage` | Dependencies, minimum Rust version, documentation, packages, coverage. |
 
 Cargo goes through mbx (a shared build cache). Do not run two builds in the same

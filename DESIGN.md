@@ -66,7 +66,7 @@ A `Module` is a constant table of names and values. It stays in flash. The inter
 - With an empty `sys.path`, a second `import` must find the module. Only the loader of bytecode writes a table of names in the module object. This table is the mark, because a script cannot reach it.
 - The virtual machine takes an opcode that it does not have as a small integer, and its stack is then wrong. `mpy-cross` makes one opcode that depends on a feature, for a slice. The virtual machine thus always has it with `bytecode`, and it raises `NotImplementedError` without `extended-language`.
 
-On WebAssembly, the loader holds objects that the collector cannot see. This is correct, because it has no safe point: see the end of the conditions in `interface/webassembly.c`. `tools/update-micropython.sh --check` fails if the loader changes. All code uses the form of bytecode with a table of names for each module. A script in text then needs a little more heap (384 bytes in the program `measure`). In this form, a name has a number of 16 bits, so an interpreter with more than 65,535 names would use a wrong name.
+On WebAssembly, the loader holds objects that the collector cannot see. This is correct, because it has no safe point: see the end of the conditions in `interface/webassembly.c`. All code uses the form of bytecode with a table of names for each module. A script in text then needs a little more heap (384 bytes in the program `measure`). In this form, a name has a number of 16 bits, so an interpreter with more than 65,535 names would use a wrong name.
 
 ## WebAssembly
 

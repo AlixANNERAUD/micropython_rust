@@ -1,7 +1,7 @@
 # How to update MicroPython
 
 This task is for a contributor to this repository. It moves the submodule to another release of MicroPython. It needs
-the network, [mise](https://mise.jdx.dev), Python 3 and [uv](https://docs.astral.sh/uv/).
+the network, [mise](https://mise.jdx.dev) and Python 3.
 
 1. Move the submodule, and record the release in the version of the crates:
 
@@ -24,17 +24,7 @@ the network, [mise](https://mise.jdx.dev), Python 3 and [uv](https://docs.astral
    compare each condition at the start of `crates/micropython-sys/interface/webassembly.c` with the new files, run
    `mise run test-access`, and write the new hashes in `tools/update-micropython.sh`.
 
-   It has similar checks for the loader of bytecode and for the opcodes of the virtual machine. Each message says what
-   you must read.
-
-5. Write the version of `mpy-cross` for the release in `tools/compile-bytecode.sh`, and in
-   [how to run bytecode](../how-to/run-bytecode.md). Then compile the test files again:
-
-   ```sh
-   tools/compile-bytecode.sh
-   ```
-
-6. Run the checks:
+5. Run the checks:
 
    ```sh
    mise run check
@@ -43,10 +33,10 @@ the network, [mise](https://mise.jdx.dev), Python 3 and [uv](https://docs.astral
    mise run test-webassembly
    ```
 
-7. Search the code for `UPSTREAM`. For each mark, read its issue. If the new release corrects the fault, remove the
+6. Search the code for `UPSTREAM`. For each mark, read its issue. If the new release corrects the fault, remove the
    workaround.
-8. Search the documentation for the old release number, and correct it.
-9. Check the pages [language](../reference/language.md) and [limits](../reference/limits.md) again.
+7. Search the documentation for the old release number, and correct it.
+8. Check the pages [language](../reference/language.md) and [limits](../reference/limits.md) again.
 
 Before a publication, increase the version number of `micropython-sys`: crates.io ignores the text after the plus
 sign, which names the release of MicroPython.
