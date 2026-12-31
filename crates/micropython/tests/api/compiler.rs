@@ -1,6 +1,7 @@
 //! Counts that the compiler cannot keep in their fields.
 //!
-//! UPSTREAM(compiler-counts): each script here wrote outside its frame, or read a wrong value.
+//! UPSTREAM(compiler-counts): each script here wrote outside its frame, or read a wrong value. One
+//! more test is in `micropython-sys`: `tests/interface/counts.rs`.
 
 use micropython::*;
 
@@ -145,4 +146,22 @@ fn blocks_that_a_jump_leaves() {
         refuses(1, &script(128));
         refuses(1, &script(256));
     }
+}
+
+/// The value stack and the local variables of a frame have 16 bits together.
+#[test]
+fn size_of_a_frame() {
+    let list = |count| items(count, |_| "x".to_owned());
+    let module = |count| format!("x = 1\na = [{}]\nassert len(a) == {count}", list(count));
+    accepts(8, &module(65_535));
+    refuses(8, &module(65_536));
+    // The number of the stack alone did not fit.
+    refuses(8, &module(70_000));
+    // Each number fits, the sum does not.
+    let locals: String = (0..300).map(|i| format!(" v{i} = 0\n")).collect();
+    let function = format!(
+        "x = 1\ndef f():\n{locals} return len([{}])\nf()",
+        list(65_300)
+    );
+    refuses(8, &function);
 }

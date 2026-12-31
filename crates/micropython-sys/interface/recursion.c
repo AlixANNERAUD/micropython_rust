@@ -1,7 +1,7 @@
 // The functions that `recursion.h` puts in the place of functions of MicroPython.
+#include "wide_counts.h"
 #include "state.h"
 #include "py/cstack.h"
-#include "py/emit.h"
 #include "py/objtype.h"
 #include "py/runtime.h"
 #include "py/stream.h"
@@ -268,6 +268,11 @@ void micropython_checked_emit_bc_start_pass(emit_t *emit, pass_kind_t pass, scop
                 check_count(scope->id_info[i].local_num, UINT8_MAX);
             }
         }
+    }
+    // `n_state` of a frame has 16 bits. The stack has its size after the second pass, and no code
+    // runs before the last one.
+    if (pass == MP_PASS_CODE_SIZE) {
+        check_count(scope->num_locals + scope->stack_size, UINT16_MAX);
     }
     mp_emit_bc_start_pass(emit, pass, scope);
 }
