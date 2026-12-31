@@ -17,6 +17,10 @@ use crate::{Error, ExceptionKind, Object, ToObject};
 ///
 /// Use the interpreter only on the stack that called `run`. On another stack, for example
 /// in a coroutine that `program` starts, each operation gives [`Error::Stack`].
+///
+/// The stack of a coroutine can also be an array inside this stack. If your program suspends such
+/// coroutines, end the suspended calls of the interpreter in the reverse order of their start. If not,
+/// the process stops.
 #[derive(Clone, Copy, Debug)]
 pub struct Python<'python> {
     // The mutable pointer makes the lifetime invariant, and the type neither `Send` nor `Sync`.
