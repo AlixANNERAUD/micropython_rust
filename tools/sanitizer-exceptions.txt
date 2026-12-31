@@ -28,3 +28,8 @@ fun:array_binary_op
 fun:array_construct
 fun:array_extend
 fun:array_subscr
+
+# UPSTREAM(#80): the iterator of a `range` near the largest integer wraps. The machine addition wraps
+# too, and `interface/array_checks.h` checks the number of items.
+[signed-integer-overflow]
+fun:range_it_iternext
