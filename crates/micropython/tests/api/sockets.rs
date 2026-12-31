@@ -166,7 +166,7 @@ pub(crate) fn execute(python: Python<'_>, script: &str) -> Result<(), String> {
 }
 
 /// Run a script after `import socket`, with a new interpreter.
-pub(crate) fn run(network: &mut Network, script: &str) -> Result<(), String> {
+pub(crate) fn run(network: &mut impl Host, script: &str) -> Result<(), String> {
     let _lock = lock();
     let mut heap = heap(64 * 1024);
     let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();

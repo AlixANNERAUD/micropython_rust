@@ -138,6 +138,34 @@ fn stop_while_an_operation_waits() {
     }
 }
 
+/// A network that is always ready, and a `poll` that stops the script after 10 bytes.
+struct AlwaysReady(Network);
+
+impl Host for AlwaysReady {
+    fn write(&mut self, text: &[u8]) {
+        self.0.write(text);
+    }
+    fn sockets(&mut self) -> Option<&mut dyn Sockets> {
+        self.0.sockets()
+    }
+    fn poll(&mut self) -> Control {
+        if self.0.sent.len() < 10 {
+            Control::Continue
+        } else {
+            Control::Stop
+        }
+    }
+}
+
+#[test]
+fn stop_while_no_operation_waits() {
+    let mut host = AlwaysReady(Network::default());
+    host.0.block = 1;
+    let error = run(&mut host, &connected("s.sendall(b'a' * 1000)")).unwrap_err();
+    assert_eq!(error, Error::Abort.to_string());
+    assert_eq!(host.0.sent.len(), 10);
+}
+
 #[test]
 fn interrupt_while_an_operation_waits() {
     for operation in ["open", "connect", "send", "receive", "close"] {
@@ -453,7 +481,7 @@ print(error(socket.socket, 1), error(socket.socket, 2, 3), error(socket.socket, 
 print(socket.AF_INET, socket.AF_INET6, socket.SOCK_STREAM, socket.SOCK_DGRAM)
 print(socket.SOL_SOCKET, socket.SO_REUSEADDR)
 print(s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1))
-print(error(s.setsockopt, 6, 1, 1), error(s.setsockopt, 1, 3, 1))
+print(error(s.setsockopt, 6, 2, 1), error(s.setsockopt, 1, 3, 1))
 s.close()
 ";
     assert_eq!(
