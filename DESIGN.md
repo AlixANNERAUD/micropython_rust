@@ -59,6 +59,15 @@ A `Module` is a constant table of names and values. It stays in flash. The inter
 
 **Modules at an import.** With the feature `dynamic-modules`, `Host::module` gives a table for a name that is not loaded. MicroPython has no function for this. The build script therefore renames two calls of `py/builtinimport.c`. The call that looks for a built-in module goes to `micropython_find_module`: it asks the program after the built-in modules and before the files. A module is complete before the loaded modules have its name, so a full heap leaves no part of it. With an empty `sys.path`, MicroPython does not look in the loaded modules, so this function returns a loaded module that has a table. The call that reads `__path__` for a dotted name goes to `micropython_load_path`, because a table raises `AttributeError` for this name and the script must get `ImportError`. This is a feature, and not only a default function, because the linker cannot know that `Host::module` always gives `None`: a program that does not use it would still contain the code for a module with a table.
 
+**Bytecode.** With the feature `bytecode`, `Host::module` can also give the output of `mpy-cross`. MicroPython does not verify bytecode, so only the program can give it, with an `unsafe` promise. The build script turns on the loader for `py/persistentcode.c` and `py/qstr.c` only. The other files stay without it, so `import` and `exec` have no code that loads bytecode. The code, the names and the strings stay in the data of the program. The interface adds four parts to the loader:
+
+- The loader calls itself for each nested function and tuple. Two of its calls thus go to functions that check the stack first.
+- An exception or a stop in the body removes the name of the module and restores the variables of the script.
+- With an empty `sys.path`, a second `import` must find the module. Only the loader of bytecode writes a table of names in the module object. This table is the mark, because a script cannot reach it.
+- The virtual machine takes an opcode that it does not have as a small integer, and its stack is then wrong. `mpy-cross` makes one opcode that depends on a feature, for a slice. The virtual machine thus always has it with `bytecode`, and it raises `NotImplementedError` without `extended-language`.
+
+On WebAssembly, the loader holds objects that the collector cannot see. This is correct, because it has no safe point: see the end of the conditions in `interface/webassembly.c`. All code uses the form of bytecode with a table of names for each module. A script in text then needs a little more heap (384 bytes in the program `measure`). In this form, a name has a number of 16 bits, so an interpreter with more than 65,535 names would use a wrong name.
+
 ## WebAssembly
 
 The target is `wasm32-unknown-unknown`, with Clang 19 or later and no C library. Two properties of WebAssembly need another design than the other targets.

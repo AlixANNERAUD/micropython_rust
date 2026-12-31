@@ -169,7 +169,8 @@ argument of `enumerate`.
 ## Modules
 
 A script can import your [modules in Rust](../how-to/write-a-module.md), also those that your program gives
-[at their import](../how-to/load-modules-on-demand.md) with the feature `dynamic-modules`, your
+[at their import](../how-to/load-modules-on-demand.md) with the feature `dynamic-modules`, your modules
+[as bytecode](../how-to/run-bytecode.md) with the feature `bytecode`, your
 [files](../how-to/import-files.md) with the feature `import`, `builtins`, and these:
 
 | Module | Feature | Content |
@@ -197,4 +198,5 @@ The modules `random` and `os` differ from CPython:
   -2147483647 to 2147483647. A larger one raises `OverflowError`.
 - `os.getenv` takes no keyword argument. There is no `os.environ`.
 
-Threads, native code emitters and `.mpy` files are not available.
+Threads and native code emitters are not available. `import` does not load `.mpy` files, but your program can give a
+module [as bytecode](../how-to/run-bytecode.md) with the feature `bytecode`.

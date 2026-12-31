@@ -62,6 +62,9 @@ pub enum ModuleSource {
     /// A table in Rust, as for [`Interpreter::register`](crate::Interpreter::register). It is
     /// `'static`, because the module stays loaded after `run`.
     Rust(&'static Module<'static>),
+    /// A module that `mpy-cross` compiled.
+    #[cfg(feature = "bytecode")]
+    Bytecode(crate::Bytecode),
 }
 
 /// The type of a function or a closure that Python can call.

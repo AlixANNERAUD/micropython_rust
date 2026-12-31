@@ -49,7 +49,8 @@ collector for WebAssembly depends on, and it says what you must read again.
   argument, a constant with a documented default, or a Cargo feature.
 - Features are off by default: `import`, `files`, `float`, `big-integers`, `json`,
   `math` (enables `float`), `time`, `sys`, `input`, `extended-language`,
-  `extended-methods`, `random`, `environment`, `dynamic-modules`.
+  `extended-methods`, `random`, `environment`, `dynamic-modules`, `bytecode`
+  (enables `dynamic-modules`).
   `micropython-sys` also has `collect-always`, for tests only. Do not test with
   `--all-features`: it turns on `collect-always`.
 - Code from MicroPython (MIT) keeps its notice (`NOTICE`). Copy no code from
