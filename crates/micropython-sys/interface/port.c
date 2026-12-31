@@ -197,6 +197,10 @@ static void file_close(void *data) {
 // function closes it, or the outermost entry. Remove `file_open` when MicroPython closes the
 // reader after each exception.
 mp_lexer_t *mp_lexer_new_from_file(qstr name) {
+    #if MICROPYTHON_FEATURE_BYTECODE
+    // The compiler puts the name of the file in the table without a check.
+    micropython_check_name(name);
+    #endif
     file_reader_t *reader = m_new0(file_reader_t, 1);
     micropython_close_file();
     size_t length;
