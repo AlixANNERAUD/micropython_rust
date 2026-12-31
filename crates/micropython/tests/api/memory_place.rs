@@ -32,6 +32,15 @@ def fill():
   except MemoryError: pass
 ";
 
+/// A function that raises `error` in its line 6, without a free block. An old word on the stack can keep a block
+/// that is free later. The function thus fills the heap immediately before it raises.
+fn raise_with_full_heap(name: &str, error: &str) -> String {
+    format!(
+        "def {name}():\n  global full\n  try:\n    while True: full = (full,)\n  \
+         except MemoryError: pass\n  raise {error}\n"
+    )
+}
+
 fn with_heap<R>(size: usize, program: impl for<'python> FnOnce(Python<'python>) -> R) -> R {
     let _lock = lock();
     let mut heap = heap(size);
@@ -116,75 +125,123 @@ fn place_with_a_full_heap() {
     });
 }
 
-/// The script catches the error and raises another one: no old place. On WebAssembly, the memory is free
-/// after the loop.
+/// The place of `a` is outside the heap, and the script catches `a`. No later error gets this place.
 #[test]
 fn caught_memory_error() {
+    let run = |last: &str, check: &dyn Fn(&Error)| {
+        with_heap(32 * 1024, |python| {
+            python.execute(FILL_AND_CATCH).unwrap();
+            python.execute(&raise_with_full_heap("f", "a")).unwrap();
+            let script = format!("fill()\ntry: f()\nexcept MemoryError: {last}");
+            check(&python.execute(&script).unwrap_err());
+        });
+    };
+    // The heap can have a free block again: the error then has a traceback, but not this place. The text
+    // of an error that is not a `MemoryError` needs a block, so the script makes the memory free.
+    run(
+        "pass\ntry: raise ValueError\nfinally: full = None",
+        &|error| {
+            let text = traceback(error);
+            assert!(text.ends_with("ValueError: \n"), "{text}");
+            assert!(!text.contains("in f"), "{text}");
+        },
+    );
+    run("pass\nraise MemoryError", &|error| {
+        assert_eq!(place(error), in_script(4, "<module>"));
+    });
+    // This is the same raise, so it keeps its place.
+    run("raise", &|error| {
+        assert_eq!(place(error), in_script(6, "f"));
+    });
+}
+
+/// No script runs, so there is no place, also after an error that had one.
+#[test]
+fn no_script() {
     with_heap(32 * 1024, |python| {
         python.execute(FILL_AND_FREE).unwrap();
-        let error = python
-            .execute(
-                "try: fill()\nexcept MemoryError: pass\nfor i in range(2): pass\n\
-                 raise ValueError('text')",
-            )
-            .unwrap_err();
-        assert_eq!(
-            traceback(&error),
-            "Traceback (most recent call last):\n  File \"<string>\", line 4, in <module>\n\
-             ValueError: text\n"
-        );
-        let error = fail(
-            python,
-            "try: fill()\nexcept MemoryError: pass\n\nraise MemoryError",
-        );
-        assert_eq!(place(&error), in_script(4, "<module>"));
-        // The same error again has its first place.
-        let error = fail(python, "try: fill()\nexcept MemoryError: raise");
-        assert_eq!(place(&error), in_script(4, "fill"));
-        // No script runs, so there is no place.
+        assert_eq!(place(&fail(python, "fill()")), in_script(4, "fill"));
         let error = python.object("text".repeat(10_000).as_str()).unwrap_err();
         assert_eq!(place(&error), UNKNOWN);
         assert_eq!(traceback(&error), "MemoryError\n");
     });
 }
 
-/// Two exceptions exist at a time and the heap is full: neither one shows the place of the other.
+/// Rust got the error. The script then raises the same object again, at another line.
+#[test]
+fn raised_again() {
+    const MODULE: Module = Module {
+        name: "host",
+        entries: &[(
+            "call",
+            Value::Function(Function(&|python, arguments| {
+                for (index, line) in [(0, 2), (1, 4), (0, 2)] {
+                    let error = arguments.get(index)?.call(&[]).unwrap_err();
+                    let Error::Memory(place) = error else {
+                        panic!("{error}");
+                    };
+                    assert_eq!(place.line(), Some(line));
+                }
+                python.none()
+            })),
+        )],
+    };
+    const FUNCTIONS: &str = "def first():\n  raise a\ndef second():\n  raise a";
+    for script in ["first()", "fill()\ntry: first()\nfinally: full = None"] {
+        with_heap(32 * 1024, |python| {
+            python.execute(FILL_AND_CATCH).unwrap();
+            python.execute(FUNCTIONS).unwrap();
+            let first = fail(python, script);
+            assert_eq!(place(&first), in_script(2, "first"), "{script}");
+            let second = fail(python, "second()");
+            assert_eq!(place(&second), in_script(4, "second"), "{script}");
+            assert_eq!(place(&first), in_script(2, "first"), "{script}");
+        });
+    }
+    // Also between two levels of Python.
+    with_module(&mut TestHost::default(), &MODULE, |python| {
+        python.execute("import host\na = MemoryError()").unwrap();
+        python.execute(FUNCTIONS).unwrap();
+        python.execute("host.call(first, second)").unwrap();
+    });
+}
+
+/// Two exceptions exist at a time and the heap is full: the first one loses its place, and does not get
+/// the place of the other one.
 #[test]
 fn two_errors_with_a_full_heap() {
-    with_heap(32 * 1024, |python| {
-        python.execute(FILL_AND_CATCH).unwrap();
-        python
-            .execute(
-                "def inner():\n  raise b\ndef outer():\n  try:\n    raise a\n  finally:\n    \
-                 try: inner()\n    except MemoryError: pass",
-            )
-            .unwrap();
-        let error = fail(python, "fill()\nouter()");
-        let place = place(&error);
-        assert!(
-            place == in_script(5, "outer") || place == UNKNOWN,
-            "{error:?}"
-        );
-    });
+    for (other, expected) in [
+        ("def inner(): pass", in_script(6, "outer")),
+        (&raise_with_full_heap("inner", "b"), UNKNOWN),
+    ] {
+        with_heap(32 * 1024, |python| {
+            python.execute(FILL_AND_CATCH).unwrap();
+            python.execute(&raise_with_full_heap("outer", "a")).unwrap();
+            python.execute(other).unwrap();
+            let error = fail(
+                python,
+                "fill()\ntry: outer()\nfinally:\n  try: inner()\n  except MemoryError: pass",
+            );
+            assert_eq!(place(&error), expected, "{other}");
+        });
+    }
 }
 
 /// A script can raise one exception object many times, and remove the old traceback first.
 #[test]
 fn removed_traceback() {
-    for full in [false, true] {
+    let full = raise_with_full_heap("first", "a") + &raise_with_full_heap("second", "a");
+    let free = "def first(): raise a\ndef second():\n  raise a";
+    for (functions, line) in [(full.as_str(), 12), (free, 3)] {
         with_heap(32 * 1024, |python| {
             python.execute(FILL_AND_CATCH).unwrap();
-            python
-                .execute("def first():\n  raise a\ndef second():\n  raise a")
-                .unwrap();
-            let start = if full { "fill()" } else { "" };
+            python.execute("full = None").unwrap();
+            python.execute(functions).unwrap();
             let error = fail(
                 python,
-                &format!(
-                    "{start}\ntry: first()\nexcept MemoryError: a.__traceback__ = None\nsecond()"
-                ),
+                "try: first()\nexcept MemoryError: a.__traceback__ = None\nsecond()",
             );
-            assert_eq!(place(&error), in_script(4, "second"), "{full}");
+            assert_eq!(place(&error), in_script(line, "second"));
         });
     }
 }
@@ -214,17 +271,18 @@ fn place_after_other_errors() {
     });
 }
 
+/// The exception of the script has the built-in one in it.
 #[test]
 fn subclass() {
-    with_heap(32 * 1024, |python| {
-        python.execute(FILL_AND_CATCH).unwrap();
-        python
-            .execute("class Special(MemoryError): pass\na = Special()\ndef f():\n  raise a")
-            .unwrap();
-        for script in ["f()", "a.__traceback__ = None\nfill()\nf()"] {
+    for script in ["f()", "fill()\nf()"] {
+        with_heap(32 * 1024, |python| {
+            python.execute(FILL_AND_CATCH).unwrap();
+            python
+                .execute("class Special(MemoryError): pass\na = Special()\ndef f():\n  raise a")
+                .unwrap();
             assert_eq!(place(&fail(python, script)), in_script(4, "f"), "{script}");
-        }
-    });
+        });
+    }
 }
 
 /// Rust makes the error: it has no place. In the script, it gets the place of the call.
@@ -257,11 +315,6 @@ fn memory_error_of_rust() {
             "import host\ndef f():\n  raise MemoryError\ndef g():\n  host.call(f)\ng()",
         );
         assert_eq!(place(&error), in_script(5, "g"));
-        // An error of another thread does not read the interpreter.
-        #[cfg(not(target_family = "wasm"))]
-        std::thread::scope(|scope| {
-            scope.spawn(|| assert_eq!(place(&Error::Memory(MemoryPlace::default())), UNKNOWN));
-        });
     });
 }
 

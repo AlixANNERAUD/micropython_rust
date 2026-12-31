@@ -84,7 +84,10 @@ static int32_t exception_status(mp_obj_t exception) {
 // is not in use here, because it does not know its owner: with two exceptions, the first one gets the
 // place of the second one. `memory_place` is smaller and has an owner. The traceback of the exception
 // refers to it, as to a traceback of one entry in the heap. A new exception has no traceback, and
-// `exception.__traceback__ = None` sets the length to 0. An old place thus never stays.
+// `exception.__traceback__ = None` sets the length to 0.
+//
+// An exception that lost `memory_place` to another one gets no other place, also when memory is free,
+// until its traceback is removed. This is rare, and a correction needs more flash.
 //
 // The build script gives the names of the next two functions to the calls in `vm.c` and `obj.c`.
 
@@ -129,8 +132,9 @@ void micropython_get_traceback(mp_obj_t exception, size_t *count, size_t **value
 #define NAME_BITS (4 * sizeof(size_t))
 #define NAME_MASK (((size_t)1 << NAME_BITS) - 1)
 
-// Copy the place to the cell. A later error can use the exception object and its traceback again.
-static void copy_place(micropython_cell_t *cell, mp_obj_t exception) {
+// Move the place to the cell. A later error can use the exception object again: a script can raise it at
+// another line, and the static object of MicroPython belongs to each error of a full heap.
+static void move_place(micropython_cell_t *cell, mp_obj_t exception) {
     size_t count;
     size_t *traceback;
     micropython_get_traceback(exception, &count, &traceback);
@@ -139,6 +143,7 @@ static void copy_place(micropython_cell_t *cell, mp_obj_t exception) {
         cell->names = traceback[0] | (traceback[2] <= NAME_MASK ? traceback[2] << NAME_BITS : 0);
         cell->line = traceback[1];
     }
+    mp_obj_exception_clear_traceback(exception);
 }
 
 // More than 20 functions call this. A copy in each of them would use several kilobytes.
@@ -201,7 +206,7 @@ __attribute__((noinline)) static int32_t protect(body_t body, const request_t *r
         mp_obj_t exception = MP_OBJ_FROM_PTR(jump.ret_val);
         status = exception_status(exception);
         if (status == MICROPYTHON_MEMORY) {
-            copy_place(cell, exception);
+            move_place(cell, exception);
         } else {
             cell->object = exception;
         }

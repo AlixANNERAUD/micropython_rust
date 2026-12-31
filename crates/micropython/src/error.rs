@@ -43,12 +43,17 @@ pub enum ExceptionKind {
 
 /// The place in the script where the MicroPython heap was full, in [`Error::Memory`].
 ///
-/// This is the innermost line of the script that was running. Each part is `None` if it is not known:
+/// This is the innermost line of the script at which the exception was raised. If the script catches an
+/// exception and raises the same object again, the place is that of the first raise. When the program
+/// gets the error, the object loses its place, so a later raise gives a new one.
+///
+/// Each part is `None` if it is not known:
 ///
 /// - Rust made the error, with `MemoryPlace::default()`, or no script was running;
 /// - the parser or the compiler needed the memory: `file` and `line` are then those of the `import`
 ///   or `exec` in the script, if there is one;
-/// - the heap was so full that the interpreter kept the place of a later `MemoryError` instead.
+/// - the heap had no space for a traceback, and the interpreter kept the place of a later `MemoryError`
+///   instead.
 ///
 /// If a function of a module returns [`Error::Memory`], Python raises a new `MemoryError`. The place is
 /// then the line of the script that called this function, and the first place is lost.
