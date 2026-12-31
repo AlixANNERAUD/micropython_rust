@@ -77,13 +77,7 @@ impl Host for Console {
 }
 ```
 
-Give `Console { modules: MODULES }` to `Interpreter::run`. A script can then use the module:
-
-```python
-import counter
-
-print(counter.add(2, 3))
-```
+Give `Console { modules: MODULES }` to `Interpreter::run`. A script can then `import counter`.
 
 ## If your program receives the file
 
