@@ -394,7 +394,8 @@ fn main() {
     sources.retain(|path| !tracebacks.contains(path));
     let mut traced = build.clone();
     if feature("BYTECODE") {
-        // The opcode for a slice. `interface/bytecode.c` has the reason. `obj.c` does not read the option.
+        // UPSTREAM(#58): the opcode for a slice. `interface/bytecode.c` has the reason. `obj.c` does not
+        // read the option.
         traced.define("MICROPY_PY_BUILTINS_SLICE", "1");
     }
     for object in traced

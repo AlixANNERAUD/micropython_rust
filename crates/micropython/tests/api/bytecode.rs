@@ -7,8 +7,9 @@ use crate::common::*;
 const COUNTER: &[u8] = include_bytes!("bytecode/counter.mpy");
 const ENDLESS: &[u8] = include_bytes!("bytecode/endless.mpy");
 const ERROR: &[u8] = include_bytes!("bytecode/error.mpy");
+const EXTENDED: &[u8] = include_bytes!("bytecode/extended_language.mpy");
 const FLOAT: &[u8] = include_bytes!("bytecode/float_constant.mpy");
-const FORMAT: &[u8] = include_bytes!("bytecode/format_string.mpy");
+const FUNCTIONS: &[u8] = include_bytes!("bytecode/functions.mpy");
 #[cfg(all(feature = "import", feature = "sys"))]
 const ITSELF: &[u8] = include_bytes!("bytecode/itself.mpy");
 const NESTED: &[u8] = include_bytes!("bytecode/nested.mpy");
@@ -155,6 +156,15 @@ fn stop_in_the_body() {
     // The name is not loaded after the stop.
     assert_eq!(host.names, ["endless", "endless"]);
     assert_eq!(host.test.text(), "");
+    // An interrupt is an ordinary exception. The second import asks again, and the stop ends it.
+    (host.test.polls, host.test.interrupts) = (0, 10..11);
+    interpreter.run(&mut host, |python| {
+        let script =
+            "try: import endless\nexcept KeyboardInterrupt: print('caught')\nimport endless";
+        assert!(matches!(python.execute(script), Err(Error::Abort)));
+    });
+    assert_eq!(host.names, ["endless"; 4]);
+    assert_eq!(host.test.text(), "caught\n");
 }
 
 #[test]
@@ -193,9 +203,9 @@ fn feature_that_is_off() {
     } else {
         assert_eq!(slice, "NotImplementedError: slice");
     }
-    // `mpy-cross` makes a call of `str.format`, which needs no feature.
-    let format = outcome("t", FORMAT, "import t\nprint(t.TEXT)");
-    assert_eq!(format, "the module 2\n");
+    // `async`, `await`, `:=` and f-strings need the feature only in the parser.
+    let extended = outcome("e", EXTENDED, "import e\nprint(e.TEXT)");
+    assert_eq!(extended, "the result 4\n");
 }
 
 /// The constants and the code stay in the program, and the parser does not run.
@@ -261,10 +271,10 @@ fn with_each_collection() {
     assert_eq!(outcome("objects", OBJECTS, script), "39800 200\n");
 }
 
-/// The loader calls itself for each tuple in a constant.
+/// The loader calls itself for each tuple in a constant, and for each function in a function.
 #[test]
-fn nested_constant() {
-    let script = "import nested\nt = nested.NESTED\nn = 0\nwhile t != 1: t, = t; n += 1\nprint(n)";
+fn nested_constants_and_functions() {
+    let script = "import nested\nt = nested.NESTED\nn = 0\nwhile t: t, = t; n += 1\nprint(n)";
     assert_eq!(outcome("nested", NESTED, script), "150\n");
     let _lock = lock();
     let mut heap = heap(65536);
@@ -278,10 +288,12 @@ fn nested_constant() {
         })
     };
     // Each build uses another part of the stack. Look for a limit that is enough for another module.
-    let found = (4..256).map(|size| size * 1024).any(|stack| {
-        failure(stack, "nested", NESTED) == Some(true) && failure(stack, "other", FORMAT).is_none()
-    });
-    assert!(found);
+    for (name, data) in [("nested", NESTED), ("functions", FUNCTIONS)] {
+        let found = (4..256).map(|size| size * 1024).any(|stack| {
+            failure(stack, name, data) == Some(true) && failure(stack, "flat", EXTENDED).is_none()
+        });
+        assert!(found, "{name}");
+    }
 }
 
 /// With an empty `sys.path`, MicroPython does not look in the loaded modules.

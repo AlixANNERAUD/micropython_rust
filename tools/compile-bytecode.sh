@@ -21,7 +21,10 @@ esac
 
 directory="$root/crates/micropython/tests/api/bytecode"
 output="$directory"
-[ "${1:-}" != "--check" ] || output="$root/target/bytecode"
+if [ "${1:-}" = "--check" ]; then
+  output="$root/target/bytecode"
+  rm -rf "$output"
+fi
 mkdir -p "$output"
 # The traceback has the name of the source file, so the command runs in its directory.
 cd "$directory"

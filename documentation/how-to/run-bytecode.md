@@ -36,7 +36,8 @@ uvx --from mpy-cross==1.29.0.post2 mpy-cross counter.py
 ```
 
 This writes `counter.mpy`. Keep this file in your repository, and make it again after each change of `counter.py`. The
-build of your program does not need `mpy-cross`.
+build of your program does not need `mpy-cross`. If `mpy-cross` fails, delete `counter.mpy`: it can contain a part of
+the module.
 
 A traceback shows the name of the source file, as you gave it in the command. The option `-s` gives another name.
 
@@ -90,8 +91,9 @@ A program can receive a module, for example from a network. Before `Bytecode::ne
 
 1. Check a cryptographic signature of the file, with a key that only you have. A checksum finds damage, but it does not
    stop an attacker.
-2. Check that the file is for the release of MicroPython in your program. The header has the version of the format, but
-   two releases can have the same version.
+2. Check that the file is for the release of MicroPython in your program. Sign the number of the release together with
+   the file, and compare it in your program. The file has only the version of the format, and two releases can have the
+   same version.
 
 The data must be `'static`, and must not change while the interpreter exists. Do not erase or write its flash during
 this time.
@@ -102,6 +104,7 @@ this time.
   next `import` calls `Host::module` again. The same is true after a `MemoryError` or a stop of `Host::poll`.
 - Data with a wrong header raises `ValueError`. This is a file for another format, or a file with native code (the
   option `-march`, with a native emitter).
-- Code that uses a [feature](../reference/features.md) that is off raises an exception: `ValueError` for a `float` in
-  the text, `OverflowError` for a large integer, `NotImplementedError` for a slice. An f-string needs no feature.
+- Without the [feature](../reference/features.md) that the text needs, some code raises an exception: `ValueError` for a
+  `float` constant, `OverflowError` for a large integer constant, `NotImplementedError` for a slice. An f-string,
+  `async`, `await` and `:=` work as bytecode without `extended-language`.
 - A script cannot load bytecode. `import` does not load `.mpy` files of `Host::files`, and `exec` takes text only.
