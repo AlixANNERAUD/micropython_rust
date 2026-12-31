@@ -365,6 +365,8 @@ async def main():
 asyncio.run(main())
 ";
     let mut network = echo();
+    // The time limit must end after the first attempt to read.
+    network.tick = 1;
     assert_eq!(check(&mut network, script), "bytearray(b'left')\n");
 }
 
@@ -375,7 +377,7 @@ fn full_heap() {
 async def main():
     stream = asyncio.Stream(socket.socket())
     stream.data = b'a' * 24000
-    filler = bytearray(20000)
+    filler = bytearray(10000)
     print(await raised(stream.read(12000)))
     del filler
     print(len(await stream.read(30000)))
@@ -597,6 +599,37 @@ asyncio.run(main())
         calls("listen"),
         ["listen 4294967295 5", "listen 4294967292 1"]
     );
+}
+
+/// A full heap while the server accepts a connection loses this connection, not the server.
+#[test]
+fn server_with_a_full_heap() {
+    let script = "
+import _asyncio_streams
+create_task = _asyncio_streams.create_task
+def full(coroutine):
+    _asyncio_streams.create_task = create_task
+    raise MemoryError
+async def serve(reader, writer):
+    await writer.awrite(b'one')
+    await writer.awritestr('two')
+    await writer.aclose()
+async def main():
+    server = await asyncio.start_server(serve, '', 80)
+    _asyncio_streams.create_task = full
+    await asyncio.sleep_ms(100)
+    server.close()
+    await server.wait_closed()
+asyncio.run(main())
+";
+    let mut network = Network {
+        accepts: 2,
+        tick: 1,
+        ..Network::default()
+    };
+    assert_eq!(check(&mut network, script), "");
+    assert_eq!(network.sent, b"onetwo");
+    assert!(network.open.is_empty());
 }
 
 #[test]
