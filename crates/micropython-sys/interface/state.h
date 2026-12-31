@@ -2,7 +2,7 @@
 #pragma once
 
 #include "interface.h"
-#include "py/mpconfig.h"
+#include "py/obj.h"
 
 #if defined(__wasm__)
 // A call of the virtual machine or of a Rust function that has not returned. See `webassembly.c`.
@@ -26,6 +26,12 @@ typedef struct {
     uint32_t poll_count;
     // An abort started, and the outermost entry from Rust has not returned yet.
     bool aborting;
+    // `poll` asked for a `KeyboardInterrupt`, and nothing raised it yet.
+    bool keyboard_interrupt;
+    #if MICROPYTHON_FEATURE_FILES
+    // The number of calls of `micropython_enter`.
+    uint32_t run;
+    #endif
     // The parser reads the file with the number `file`.
     bool file_open;
     uint32_t file;
@@ -42,6 +48,10 @@ typedef struct {
     bool entered;
     // The program lost a call that did not end. The state of the interpreter is not valid.
     bool interrupted;
+    // The innermost place of the last `MemoryError` whose traceback did not fit in the heap: the file,
+    // the line and the function. `memory_error` is only for a comparison: the object can be free.
+    const void *memory_error;
+    size_t memory_place[3];
     #if defined(__wasm__)
     bool collection_necessary;
     // A block has the current stamp.
@@ -69,12 +79,34 @@ typedef struct {
 
 extern micropython_state_t micropython_state;
 
+#define HOST(function, ...) micropython_state.functions->function(micropython_state.host, ##__VA_ARGS__)
+
+// True if the result of the host is `-EAGAIN` and the program did not stop the script. Then call the host again.
+bool micropython_wait_for_host(int32_t result);
+// The same, and raise `KeyboardInterrupt` if `poll` asked for it.
+bool micropython_wait_in_script(int32_t result);
+// The error number in a negative result of the host.
+int32_t micropython_error_number(int32_t result);
+// Call `poll` of the host, but not each time.
+void micropython_poll(void);
 // Stop the script. The jump goes to the innermost entry from Rust.
 MP_NORETURN void micropython_abort(void);
+// Raise `KeyboardInterrupt` if `poll` asked for it. Call this only where the caller can raise any other
+// exception: a loop that waits in a function of a script. `print` and the parser hold a state, so they only
+// call `poll`.
+void micropython_raise_interrupt(void);
 // Close the file that the parser did not close, if there is one.
 void micropython_close_file(void);
 // Remove the modules that MicroPython did not make completely.
 void micropython_forget_incomplete_modules(void);
+// Fill the buffer with random bytes of the host. An error of the host raises `OSError`.
+void micropython_random(uint8_t *buffer, size_t length);
+// Make the module `random` take a new seed at its next use.
+void micropython_random_reset(void);
+
+// The functions for tracebacks that `vm.c` and `obj.c` call. See `interface.c`.
+void micropython_add_traceback(mp_obj_t exception, qstr file, size_t line, qstr function);
+void micropython_get_traceback(mp_obj_t exception, size_t *count, size_t **values);
 
 // Keep a heap block alive until this line. The collector finds a block only by the address of its
 // start. After the last use of that address, the compiler can drop it, although the program still

@@ -11,7 +11,9 @@ typedef struct _micropython_cell_t micropython_cell_t;
 // The status of each function that has a `result`. These functions always write `*result`:
 //   - OK: the object, or NULL if the function gives no object.
 //   - EXCEPTION and EXIT: the exception. EXIT is `SystemExit`.
-//   - MEMORY, STACK and ABORT: NULL.
+//   - MEMORY: the place of the error for `micropython_place_name` and `micropython_place_line`, or NULL.
+//     The cell holds no object, so give it to no other function but `micropython_release`.
+//   - STACK and ABORT: NULL.
 // Give each cell back to `micropython_release`, or let `micropython_leave` remove it.
 // These functions can call Python code and the functions of `micropython_functions_t`. Call
 // them only between `micropython_enter` and `micropython_leave`.
@@ -29,8 +31,17 @@ enum { MICROPYTHON_LIST, MICROPYTHON_DICTIONARY };
 // PRINT_EXCEPTION is the type and the message.
 enum { MICROPYTHON_PRINT_STRING, MICROPYTHON_PRINT_REPRESENTATION, MICROPYTHON_PRINT_EXCEPTION, MICROPYTHON_PRINT_TRACEBACK };
 enum { MICROPYTHON_PATH_DIRECTORY, MICROPYTHON_PATH_FILE };
-// The bits of the mode of `open`.
-enum { MICROPYTHON_OPEN_READ = 1 };
+// The bits of the mode of `open`. CREATE_NEW: the file must not exist.
+enum {
+    MICROPYTHON_OPEN_READ = 1,
+    MICROPYTHON_OPEN_WRITE = 2,
+    MICROPYTHON_OPEN_APPEND = 4,
+    MICROPYTHON_OPEN_CREATE = 8,
+    MICROPYTHON_OPEN_CREATE_NEW = 16,
+    MICROPYTHON_OPEN_TRUNCATE = 32,
+};
+// The results of `poll`.
+enum { MICROPYTHON_CONTINUE, MICROPYTHON_INTERRUPT, MICROPYTHON_STOP };
 enum {
     MICROPYTHON_BASE_EXCEPTION,
     MICROPYTHON_ATTRIBUTE_ERROR,
@@ -53,7 +64,8 @@ enum {
 // a script could free.
 typedef struct {
     void (*write)(void *host, const uint8_t *text, size_t length);
-    // The next byte of the input, or a negative number at the end.
+    // The next byte of the input, or -1 at the end. After `-EAGAIN`, the interpreter calls `poll`, then it
+    // calls the function again.
     int32_t (*read_input)(void *host);
     // The functions for files return a negative error number on failure. After `EAGAIN`, the interpreter
     // calls `poll`, then it calls the function again.
@@ -65,18 +77,40 @@ typedef struct {
     // `read` returns the number of bytes, and 0 at the end of the file.
     int32_t (*read)(void *host, uint32_t file, uint8_t *buffer, size_t length);
     int32_t (*close)(void *host, uint32_t file);
+    // Only the feature `files` calls the next three functions. They are always here, because a program can
+    // turn on the feature for this crate only.
+    // `write_file` returns the number of bytes.
+    int32_t (*write_file)(void *host, uint32_t file, const uint8_t *data, size_t length);
+    // `origin` is 0 for the start of the file, 1 for the present position, 2 for the end. On success,
+    // `seek` writes the new position.
+    int32_t (*seek)(void *host, uint32_t file, int64_t offset, int32_t origin, uint64_t *position);
+    int32_t (*flush)(void *host, uint32_t file);
     // Microseconds of a clock that never goes back.
     uint64_t (*monotonic)(void *host);
     // Seconds since 1970, or a negative number if there is no wall clock.
     int64_t (*wall_clock)(void *host);
     void (*sleep)(void *host, uint32_t microseconds);
-    // True to stop the script.
-    bool (*poll)(void *host);
+    // One of the constants above. STOP ends the script. INTERRUPT raises `KeyboardInterrupt` in it, at
+    // the next jump of a loop, at the next start of a function, or in a sleep, an `input()`, or an
+    // operation on a file or `random` that waits. If the outermost call of this interface ends first, the
+    // interrupt has no effect.
+    int32_t (*poll)(void *host);
     // Call a Rust function. It returns a status and writes `*result`, as the functions of this
     // interface do. The caller releases the cell. `*result` is NULL before the call.
     int32_t (*call)(const void *function, const void *arguments, size_t count, micropython_cell_t **result);
     // Find a name in a table. On success without a result, the name does not exist.
     int32_t (*lookup)(const void *table, const uint8_t *name, size_t length, micropython_cell_t **result);
+    // Only the feature `random` calls the next function, and only `environment` the last one. They are
+    // always here, because a program can turn on a feature for this crate only.
+    //
+    // Fill the buffer with random bytes. The buffer is zeroed before the call. The result is 0, or a
+    // negative error number as for the functions for files: after `EAGAIN`, the interpreter calls
+    // `poll`, then it calls the function again.
+    int32_t (*random)(void *host, uint8_t *buffer, size_t length);
+    // The value of a variable, and its length in `*value_length`, or NULL if there is no variable. The
+    // value must be UTF-8. It must stay valid until the next call of a function of this structure:
+    // the interpreter copies it immediately.
+    const uint8_t *(*environment_variable)(void *host, const uint8_t *name, size_t name_length, size_t *value_length);
 } micropython_functions_t;
 
 // Start the interpreter in `heap`. The heap must stay valid until `micropython_stop`. The
@@ -144,6 +178,15 @@ bool micropython_is_kind(const micropython_cell_t *cell, int32_t kind);
 const uint8_t *micropython_string(const micropython_cell_t *cell, bool bytes, size_t *length);
 // The name of the type. It is valid until `micropython_stop`, and can be invalid UTF-8.
 const uint8_t *micropython_type_name(const micropython_cell_t *cell, size_t *length);
+
+// The place of a MEMORY status: the innermost line of the script that was running. These two functions
+// also do not raise and do not allocate.
+//
+// The name of the file, or of the function if `function` is true. It is NULL if it is not known. It is
+// valid until `micropython_stop`, and can be invalid UTF-8.
+const uint8_t *micropython_place_name(const micropython_cell_t *place, bool function, size_t *length);
+// The number of the line, or 0 if it is not known.
+size_t micropython_place_line(const micropython_cell_t *place);
 
 // These functions write the value only on success.
 // It raises `TypeError` for another type, and `OverflowError` for a value that does not fit.

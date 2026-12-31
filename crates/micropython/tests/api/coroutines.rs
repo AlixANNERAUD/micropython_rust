@@ -3,7 +3,6 @@
 use std::cell::Cell;
 use std::fmt::Write;
 use std::mem::MaybeUninit;
-use std::ops::ControlFlow;
 
 use corosensei::stack::{DefaultStack, Stack, StackPointer};
 use corosensei::{Coroutine, CoroutineResult, Yielder, on_stack};
@@ -21,9 +20,9 @@ impl Host for Cooperative<'_> {
         self.yielder.suspend(());
         self.output.extend_from_slice(text);
     }
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         self.yielder.suspend(());
-        ControlFlow::Continue(())
+        Control::Continue
     }
 }
 
@@ -37,12 +36,12 @@ impl Host for Stopping<'_> {
     fn write(&mut self, _: &[u8]) {
         self.yielder.suspend(());
     }
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         self.polls += 1;
         if self.polls < 100 {
-            ControlFlow::Continue(())
+            Control::Continue
         } else {
-            ControlFlow::Break(())
+            Control::Stop
         }
     }
 }

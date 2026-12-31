@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::ffi::c_void;
 use std::hint::black_box;
 use std::mem::MaybeUninit;
+use std::ops::Range;
 use std::ptr::{null, null_mut};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -37,6 +38,8 @@ pub struct Host {
     pub poll_interval: Option<u32>,
     /// `poll` stops the script after this number of calls.
     pub polls_before_stop: Option<usize>,
+    /// `poll` gives `INTERRUPT` after these numbers of calls.
+    pub interrupts: Range<usize>,
     pub input: Vec<u8>,
     pub slept: Vec<u32>,
     pub wall_clock: Option<i64>,
@@ -138,6 +141,16 @@ extern "C" fn close(pointer: *mut c_void, file: u32) -> i32 {
     host.open.take().expect("no file is open");
     0
 }
+// The tests of the crate `micropython` cover the files of a script.
+extern "C" fn write_file(_: *mut c_void, _: u32, _: *const u8, _: usize) -> i32 {
+    unreachable!("no test writes a file")
+}
+extern "C" fn seek(_: *mut c_void, _: u32, _: i64, _: i32, _: *mut u64) -> i32 {
+    unreachable!("no test moves in a file")
+}
+extern "C" fn flush(_: *mut c_void, _: u32) -> i32 {
+    unreachable!("no test flushes a file")
+}
 extern "C" fn monotonic(pointer: *mut c_void) -> u64 {
     host(pointer)
         .slept
@@ -151,12 +164,15 @@ extern "C" fn wall_clock(pointer: *mut c_void) -> i64 {
 extern "C" fn sleep(pointer: *mut c_void, microseconds: u32) {
     host(pointer).slept.push(microseconds);
 }
-extern "C" fn poll(pointer: *mut c_void) -> bool {
+extern "C" fn poll(pointer: *mut c_void) -> i32 {
     enter(pointer);
     let host = host(pointer);
     host.polls += 1;
-    host.polls_before_stop
-        .is_some_and(|count| host.polls > count)
+    match host.polls_before_stop {
+        Some(count) if host.polls > count => STOP,
+        _ if host.interrupts.contains(&(host.polls - 1)) => INTERRUPT,
+        _ => CONTINUE,
+    }
 }
 
 /// A failure, with the exception if there is one.
@@ -164,6 +180,8 @@ extern "C" fn poll(pointer: *mut c_void) -> bool {
 pub struct Failure {
     pub status: i32,
     pub exception: Option<Handle>,
+    /// The file, the line and the function of the status `MEMORY`.
+    pub place: Option<(String, usize, String)>,
 }
 
 /// The result of an operation. `None`: the operation gives no object.
@@ -237,13 +255,31 @@ pub static FUNCTIONS: Functions = Functions {
     open,
     read,
     close,
+    write_file,
+    seek,
+    flush,
     monotonic,
     wall_clock,
     sleep,
     poll,
     call,
     lookup,
+    random,
+    environment_variable,
 };
+
+// No test of this crate reads the values: the tests of `micropython` do.
+extern "C" fn random(_: *mut c_void, _: *mut u8, _: usize) -> i32 {
+    0
+}
+extern "C" fn environment_variable(
+    _: *mut c_void,
+    _: *const u8,
+    _: usize,
+    _: *mut usize,
+) -> *const u8 {
+    null()
+}
 
 /// Call the interface, and make handles of the result.
 pub fn outcome(operation: impl FnOnce(*mut *mut Cell) -> i32) -> Outcome {
@@ -251,14 +287,22 @@ pub fn outcome(operation: impl FnOnce(*mut *mut Cell) -> i32) -> Outcome {
     let mut result = std::ptr::dangling_mut::<Cell>();
     let status = operation(&mut result);
     let handle = (!result.is_null()).then(|| Handle(result));
-    if status == OK {
-        Ok(handle)
-    } else {
-        assert_eq!(handle.is_some(), matches!(status, EXCEPTION | EXIT));
-        Err(Failure {
+    match status {
+        OK => Ok(handle),
+        // The cell has a place and no object.
+        MEMORY => Err(Failure {
             status,
-            exception: handle,
-        })
+            exception: None,
+            place: handle.map(|cell| cell.place()),
+        }),
+        _ => {
+            assert_eq!(handle.is_some(), matches!(status, EXCEPTION | EXIT));
+            Err(Failure {
+                status,
+                exception: handle,
+                place: None,
+            })
+        }
     }
 }
 
@@ -291,6 +335,16 @@ impl Drop for Handle {
 // lengths come from slices. The tests run between `enter` and `leave`.
 #[allow(clippy::undocumented_unsafe_blocks)]
 impl Handle {
+    fn place(&self) -> (String, usize, String) {
+        let name = |function| {
+            let mut length = 0;
+            let name = unsafe { micropython_place_name(self.0, function, &mut length) };
+            assert!(!name.is_null());
+            text(name, length).to_owned()
+        };
+        let line = unsafe { micropython_place_line(self.0) };
+        (name(false), line, name(true))
+    }
     pub fn integer(value: i64) -> Result<Self, Failure> {
         object(|result| unsafe { micropython_new_integer(value, result) })
     }

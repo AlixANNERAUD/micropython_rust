@@ -42,10 +42,17 @@
 // change. Then read the code again:
 //
 // - `MICROPY_VM_HOOK_LOOP` is only in `py/vm.c`, where the frame is complete and `sp` is in the array
-//   of `code_state`. The other hook of the virtual machine only calls `micropython_poll` and
-//   `micropython_clear_stack`.
-// - `micropython_poll` raises no ordinary exception. It only starts an abort. It is not a safe point,
-//   because `print` and the parser call it while they hold objects.
+//   of `code_state`. The other hook of the virtual machine is not a safe point: it only calls
+//   `micropython_poll_start` and `micropython_clear_stack`.
+// - Both hooks can raise `KeyboardInterrupt`. They are after the `nlr_push` of the same call of the
+//   virtual machine, which catches it. It thus does not leave the activation. An exception from
+//   `mp_execute_bytecode`, before the activation, would skip the end of `fun_bc_call` or of the
+//   generator, which restores the globals.
+// - `micropython_poll` raises no ordinary exception. It starts an abort, or it records an interrupt. It is
+//   not a safe point, because `print` and the parser call it while they hold objects. The functions
+//   that wait for the host (`sleep`, `input()`, files, `random`) raise a recorded interrupt, as each
+//   function in C can raise an exception: the innermost activation or `protect` catches it.
+// - The exception of an interrupt is a static object, and a root. Its traceback is in the heap.
 // - `fun_bc_call` and the generator are the only callers of the virtual machine. After it returns,
 //   they read only `code_state->sp`, the result and the first fields of `code_state`.
 // - The allocator has 2 bits for each block: 0 is free, 1 is the start of an allocation, 2 is the

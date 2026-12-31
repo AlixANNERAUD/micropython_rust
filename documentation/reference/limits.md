@@ -10,12 +10,15 @@
 | `Limits::poll_interval`, default | 256 events |
 | A Python name, such as a variable, an attribute or a module in Rust | At most 255 bytes. In a script, a longer name raises `RuntimeError` |
 | Path of an imported file | At most 127 bytes on a 32-bit target, 255 bytes on a 64-bit target. A longer path raises `RuntimeError: path too long` |
-| Files open at a time | 1 |
-| Bytes that one call of `Files::read` asks for | 64 |
+| Files that `import` opens at a time | 1 |
+| Files that a script opens at a time | No limit in the crate. Your `Files::open` can refuse a file |
+| Bytes that one call of `Files::read` asks for | 64 for `import`. For a script: 1 for `readline`, `readlines` and `for`, at most 256 for `read()`, the length of the buffer for `readinto`, and `n` for `read(n)`. In text mode, `read(n)` can ask for a few bytes more |
 | Longest call of `Host::sleep` | 10 milliseconds. A longer sleep is many calls |
 | Integers without `big-integers` | 31 bits on a 32-bit target, 63 bits on a 64-bit target, with the sign. A larger result raises `OverflowError` |
 | Integers from and to Rust | The range of `i64`, also with `big-integers` |
 | Floating-point numbers | Single precision |
+| Numbers that `random.randrange` and `random.randint` get, and the length for `random.choice` | From -2147483647 to 2147483647. A larger one raises `OverflowError` |
+| Bits of `random.getrandbits` | At most 32 |
 
 A stack limit that is not much larger than the margin gives `SetupError::StackTooSmall`, `Error::Stack` or
 `RuntimeError`. The text of the exception can then be `<unprintable object>`.
@@ -69,7 +72,32 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
   before the error, a generator catches the error, `exec`, `eval` or `import` runs the text, Rust starts the Python code
   with another operation than `execute`, `evaluate`, `run_file` or `call`, or the C code has no optimisation. A new
   interpreter starts with an empty heap.
+- **The place of a `MemoryError`.** `Error::Memory` has the innermost line only, not the complete traceback. The place is
+  not known if no script was running. On a 32-bit target, a name after the first 65,535 names of the interpreter is not
+  known. Three more limits apply when a script keeps an exception object and raises it again:
+  - The place is that of the first raise, until the program gets the error or the script sets `__traceback__` to `None`.
+  - If the heap has no space for a traceback, the interpreter keeps the place of one `MemoryError` only. If a second one
+    needs it, the first exception loses its place. It then gets no other place, also when memory is free again, until the
+    program gets the error or the script sets `__traceback__` to `None`.
+  - When the program gets a `MemoryError`, the exception object loses its traceback, also if the script still handles it.
+    `sys.print_exception` then prints no traceback. A later `raise` without an object gives the line of the caller, or
+    no place at the level of the module.
+
+  To set `__traceback__` has no effect for an instance of a subclass of `MemoryError`.
 - **Time.** There is no time limit. Use [`Host::poll`](../how-to/stop-a-script.md).
+- **Interrupts.** `Control::Interrupt` has an effect only at the next turn of a loop, at the next start of a function, or
+  in a sleep, an `input()`, or an operation on a file or `random` that waits. An interrupt before the end of the
+  operation of Rust, with none of these places after it, has no effect. In `sum(g())`, where `g` contains
+  `yield from range(1000)`, it waits for the end of `sum`.
+- **Clean-up after an interrupt.** An interrupt can also come in a `finally` block, in `__exit__` or in `__aexit__`. A
+  loop, a sleep, an `input()`, a file or `random` that waits, or a call of a Python function in this clean-up can then
+  skip the rest of it. The start of `__exit__` and `__aexit__` does not raise the exception.
+- **Generators after an exception.** After an interrupt or another exception in the body of `for x in g():`, the generator
+  stays suspended. Its `finally` and `with` blocks never run, because MicroPython does not close it.
+- **Exceptions in a class or a dictionary.** After an exception in the body of a `class` statement, the names that the
+  module defines go into the unfinished class, and a function does not find them. This stays until the end of the
+  operation of Rust. If `__hash__` raises an exception while a dictionary or a set grows, the container loses entries. An
+  interrupt can cause both.
 
 ## Restrictions of the build
 

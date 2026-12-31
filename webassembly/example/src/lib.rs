@@ -2,10 +2,9 @@
 //! because the page cannot answer while a script runs.
 
 use std::mem::MaybeUninit;
-use std::ops::ControlFlow;
 
 use micropython::{
-    Arguments, Error, Function, Host, Interpreter, Limits, Module, Object, Python, Value,
+    Arguments, Control, Error, Function, Host, Interpreter, Limits, Module, Object, Python, Value,
 };
 
 /// In milliseconds.
@@ -36,11 +35,11 @@ impl Host for Page {
         unsafe { write(text.as_ptr(), text.len()) };
     }
 
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         if now() < self.end && self.output < OUTPUT_LIMIT {
-            ControlFlow::Continue(())
+            Control::Continue
         } else {
-            ControlFlow::Break(())
+            Control::Stop
         }
     }
 }

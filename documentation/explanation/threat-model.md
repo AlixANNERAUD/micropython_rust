@@ -22,7 +22,9 @@ Rust as a value. A panic of your code does not unwind into C.
 | Exception | `Error::Exception` in Rust |
 
 **Reach of a script.** A script reaches your program and your hardware only through your `Host` and your modules. It
-has no access to files, network or pins by itself.
+has no access to files, network, pins, random numbers or environment variables by itself. With the feature
+`environment`, a script can read each variable that `Host::environment_variable` gives: give no secret that the script
+must not see.
 
 ## What the crates do not protect against
 
@@ -34,7 +36,8 @@ around the faults that it knows where it can, and lists them as issues with the 
 [`upstream`](https://github.com/AlixANNERAUD/micropython_rust/issues?q=label%3Aupstream).
 
 **Paths of files.** A script chooses the paths that `Files::open` receives, also absolute paths. Your program decides
-what the script can read: see [how to import files](../how-to/import-files.md).
+what the script can read: see [how to import files](../how-to/import-files.md). With the feature `files`, a script can
+also write: see [how to let a script open files](../how-to/give-files-to-scripts.md).
 
 **Time and memory of an attack.** One long operation in C does not call `poll`. Memory can stay in use after
 `Error::Memory`. See [the limits](../reference/limits.md).

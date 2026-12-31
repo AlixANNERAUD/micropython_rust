@@ -49,6 +49,17 @@ leaves it, and a change of the allocation table. Then run \`mise run test-access
 hashes in $0."
 }
 
+# `build.rs` gives new names to these functions in `py/vm.c` and `py/obj.c`. The parser and the compiler
+# call them for a new exception, which has no place outside the heap.
+check_tracebacks() {
+  files="$(cd "$submodule" && grep -rlE 'mp_obj_exception_(add|get)_traceback' --include='*.[ch]' \
+    py extmod shared | LC_ALL=C sort | tr '\n' ' ')"
+  [ "$files" = "py/compile.c py/obj.c py/obj.h py/objexcept.c py/parse.c py/parsenum.c py/vm.c " ] ||
+    fail "These files use the traceback of an exception: $files
+Read \`micropython_add_traceback\` in crates/micropython-sys/interface/interface.c. If a file uses an exception
+that a script can raise, add the file to \`tracebacks\` in build.rs. Then write the new list in $0."
+}
+
 [ $# -eq 1 ] || fail "usage: $0 <tag> | --check"
 [ -e "$submodule/.git" ] || fail "no submodule. Run: git submodule update --init"
 [ -z "$(git -C "$submodule" status --porcelain)" ] || fail "the submodule has local changes"
@@ -71,6 +82,7 @@ if [ "$1" = "--check" ]; then
   [ "$recorded" = "$expected" ] || fail "the repository records $recorded, but $tag is $expected"
   echo "The submodule is at $tag."
   check_collector
+  check_tracebacks
 else
   tag="$1"
   case "$tag" in

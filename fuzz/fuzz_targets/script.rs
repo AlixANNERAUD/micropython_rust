@@ -2,14 +2,15 @@
 //! run a simple script.
 //!
 //! The last byte of the input selects the size of the heap. The other bytes are the script, which
-//! can use the module `host` without an `import`. They are also the file `module.py` and the input of
-//! `input()`. For an odd last byte, the script runs as this file.
+//! can use the module `host` without an `import`. They are also the file `module.py`, the input of
+//! `input()`, the source of the random bytes and the environment variable `SCRIPT`. For an odd last
+//! byte, the script runs as this file.
 
 #![no_main]
 
 use core::fmt::{self, Write};
 use core::mem::MaybeUninit;
-use core::ops::ControlFlow;
+use std::collections::HashMap;
 
 use libfuzzer_sys::fuzz_target;
 use micropython::*;
@@ -21,11 +22,17 @@ const LARGEST_HEAP: usize = 64 * 1024;
 const ENOUGH_HEAP: usize = 8 * 1024;
 /// The number of calls of `poll` that a script gets before it stops.
 const POLLS: u32 = 2000;
+/// The limits of the files that a script writes.
+const MOST_FILES: usize = 8;
+const LARGEST_FILE: usize = 64 * 1024;
 
 struct Script<'input> {
     source: &'input [u8],
     input: &'input [u8],
-    file: &'input [u8],
+    files: HashMap<String, Vec<u8>>,
+    /// The path and the position of each open file.
+    open: HashMap<u32, (String, usize)>,
+    opened: u32,
     polls: u32,
     clock: u64,
 }
@@ -33,14 +40,28 @@ struct Script<'input> {
 impl Host for Script<'_> {
     fn write(&mut self, _: &[u8]) {}
 
-    fn read_input(&mut self) -> Option<u8> {
-        let (&byte, rest) = self.input.split_first()?;
+    fn read_input(&mut self) -> Input {
+        let Some((&byte, rest)) = self.input.split_first() else {
+            return Input::End;
+        };
         self.input = rest;
-        Some(byte)
+        Input::Byte(byte)
     }
 
     fn files(&mut self) -> Option<&mut dyn Files> {
         Some(self)
+    }
+
+    fn random(&mut self, buffer: &mut [u8]) -> Result<(), ErrorNumber> {
+        let &first = self.source.first().ok_or(ErrorNumber::NOT_SUPPORTED)?;
+        buffer.fill(first);
+        Ok(())
+    }
+
+    fn environment_variable(&mut self, name: &str) -> Option<&str> {
+        (name == "SCRIPT")
+            .then(|| core::str::from_utf8(self.source).ok())
+            .flatten()
     }
 
     fn monotonic(&mut self) -> u64 {
@@ -56,43 +77,96 @@ impl Host for Script<'_> {
         self.clock += u64::from(microseconds);
     }
 
-    fn poll(&mut self) -> ControlFlow<()> {
+    fn poll(&mut self) -> Control {
         match self.polls.checked_sub(1) {
             Some(polls) => {
                 self.polls = polls;
-                ControlFlow::Continue(())
+                Control::Continue
             }
-            None => ControlFlow::Break(()),
+            None => Control::Stop,
         }
+    }
+}
+
+impl Script<'_> {
+    fn open_file(&mut self, file: FileNumber) -> Result<(&mut Vec<u8>, &mut usize), ErrorNumber> {
+        let (path, position) = self.open.get_mut(&file.0).expect("the file is not open");
+        let content = self.files.get_mut(path).expect("no script removes a file");
+        Ok((content, position))
     }
 }
 
 impl Files for Script<'_> {
     fn status(&mut self, path: &str) -> Result<Status, ErrorNumber> {
-        if path != "module.py" {
-            return Err(ErrorNumber::NOT_FOUND);
-        }
+        let content = self.files.get(path).ok_or(ErrorNumber::NOT_FOUND)?;
         Ok(Status {
             kind: PathKind::File,
-            size: self.source.len() as u64,
+            size: content.len() as u64,
             modified: None,
         })
     }
 
-    fn open(&mut self, _: &str, _: OpenMode) -> Result<FileNumber, ErrorNumber> {
-        self.file = self.source;
-        Ok(FileNumber(0))
+    fn open(&mut self, path: &str, mode: OpenMode) -> Result<FileNumber, ErrorNumber> {
+        let is_full = self.files.len() >= MOST_FILES;
+        match self.files.get_mut(path) {
+            Some(_) if mode.create_new() => return Err(ErrorNumber(17)),
+            Some(content) if mode.truncate() => content.clear(),
+            Some(_) => {}
+            None if mode.create() && !is_full => {
+                self.files.insert(path.to_owned(), Vec::new());
+            }
+            None => return Err(ErrorNumber::NOT_FOUND),
+        }
+        let position = if mode.append() {
+            self.files[path].len()
+        } else {
+            0
+        };
+        self.opened += 1;
+        self.open.insert(self.opened, (path.to_owned(), position));
+        Ok(FileNumber(self.opened))
     }
 
-    fn read(&mut self, _: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
-        let (part, rest) = self.file.split_at(self.file.len().min(buffer.len()));
-        buffer[..part.len()].copy_from_slice(part);
-        self.file = rest;
-        Ok(part.len())
+    fn read(&mut self, file: FileNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
+        let (content, position) = self.open_file(file)?;
+        let rest = content.get(*position..).unwrap_or_default();
+        let count = rest.len().min(buffer.len());
+        buffer[..count].copy_from_slice(&rest[..count]);
+        *position += count;
+        Ok(count)
     }
 
-    fn close(&mut self, _: FileNumber) -> Result<(), ErrorNumber> {
+    fn close(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
+        self.open.remove(&file.0).expect("the file is not open");
         Ok(())
+    }
+
+    fn write(&mut self, file: FileNumber, data: &[u8]) -> Result<usize, ErrorNumber> {
+        let (content, position) = self.open_file(file)?;
+        let end = LARGEST_FILE.min(position.saturating_add(data.len()));
+        let count = end.saturating_sub(*position);
+        if count > 0 {
+            content.resize(content.len().max(end), 0);
+            content[*position..end].copy_from_slice(&data[..count]);
+            *position = end;
+        }
+        Ok(count)
+    }
+
+    fn seek(&mut self, file: FileNumber, position: SeekFrom) -> Result<u64, ErrorNumber> {
+        let (content, present) = self.open_file(file)?;
+        let reached = match position {
+            SeekFrom::Start(offset) => Some(offset),
+            SeekFrom::End(offset) => (content.len() as u64).checked_add_signed(offset),
+            SeekFrom::Current(offset) => (*present as u64).checked_add_signed(offset),
+        };
+        let reached = reached.ok_or(ErrorNumber(22))?;
+        *present = reached as usize;
+        Ok(reached)
+    }
+
+    fn flush(&mut self, file: FileNumber) -> Result<(), ErrorNumber> {
+        self.open_file(file).map(drop)
     }
 }
 
@@ -178,7 +252,7 @@ fn works(interpreter: &mut Interpreter<'_>, host: &mut Script<'_>) -> bool {
             .and_then(|object| object.extract::<i32>())
         {
             Ok(2) => true,
-            Err(Error::Memory) => false,
+            Err(Error::Memory(_)) => false,
             other => panic!("the interpreter is not usable: {other:?}"),
         }
     })
@@ -204,7 +278,9 @@ fuzz_target!(|data: &[u8]| {
     let mut host = Script {
         source,
         input: source,
-        file: &[],
+        files: HashMap::from([("module.py".to_owned(), source.to_vec())]),
+        open: HashMap::new(),
+        opened: 0,
         polls: POLLS,
         clock: 0,
     };
