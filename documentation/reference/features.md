@@ -23,7 +23,7 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | `bytecode` | `Host::module` can also give the output of `mpy-cross`: see [how to run bytecode](../how-to/run-bytecode.md). It enables `dynamic-modules`, and the size includes `dynamic-modules` | 2,564 |
 | `struct` | The module `struct` | 2,116 |
 | `collections` | The module `collections`: `namedtuple`, `deque` and `OrderedDict` | 2,112 |
-| `asyncio` | The module `asyncio`: tasks that wait. It enables `bytecode`, `extended-language` and `time`, and the size includes them. It also needs 12 bytes of static RAM | 14,078 |
+| `asyncio` | The module `asyncio`: see [how to run several tasks](../how-to/run-several-tasks.md). It enables `bytecode`, `extended-language` and `time`, and the size includes them. It also needs 12 bytes of static RAM | 14,078 |
 
 The sizes of two features together can be smaller than their sum, because some of them use the same code. For example,
 `import`, `files`, `environment` and `dynamic-modules` all contain the check of UTF-8 text.
