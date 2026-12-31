@@ -37,7 +37,7 @@ around the faults that it knows where it can, and lists them as issues with the 
 
 **Paths of files.** A script chooses the paths that `Files::open` receives, also absolute paths. Your program decides
 what the script can read: see [how to import files](../how-to/import-files.md). With the feature `files`, a script can
-also write: see [how to let a script open files](../how-to/give-files-to-scripts.md).
+also write, remove and rename files, and list directories: see [how to let a script open files](../how-to/give-files-to-scripts.md).
 
 **Time and memory of an attack.** One long operation in C does not call `poll`. Memory can stay in use after
 `Error::Memory`. See [the limits](../reference/limits.md).
