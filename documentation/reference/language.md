@@ -222,13 +222,14 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), also th
 | `io` | `json` or `files` | `BytesIO`, `StringIO`, `open` |
 | `math` | `math` | `acos`, `asin`, `atan`, `atan2`, `ceil`, `copysign`, `cos`, `degrees`, `e`, `exp`, `fabs`, `floor`, `fmod`, `frexp`, `isfinite`, `isinf`, `isnan`, `ldexp`, `log`, `modf`, `pi`, `pow`, `radians`, `sin`, `sqrt`, `tan`, `trunc` |
 | `os` | `files`, `random` or `environment` | `listdir`, `ilistdir`, `stat`, `mkdir`, `remove`, `rmdir`, `rename` (`files`), `urandom` (`random`), `getenv` (`environment`) |
+| `re` | `re` | `compile`, `match`, `search`, `sub`. A pattern has `match`, `search`, `split` and `sub`. A match has `group`, `groups`, `span`, `start` and `end` |
 | `random` | `random` | `choice`, `getrandbits`, `randint`, `randrange`, `seed`. With `float` also `random` and `uniform` |
 | `time` | `time` | `sleep`, `sleep_ms`, `sleep_us`, `ticks_ms`, `ticks_us`, `ticks_cpu`, `ticks_add`, `ticks_diff`. With `big-integers` also `time` and `time_ns` |
 | `socket` | `socket` | `socket`, `getaddrinfo`, `AF_INET`, `AF_INET6`, `SOCK_STREAM`, `SOCK_DGRAM`, `SOL_SOCKET`, `SO_REUSEADDR` |
 | `struct` | `struct` | `calcsize`, `pack`, `pack_into`, `unpack`, `unpack_from` |
 | `sys` | `sys` | `argv`, `byteorder`, `exit`, `implementation`, `path`, `print_exception`, `version`, `version_info`. There is no `stdin`, `stdout`, `stderr`, `modules` or `platform` |
 
-No other module of CPython or MicroPython exists. There is no `re` or `gc`, and no module for
+No other module of CPython or MicroPython exists. There is no `gc`, and no module for
 hardware such as `machine`. A script cannot use a package with compiled extensions, such as
 NumPy.
 
@@ -379,6 +380,38 @@ The module `heapq` differs from CPython:
 - There is no `heapreplace`, `heappushpop`, `merge`, `nlargest` or `nsmallest`.
 - A heap must be a `list`, not an instance of a subclass: `TypeError`.
 - If `__lt__` changes the length of the list, `RuntimeError` is raised.
+
+The module `re` differs from CPython:
+
+- A pattern can have `.`, `^`, `$`, `|`, `?`, `*`, `+`, `??`, `*?`, `+?`, a class such as `[^a-z_]`, `(...)`, `(?:...)`,
+  and `\d`, `\D`, `\s`, `\S`, `\w` and `\W`. These six know ASCII only.
+- **Some patterns have another meaning, with no error.** `{` is an ordinary character: `a{3}` finds the text `a{3}`. A `\`
+  before another character gives this character: `r'\b'` finds a `b`, `r'\n'` finds an `n`, and `r'(a)\1'` finds `a1`.
+  For the end of a line, write `'\n'` with no `r`. A `]` ends a class also at its start: write `[\]a]`.
+- In the new text of `sub`, only `\1`, `\g<1>` and `\\` have a meaning. A `\` before another character gives this
+  character: `r'\n'` gives an `n`.
+- `(?P<name>...)`, `(?=...)` and other groups that start with `(?` raise `ValueError`. So does a part that is too long: a
+  repeat or a choice jumps at most 127 bytes of code, and each letter needs 2 bytes. A pattern has at most 63
+  groups, and a class at most 127 parts.
+- There is no `findall`, `finditer`, `fullmatch`, `escape` or `error`, no flag such as `IGNORECASE`, and no `split`
+  function: use `re.compile(pattern).split(text)`. Each function ignores the flags.
+- A class such as `[z-a]` or `[\d-z]` raises no error. `str` and `bytes` can be mixed. A negative `count` or `maxsplit`
+  sets no limit.
+- `.` also finds the end of a line, and `$` finds only the end of the text.
+- `group` needs a number: write `m.group(0)`. `groups` takes no default value.
+- `split` and `sub` stop at the first match that is empty. `split` with a group in the pattern raises
+  `NotImplementedError`.
+- The search uses bytes. `.` and a class find one byte, so do not use a class with characters that are not ASCII. For a
+  repeat of such a character, use a group: `(?:é)+`, not `é+`. A result that contains a part of a character raises
+  `UnicodeError`.
+- The numbers of `span`, `start` and `end` count characters. The positions that `match` and `search` of a pattern take
+  count bytes. An end before the start counts as the start.
+- A pattern, and the new text of `sub`, end at the first character of value 0.
+- Each turn of a repeat uses the stack. With the default stack limit of a Cortex-M4F, 8 KB, `.*` finds at most about 150
+  characters, and `(a|b)*` about 35. A longer text raises `RuntimeError`. So does a repeat of a part that can be empty,
+  such as `(a?)*`, also for a short text.
+- Some patterns are very slow for some texts, for example `(a|a)*b`. `Host::poll` runs during a search, so it can
+  [stop the script](../how-to/stop-a-script.md).
 
 The module `collections` differs from CPython:
 

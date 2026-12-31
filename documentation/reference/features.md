@@ -28,6 +28,7 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | `binascii` | The module `binascii`: hexadecimal, base 64 and CRC-32 | 1,292 |
 | `hashlib` | The module `hashlib`, with `sha256` only | 1,320 |
 | `heapq` | The module `heapq`: `heappush`, `heappop` and `heapify` | 692 |
+| `re` | The module `re`: regular expressions. See [the limits](language.md) | 3,648 |
 | `interactive` | `Python::needs_more_lines` and `Python::execute_interactive`: see [how to offer a Python prompt](../how-to/offer-a-prompt.md). The size includes a call of each function | 760 |
 | `socket` | The module `socket`, with the network of `Host::sockets`: see [how to give a script network access](../how-to/give-network-access.md). It also needs 8 bytes of static RAM | 5,080 |
 

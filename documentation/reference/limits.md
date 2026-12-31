@@ -87,7 +87,8 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
 
 - **Long operations in C.** `poll` runs between the steps of the Python code, not inside one operation in C. Examples
   are `sum(range(10000000))`, a sort of a large list, a `replace` on a long string, or a calculation with very large
-  integers. MicroPython sorts with a quicksort: a list that is already sorted is its slowest case.
+  integers. MicroPython sorts with a quicksort: a list that is already sorted is its slowest case. A search of the module
+  `re` calls `poll`.
 - **The real stack.** The crate does not compare `Limits::stack` with the stack of the program.
 - **Memory after an error.** The garbage collector reads the stack and cannot tell an old word from an address. An
   object that nothing uses can thus stay in memory until the word changes. After a script catches `MemoryError`, it can
@@ -112,12 +113,12 @@ measure with your scripts. See [how to choose the stack](../how-to/choose-heap-a
   To set `__traceback__` has no effect for an instance of a subclass of `MemoryError`.
 - **Time.** There is no time limit. Use [`Host::poll`](../how-to/stop-a-script.md).
 - **Interrupts.** `Control::Interrupt` has an effect only at the next turn of a loop, at the next start of a function, or
-  in a sleep, an `input()`, `os.listdir`, `os.ilistdir`, or an operation on a file, a socket or `random` that waits. An interrupt before the end of the
-  operation of Rust, with none of these places after it, has no effect. In `sum(g())`, where `g` contains
+  in a sleep, an `input()`, `os.listdir`, `os.ilistdir`, a search of `re`, or an operation on a file, a socket or
+  `random` that waits. An interrupt before the end of the operation of Rust, with none of these places after it, has no effect. In `sum(g())`, where `g` contains
   `yield from range(1000)`, it waits for the end of `sum`.
 - **Clean-up after an interrupt.** An interrupt can also come in a `finally` block, in `__exit__` or in `__aexit__`. A
-  loop, a sleep, an `input()`, a file, a socket or `random` that waits, `os.listdir`, or a call of a Python function in this clean-up can then
-  skip the rest of it. The start of a function with the name `__exit__` or `__aexit__` does not raise the exception. The
+  loop, a sleep, an `input()`, a file, a socket or `random` that waits, `os.listdir`, a search of `re`, or a call of a
+  Python function in this clean-up can then skip the rest of it. The start of a function with the name `__exit__` or `__aexit__` does not raise the exception. The
   wrapper of a decorator, a `lambda` and `__exit__ = release` have another name, so their start raises it.
 - **Generators after an exception.** After an interrupt or another exception in the body of `for x in g():`, the generator
   stays suspended. Its `finally` and `with` blocks never run, because MicroPython does not close it.

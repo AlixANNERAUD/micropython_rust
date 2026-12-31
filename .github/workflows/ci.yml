@@ -121,6 +121,9 @@ jobs:
           - name: heapq
             key: heapq
             command: mise run test -- --features heapq
+          - name: re
+            key: re
+            command: mise run test -- --features re
           - name: interactive
             key: interactive
             command: mise run test -- --features interactive

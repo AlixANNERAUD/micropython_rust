@@ -38,6 +38,7 @@ array = ["micropython-sys/array"]
 binascii = ["micropython-sys/binascii"]
 hashlib = ["micropython-sys/hashlib"]
 heapq = ["micropython-sys/heapq"]
+re = ["micropython-sys/re"]
 interactive = ["micropython-sys/interactive"]
 socket = ["micropython-sys/socket"]
 

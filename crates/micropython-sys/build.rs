@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 /// Each Cargo feature. `mpconfigport.h` reads `MICROPYTHON_FEATURE_<NAME>`.
-const FEATURES: [&str; 25] = [
+const FEATURES: [&str; 26] = [
     "IMPORT",
     "FILES",
     "FLOAT",
@@ -33,6 +33,7 @@ const FEATURES: [&str; 25] = [
     "BINASCII",
     "HASHLIB",
     "HEAPQ",
+    "RE",
     "INTERACTIVE",
     "SOCKET",
     "COLLECT_ALWAYS",
@@ -327,6 +328,7 @@ fn main() {
         "micropython/extmod",
         "micropython/lib/crypto-algorithms",
         "micropython/lib/libm",
+        "micropython/lib/re1.5",
         "micropython/shared/readline",
     ] {
         println!("cargo::rerun-if-changed={path}");

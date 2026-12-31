@@ -41,20 +41,25 @@ include = [
     "/micropython/extmod/modjson.c",
     "/micropython/extmod/modplatform.h",
     "/micropython/extmod/modrandom.c",
+    "/micropython/extmod/modre.c",
     "/micropython/extmod/modtime.c",
     "/micropython/extmod/modtime.h",
     "/micropython/lib/crypto-algorithms/sha256.c",
     "/micropython/lib/crypto-algorithms/sha256.h",
     "/micropython/lib/libm/*.c",
     "/micropython/lib/libm/*.h",
+    "/micropython/lib/re1.5/charclass.c",
+    "/micropython/lib/re1.5/compilecode.c",
+    "/micropython/lib/re1.5/re1.5.h",
+    "/micropython/lib/re1.5/recursiveloop.c",
     "/micropython/shared/readline/readline.h",
 ]
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-# The code of this crate, then MicroPython (MIT) and the functions of Sun Microsystems in
-# `lib/libm` of MicroPython. `NOTICE` has the details.
-license = "(MIT OR Apache-2.0) AND MIT AND SunPro"
+# The code of this crate, then MicroPython (MIT), the functions of Sun Microsystems in `lib/libm` of
+# MicroPython and the matcher in `lib/re1.5` (BSD-3-Clause). `NOTICE` has the details.
+license = "(MIT OR Apache-2.0) AND MIT AND SunPro AND BSD-3-Clause"
 repository.workspace = true
 
 [features]
@@ -80,6 +85,7 @@ array = []
 binascii = []
 hashlib = []
 heapq = []
+re = []
 interactive = []
 socket = []
 # For the tests only: a garbage collection at each allocation, and a small limit of names.

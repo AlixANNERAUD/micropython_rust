@@ -99,6 +99,7 @@
 //! | `binascii` | Module `binascii` |
 //! | `hashlib` | Module `hashlib`, with `sha256` only |
 //! | `heapq` | Module `heapq` |
+//! | `re` | Module `re`: regular expressions |
 //! | `interactive` | `Python::needs_more_lines` and `Python::execute_interactive`, for a Python prompt |
 //! | `socket` | Module `socket`, with the network of [`Host::sockets`] |
 //!

@@ -9,8 +9,9 @@ yanked = "deny"
 [licenses]
 version = 2
 allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
-# The functions of Sun Microsystems in `lib/libm` of the MicroPython submodule. See NOTICE.
-exceptions = [{ allow = ["SunPro"], crate = "micropython-sys" }]
+# The functions of Sun Microsystems in `lib/libm` and the matcher in `lib/re1.5` of the MicroPython
+# submodule. See NOTICE.
+exceptions = [{ allow = ["SunPro", "BSD-3-Clause"], crate = "micropython-sys" }]
 confidence-threshold = 0.9
 
 [bans]
