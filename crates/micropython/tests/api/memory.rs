@@ -304,3 +304,62 @@ assert len(items) == count
         python.execute(script).unwrap();
     });
 }
+
+/// A function for a script: the operation must raise `MemoryError`.
+const REFUSED: &str = "
+def refused(operation):
+    try:
+        operation()
+    except MemoryError:
+        return
+    raise AssertionError
+";
+
+/// Run a script that has the function `refused`, with a heap of 2 MB.
+fn run_refused(script: &str) {
+    let _lock = lock();
+    let mut heap = heap(2 * 1024 * 1024);
+    let mut interpreter = Interpreter::new(&mut heap, LIMITS).unwrap();
+    interpreter.run(&mut TestHost::default(), |python| {
+        python.execute(REFUSED).unwrap();
+        if let Err(error) = python.execute(script) {
+            panic!("{error}");
+        }
+    });
+}
+
+/// UPSTREAM(far-seek): `vstr` cuts the size of its new buffer to 32 bits, and the sum can wrap. A
+/// write after a far `seek` then clears memory outside the buffer.
+#[cfg(any(feature = "files", feature = "json"))]
+#[test]
+fn write_after_a_far_seek() {
+    // 4 times `0x3fffffff` is 2^32 - 4. A small integer of a 32-bit target cannot have 2^32.
+    let script = "
+import io
+for stream, text in (io.BytesIO(), b'x'), (io.StringIO(), 'x'), (io.BytesIO(b'ab'), b'x'):
+    for below in 40, 24, 20, 17, 8, 5:
+        stream.seek(0)
+        for step in 0x3fffffff, 0x3fffffff, 0x3fffffff, 0x3fffffff, 4 - below:
+            # Without big integers, a 32-bit target cannot give the new position as a result.
+            try:
+                stream.seek(step, 1)
+            except OverflowError:
+                pass
+        refused(lambda: stream.write(text))
+    stream.seek(0)
+    stream.write(text)
+    stream.seek(0)
+    assert stream.read(1) == text
+";
+    run_refused(script);
+    #[cfg(target_pointer_width = "64")]
+    run_refused(
+        "
+import io
+for position in 1 << 32, (1 << 32) + 100, 1 << 33:
+    stream = io.BytesIO()
+    stream.seek(position)
+    refused(lambda: stream.write(b'x'))
+",
+    );
+}
