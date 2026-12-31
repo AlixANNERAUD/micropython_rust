@@ -14,6 +14,14 @@ fun:mp_call_function_1_from_nlr_jump_callback
 fun:mp_stream_rw
 fun:uni_print
 
+# UPSTREAM(compiler-counts): a function with 64 variables or more that an inner function uses has
+# sizes of 7 bytes or more in its prelude. The decoder (`py/bc.h`) then shifts a zero by 36 bits or
+# more. The zero does not change the result.
+[shift-exponent]
+fun:mp_obj_fun_bc_get_name
+fun:mp_setup_code_state_helper
+fun:mp_execute_bytecode
+
 # The interpreter adds a negative number as an unsigned number to a pointer. The result is the
 # correct address.
 [pointer-overflow]
