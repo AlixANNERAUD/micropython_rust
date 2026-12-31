@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 /// Each Cargo feature. `mpconfigport.h` reads `MICROPYTHON_FEATURE_<NAME>`.
-const FEATURES: [&str; 12] = [
+const FEATURES: [&str; 14] = [
     "IMPORT",
     "FILES",
     "FLOAT",
@@ -22,6 +22,8 @@ const FEATURES: [&str; 12] = [
     "INPUT",
     "EXTENDED_LANGUAGE",
     "EXTENDED_METHODS",
+    "RANDOM",
+    "ENVIRONMENT",
     "COLLECT_ALWAYS",
 ];
 

@@ -38,6 +38,7 @@ include = [
     "!/micropython/py/showbc.c",
     "/micropython/extmod/modjson.c",
     "/micropython/extmod/modplatform.h",
+    "/micropython/extmod/modrandom.c",
     "/micropython/extmod/modtime.c",
     "/micropython/extmod/modtime.h",
     "/micropython/lib/libm/*.c",
@@ -64,6 +65,8 @@ sys = []
 input = []
 extended-language = []
 extended-methods = []
+random = []
+environment = []
 # For the tests only: a garbage collection at each allocation.
 collect-always = []
 

@@ -27,4 +27,4 @@ node access.mjs --control target/control.wasm
 tests=../crates/micropython-sys/micropython/tests
 node access.mjs target/access.wasm 450 "$tests"/basics/*.py "$tests"/float/*.py "$tests"/micropython/*.py \
   "$tests"/misc/*.py "$tests"/stress/*.py "$tests"/unicode/*.py "$tests"/extmod/json*.py \
-  "$tests"/extmod/time*.py
+  "$tests"/extmod/time*.py "$tests"/extmod/random*.py

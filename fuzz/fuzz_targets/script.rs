@@ -2,8 +2,9 @@
 //! run a simple script.
 //!
 //! The last byte of the input selects the size of the heap. The other bytes are the script, which
-//! can use the module `host` without an `import`. They are also the file `module.py` and the input of
-//! `input()`. For an odd last byte, the script runs as this file.
+//! can use the module `host` without an `import`. They are also the file `module.py`, the input of
+//! `input()`, the source of the random bytes and the environment variable `SCRIPT`. For an odd last
+//! byte, the script runs as this file.
 
 #![no_main]
 
@@ -48,6 +49,18 @@ impl Host for Script<'_> {
 
     fn files(&mut self) -> Option<&mut dyn Files> {
         Some(self)
+    }
+
+    fn random(&mut self, buffer: &mut [u8]) -> Result<(), ErrorNumber> {
+        let &first = self.source.first().ok_or(ErrorNumber::NOT_SUPPORTED)?;
+        buffer.fill(first);
+        Ok(())
+    }
+
+    fn environment_variable(&mut self, name: &str) -> Option<&str> {
+        (name == "SCRIPT")
+            .then(|| core::str::from_utf8(self.source).ok())
+            .flatten()
     }
 
     fn monotonic(&mut self) -> u64 {

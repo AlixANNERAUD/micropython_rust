@@ -88,6 +88,12 @@ jobs:
           - name: extended-methods
             key: extended-methods
             command: mise run test -- --features extended-methods
+          - name: random
+            key: random
+            command: mise run test -- --features random
+          - name: environment
+            key: environment
+            command: mise run test -- --features environment
           - name: all features
             key: all-features
             command: mise run test-all-features

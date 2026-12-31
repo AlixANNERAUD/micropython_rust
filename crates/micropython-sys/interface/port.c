@@ -69,6 +69,20 @@ mp_obj_t micropython_import(size_t count, const mp_obj_t *arguments) {
     return mp_builtin___import___default(count, arguments);
 }
 
+#if MICROPYTHON_FEATURE_RANDOM
+
+void micropython_random(uint8_t *buffer, size_t length) {
+    int32_t result;
+    do {
+        result = HOST(random, buffer, length);
+    } while (micropython_wait_for_host(result));
+    if (result < 0) {
+        mp_raise_OSError(micropython_error_number(result));
+    }
+}
+
+#endif
+
 #if MICROPY_ENABLE_EXTERNAL_IMPORT
 
 // The number of bytes that one call of `read` asks for. The block is in the MicroPython heap

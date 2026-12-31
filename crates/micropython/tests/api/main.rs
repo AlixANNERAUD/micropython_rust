@@ -5,6 +5,8 @@ mod common;
 mod conversions;
 #[cfg(unix)]
 mod coroutines;
+#[cfg(feature = "environment")]
+mod environment;
 mod errors;
 #[cfg(feature = "import")]
 mod files;
@@ -22,6 +24,8 @@ mod open;
 #[cfg(unix)]
 mod panics;
 mod printing;
+#[cfg(feature = "random")]
+mod random;
 mod recursion;
 mod stop;
 mod threads;

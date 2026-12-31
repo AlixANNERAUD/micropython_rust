@@ -106,6 +106,30 @@ pub trait Host {
         let _ = microseconds;
     }
 
+    /// Fill `buffer` with random bytes, for `os.urandom` and for the seed of the module `random`
+    /// (feature `random`). The module asks for 4 bytes at its first use in each interpreter, and at
+    /// each `random.seed()` without a number. The generator of the module is not for cryptography.
+    ///
+    /// [`ErrorNumber::NOT_READY`] has the same effect as for [`Files`]: the interpreter calls
+    /// [`poll`](Host::poll), then this function again. Another error raises `OSError` in the script.
+    ///
+    /// The default gives [`ErrorNumber::NOT_SUPPORTED`]. A script can still call `random.seed` with a
+    /// number.
+    fn random(&mut self, buffer: &mut [u8]) -> Result<(), ErrorNumber> {
+        let _ = buffer;
+        Err(ErrorNumber::NOT_SUPPORTED)
+    }
+
+    /// Give the value of an environment variable, for `os.getenv` (feature `environment`). `None`:
+    /// there is no variable with this name, and `os.getenv` gives its default value. The interpreter
+    /// copies the value immediately. It does not call this function for a name that is not UTF-8.
+    ///
+    /// The default gives `None`.
+    fn environment_variable(&mut self, name: &str) -> Option<&str> {
+        let _ = name;
+        None
+    }
+
     /// The interpreter calls this function often. See
     /// [`Limits::poll_interval`](crate::Limits::poll_interval).
     ///
@@ -136,6 +160,8 @@ pub(crate) static FUNCTIONS: sys::Functions = sys::Functions {
     poll,
     call,
     lookup,
+    random,
+    environment_variable,
 };
 
 /// # Safety
@@ -181,4 +207,41 @@ extern "C" fn sleep(pointer: *mut c_void, microseconds: u32) {
 extern "C" fn poll(pointer: *mut c_void) -> bool {
     // SAFETY: The C code gives the pointer of `run`.
     unsafe { host(pointer) }.poll().is_break()
+}
+
+// Without the feature `random` or `environment`, only a program that turns it on for `micropython-sys`
+// alone can call these functions. They are then empty, to save flash.
+
+extern "C" fn random(pointer: *mut c_void, buffer: *mut u8, length: usize) -> i32 {
+    // SAFETY: The C code gives the pointer of `run`, and an initialized buffer that nothing else
+    // uses during the call.
+    let (host, buffer) = unsafe {
+        (
+            host(pointer),
+            core::slice::from_raw_parts_mut(buffer, length),
+        )
+    };
+    cfg!(feature = "random")
+        .then(|| host.random(buffer))
+        .unwrap_or(Err(ErrorNumber::NOT_SUPPORTED))
+        .map_or_else(ErrorNumber::negative, |()| 0)
+}
+
+extern "C" fn environment_variable(
+    pointer: *mut c_void,
+    name: *const u8,
+    name_length: usize,
+    value_length: *mut usize,
+) -> *const u8 {
+    // SAFETY: The C code gives the pointer of `run`, and a name that is valid during the call.
+    let (host, name) = unsafe { (host(pointer), slice(name, name_length)) };
+    let value = cfg!(feature = "environment")
+        .then_some(name)
+        .and_then(|name| core::str::from_utf8(name).ok())
+        .and_then(|name| host.environment_variable(name));
+    value.map_or(core::ptr::null(), |value| {
+        // SAFETY: The C code gives a valid place for the length.
+        unsafe { *value_length = value.len() };
+        value.as_ptr()
+    })
 }

@@ -164,11 +164,24 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), your
 | `json` | `json` | `dump`, `dumps`, `load`, `loads` |
 | `io` | `json` or `files` | `BytesIO`, `StringIO`, `open` |
 | `math` | `math` | `acos`, `asin`, `atan`, `atan2`, `ceil`, `copysign`, `cos`, `degrees`, `e`, `exp`, `fabs`, `floor`, `fmod`, `frexp`, `isfinite`, `isinf`, `isnan`, `ldexp`, `log`, `modf`, `pi`, `pow`, `radians`, `sin`, `sqrt`, `tan`, `trunc` |
+| `os` | `random` or `environment` | `urandom` (`random`), `getenv` (`environment`) |
+| `random` | `random` | `choice`, `getrandbits`, `randint`, `randrange`, `seed`. With `float` also `random` and `uniform` |
 | `time` | `time` | `sleep`, `sleep_ms`, `sleep_us`, `ticks_ms`, `ticks_us`, `ticks_cpu`, `ticks_add`, `ticks_diff`. With `big-integers` also `time` and `time_ns` |
 | `sys` | `sys` | `argv`, `byteorder`, `exit`, `implementation`, `path`, `print_exception`, `version`, `version_info`. There is no `stdin`, `stdout`, `stderr`, `modules` or `platform` |
 
-No other module of CPython or MicroPython exists. There is no `asyncio`, `os`, `re`, `random`, `collections`,
-`struct`, `array` or `gc`, and no module for hardware such as `machine`. A script cannot use a package with compiled
-extensions, such as NumPy.
+No other module of CPython or MicroPython exists. There is no `asyncio`, `re`, `collections`, `struct`, `array` or
+`gc`, and no module for hardware such as `machine`. A script cannot use a package with compiled extensions, such as
+NumPy.
+
+The modules `random` and `os` differ from CPython:
+
+- The first number that a script takes from `random` gets the seed from `Host::random`, once for each interpreter.
+  If the host has no random numbers, `OSError` is raised, and `random.seed(1)` works without the host.
+- `random` is not for cryptography. It has 32 bits of seed. Use `os.urandom` for a secret, if `Host::random` is
+  secure.
+- `seed` takes an integer or nothing, not a text. `getrandbits` gives at most 32 bits.
+- Each number that `randrange` and `randint` get, and the length of the sequence of `choice`, is from
+  -2147483647 to 2147483647. A larger one raises `OverflowError`.
+- `os.getenv` takes no keyword argument. There is no `os.environ`.
 
 Threads, native code emitters and `.mpy` files are not available.
