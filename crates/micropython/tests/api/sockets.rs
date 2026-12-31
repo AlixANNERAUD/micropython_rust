@@ -36,6 +36,12 @@ pub(crate) struct Network {
     pub(crate) clock: u64,
     /// The address that `accept` and `receive_from` give.
     pub(crate) peer: SocketAddr,
+    /// `send` adds its data to `incoming`, and `receive` waits while there is none.
+    pub(crate) echo: bool,
+    /// The number of connections that `accept` gives. It then waits.
+    pub(crate) accepts: usize,
+    /// The argument of each call of `sleep`.
+    pub(crate) slept: Vec<u32>,
 }
 
 impl Default for Network {
@@ -56,6 +62,9 @@ impl Default for Network {
             tick: 1000,
             clock: 0,
             peer: SocketAddr::from(([192, 0, 2, 1], 5000)),
+            echo: false,
+            accepts: usize::MAX,
+            slept: Vec::new(),
         }
     }
 }
@@ -115,6 +124,12 @@ impl Host for Network {
     fn monotonic(&mut self) -> u64 {
         self.clock
     }
+    fn sleep(&mut self, microseconds: u32) {
+        self.slept.push(microseconds);
+        if self.tick != 0 {
+            self.clock += u64::from(microseconds);
+        }
+    }
     fn poll(&mut self) -> Control {
         self.clock += self.tick;
         if self.waited == 0 {
@@ -148,10 +163,16 @@ impl Sockets for Network {
         self.call("send", socket, "")?;
         let count = data.len().min(self.block);
         self.sent.extend_from_slice(&data[..count]);
+        if self.echo {
+            self.incoming.extend_from_slice(&data[..count]);
+        }
         Ok(self.count.unwrap_or(count))
     }
     fn receive(&mut self, socket: SocketNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber> {
         self.call("receive", socket, "")?;
+        if self.echo && self.incoming.is_empty() && !buffer.is_empty() {
+            return Err(ErrorNumber::NOT_READY);
+        }
         let count = buffer.len().min(self.block).min(self.incoming.len());
         buffer[..count].copy_from_slice(&self.incoming[..count]);
         self.incoming.drain(..count);
@@ -172,6 +193,7 @@ impl Sockets for Network {
     }
     fn accept(&mut self, socket: SocketNumber) -> Result<(SocketNumber, SocketAddr), ErrorNumber> {
         self.call("accept", socket, "")?;
+        self.accepts = self.accepts.checked_sub(1).ok_or(ErrorNumber::NOT_READY)?;
         let new = SocketNumber(u32::MAX - self.opened);
         self.opened += 1;
         self.open.push(new);
