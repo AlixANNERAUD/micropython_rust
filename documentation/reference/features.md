@@ -27,7 +27,7 @@ All features are off by default. `micropython` and `micropython-sys` have the sa
 | `array` | The module `array` and `memoryview`. With `extended-language` also slice assignment. With both features, `array` adds 1,316 bytes to `extended-language` | 2,548 |
 | `binascii` | The module `binascii`: hexadecimal, base 64 and CRC-32 | 1,292 |
 | `interactive` | `Python::needs_more_lines` and `Python::execute_interactive`: see [how to offer a Python prompt](../how-to/offer-a-prompt.md). The size includes a call of each function | 760 |
-| `socket` | The module `socket`, with the network of `Host::sockets`: see [how to give a script network access](../how-to/give-network-access.md). It also needs 8 bytes of static RAM | 3,660 |
+| `socket` | The module `socket`, with the network of `Host::sockets`: see [how to give a script network access](../how-to/give-network-access.md). It also needs 8 bytes of static RAM | 5,080 |
 
 The sizes of two features together can be smaller than their sum, because some of them use the same code. For example,
 `import`, `files`, `environment` and `dynamic-modules` all contain the check of UTF-8 text.

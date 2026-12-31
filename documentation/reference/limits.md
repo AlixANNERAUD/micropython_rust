@@ -28,7 +28,7 @@
 | Name of an entry of a directory, for `os.listdir` and `os.ilistdir` | At most 256 bytes. A longer name raises `OSError` |
 | Bytes that one call of `Files::read` asks for | 64 for `import`. For a script: 1 for `readline`, `readlines` and `for`, at most 256 for `read()`, the length of the buffer for `readinto`, and `n` for `read(n)`. In text mode, `read(n)` can ask for a few bytes more |
 | Sockets that a script opens at a time | No limit in the crate. Your `Sockets::open` can refuse a socket |
-| Bytes that one call of `Sockets::receive` asks for | 1 for `readline`, at most 256 for `read()`, the length of the buffer for `recv_into` and `readinto`, and `n` for `recv(n)` and `read(n)` |
+| Bytes that one call of `Sockets::receive` asks for | 1 for `readline`, at most 256 for `read()`, the length of the buffer for `recv_into` and `readinto`, and `n` for `recv(n)` and `read(n)`. `Sockets::receive_from` asks for `n` for `recvfrom(n)` |
 | Timeout of a socket, `settimeout` | Less than 1e9 seconds, for one operation of the program. It needs a `Host::monotonic` that moves |
 | Longest call of `Host::sleep` | `Limits::sleep_interval`, default 10,000 microseconds. A longer sleep is many calls |
 | Integers without `big-integers` | 31 bits on a 32-bit target, 63 bits on a 64-bit target, with the sign. A larger result raises `OverflowError` |
