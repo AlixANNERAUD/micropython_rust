@@ -1,6 +1,7 @@
 # The files of MicroPython stay unchanged.
 extend-exclude = ["crates/micropython-sys/micropython"]
 
-# The fuzz target supplies `host` to these scripts, so the linter sees an undefined name.
+# The fuzz target supplies `host` to its scripts, and the programs of `comparison/` supply `report`,
+# so the linter sees an undefined name.
 [lint]
-exclude = ["fuzz/seeds/*.py"]
+exclude = ["comparison/scripts/*.py", "fuzz/seeds/*.py"]
