@@ -189,6 +189,7 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), also th
 
 | Module | Feature | Content |
 | --- | --- | --- |
+| `asyncio` | `asyncio` | `run`, `create_task`, `current_task`, `sleep`, `sleep_ms`, `gather`, `wait_for`, `wait_for_ms`, `Event`, `Lock`, `CancelledError`, `TimeoutError` |
 | `collections` | `collections` | `deque`, `namedtuple`, `OrderedDict` |
 | `json` | `json` | `dump`, `dumps`, `load`, `loads` |
 | `io` | `json` or `files` | `BytesIO`, `StringIO`, `open` |
@@ -199,7 +200,7 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), also th
 | `struct` | `struct` | `calcsize`, `pack`, `pack_into`, `unpack`, `unpack_from` |
 | `sys` | `sys` | `argv`, `byteorder`, `exit`, `implementation`, `path`, `print_exception`, `version`, `version_info`. There is no `stdin`, `stdout`, `stderr`, `modules` or `platform` |
 
-No other module of CPython or MicroPython exists. There is no `asyncio`, `re`, `array` or `gc`, and no module for
+No other module of CPython or MicroPython exists. There is no `re`, `array` or `gc`, and no module for
 hardware such as `machine`. A script cannot use a package with compiled extensions, such as
 NumPy.
 

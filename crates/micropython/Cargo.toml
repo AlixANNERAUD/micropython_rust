@@ -33,6 +33,7 @@ dynamic-modules = ["micropython-sys/dynamic-modules"]
 bytecode = ["dynamic-modules", "micropython-sys/bytecode"]
 struct = ["micropython-sys/struct"]
 collections = ["micropython-sys/collections"]
+asyncio = ["bytecode", "extended-language", "time", "micropython-sys/asyncio"]
 
 [dependencies]
 # The exact version: the C interface is not stable, and both crates have the same version.

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Compile the Python files of the bytecode tests with the `mpy-cross` of the MicroPython release.
+# Compile the Python files of the crate and of the bytecode tests with the `mpy-cross` of the
+# MicroPython release.
 # Only a contributor who changes one of these files needs it: the build of the crates does not.
 #
 # tools/compile-bytecode.sh --check
@@ -19,21 +20,27 @@ case "$compiler" in
     ;;
 esac
 
-directory="$root/crates/micropython/tests/api/bytecode"
-output="$directory"
-if [ "${1:-}" = "--check" ]; then
-  output="$root/target/bytecode"
-  rm -rf "$output"
-fi
-mkdir -p "$output"
-# The traceback has the name of the source file, so the command runs in its directory.
-cd "$directory"
-for source in *.py; do
-  uvx --quiet --from "mpy-cross==$compiler" mpy-cross -o "$output/${source%.py}.mpy" "$source"
-done
-for compiled in *.mpy; do
-  cmp "$compiled" "$output/$compiled" || {
-    echo "$compiled is not the output for its source. Run tools/compile-bytecode.sh" >&2
-    exit 1
-  }
+# `asyncio.py` is a module of the crate, and the other files are for the tests.
+for part in crates/micropython/python crates/micropython/tests/api/bytecode; do
+  directory="$root/$part"
+  output="$directory"
+  if [ "${1:-}" = "--check" ]; then
+    output="$root/target/bytecode/$part"
+    rm -rf "$output"
+  fi
+  mkdir -p "$output"
+  # The module of the crate has no line numbers, as the `asyncio` of MicroPython: they take flash.
+  level=0
+  [ "$part" = crates/micropython/python ] && level=3
+  # The traceback has the name of the source file, so the command runs in its directory.
+  cd "$directory"
+  for source in *.py; do
+    uvx --quiet --from "mpy-cross==$compiler" mpy-cross "-O$level" -o "$output/${source%.py}.mpy" "$source"
+  done
+  for compiled in *.mpy; do
+    cmp "$compiled" "$output/$compiled" || {
+      echo "$part/$compiled is not the output for its source. Run tools/compile-bytecode.sh" >&2
+      exit 1
+    }
+  done
 done

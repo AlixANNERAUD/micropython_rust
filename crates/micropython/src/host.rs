@@ -125,10 +125,10 @@ pub trait Host {
 
     /// Give a module at the `import` of a name that is not loaded (feature `dynamic-modules`).
     /// Without the feature, the interpreter does not call this function. The order of the search is:
-    /// the loaded modules, the built-in modules, this function, then the files. `None`: the interpreter
-    /// looks for a file, and raises `ImportError` if there is none. It calls the function again at
-    /// the next `import` of the name. With an empty `sys.path`, it also calls it for a name that a
-    /// file already loaded.
+    /// the loaded modules, the built-in modules, `asyncio` with the feature `asyncio`, this function,
+    /// then the files. `None`: the interpreter looks for a file, and raises `ImportError` if there is
+    /// none. It calls the function again at the next `import` of the name. With an empty `sys.path`, it
+    /// also calls it for a name that a file already loaded.
     ///
     /// The module gets the name that the script asks for, so [`Module::name`](crate::Module::name)
     /// has no effect. It stays loaded while the interpreter exists.
@@ -346,7 +346,7 @@ extern "C" fn module(
         .then_some(name)
         .and_then(|name| core::str::from_utf8(name).ok())
         .filter(|name| name.bytes().all(|byte| byte != b'.'))
-        .and_then(|name| host.module(name));
+        .and_then(|name| own_module(name).or_else(|| host.module(name)));
     match source {
         Some(ModuleSource::Rust(table)) => {
             // SAFETY: The C code gives a valid place. `lookup` reads the pointer as a `Module`, and
@@ -366,4 +366,19 @@ extern "C" fn module(
         }
         None => sys::MODULE_NONE,
     }
+}
+
+/// The module of this crate with this name. It comes before those of the program.
+#[cfg_attr(not(feature = "asyncio"), expect(unused_variables))]
+fn own_module(name: &str) -> Option<ModuleSource> {
+    #[cfg(feature = "asyncio")]
+    if name == "asyncio" {
+        let data = include_bytes!("../python/asyncio.mpy");
+        // SAFETY: The data is the output of `mpy-cross` for `asyncio.py`. `mise run check-bytecode`
+        // compares both.
+        return Some(ModuleSource::Bytecode(unsafe {
+            crate::Bytecode::new(data)
+        }));
+    }
+    None
 }
