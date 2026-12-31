@@ -138,13 +138,28 @@ find('\n', '\nn')
 find('a.b', 'a\nb')
 find('a$', 'a\n')
 find('a\0b', 'ac')
+find('(a)\\1', 'aa1')
+find('[]a]', 'a')
+find('[\\]a]', 'a')
+find('[z-a]', 'z')
+find('é?x', 'x')
+find('(?:é)?x', 'x')
+find('é+', 'éé')
+find('(?:é)+', 'éé')
+p = re.compile('a')
+print(p.search('éa', 2).span(), p.search('aba', 1, 2), p.match('aa', 1, 0), re.compile('a*').match('aa', 1, 0).span())
+print(re.sub('a', '\\n\\&\\\\', 'a'), re.sub('a', '', 'aa', -1), p.split(b'bab', -1), re.sub('A', '', 'a', 0, 2))
 print(re.sub('x*', '-', 'abc'), re.sub('a', 'x\0y', 'a'), re.compile('x*').split('abc'))
 ")
     .unwrap();
     assert_eq!(
         output,
         "None;('a{3}', (0, 4));('b', (1, 2));('n', (1, 2));('\\n', (0, 1));\
-         ('a\\nb', (0, 3));None;('a', (0, 1));abc x ['abc']\n"
+         ('a\\nb', (0, 3));None;('a', (0, 1));\
+         ('a1', (1, 3));None;('a', (0, 1));None;None;('x', (0, 1));('é', (0, 1));('éé', (0, 2));\
+         (1, 2) None None (1, 1)\n\
+         n&\\  [b'b', b'b'] a\n\
+         abc x ['abc']\n"
     );
 }
 
@@ -216,6 +231,7 @@ fn a_deep_search() {
         &[
             "re.match('(a*)*', 'b')",
             "re.match('.*', 'a' * 50000)",
+            "re.match('(a?)*b', 'aac')",
             "re.compile('(' * 5000)",
         ],
     );

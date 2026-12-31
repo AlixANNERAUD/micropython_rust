@@ -56,6 +56,17 @@ static void *hold_pattern(void *memory, const void *pattern) {
 #undef mp_local_alloc
 #define mp_local_alloc(size) hold_pattern(alloca(2 * sizeof(void *) + (size)), self)
 
+// `match` and `search` compile a text, allocate the match object, and then need only an address inside the
+// compiled pattern. This keeps the pattern during the allocation.
+static void *allocate_match(size_t size, const void *pattern) {
+    void *memory = m_malloc(size);
+    micropython_keep_alive(pattern);
+    return memory;
+}
+#undef m_new_obj_var
+#define m_new_obj_var(type, field, item, count) \
+    ((type *)allocate_match(offsetof(type, field) + sizeof(item) * (count), self))
+
 static mp_obj_t call_with_copy(mp_obj_t function, void *match, size_t size) {
     void *copy = m_malloc(size);
     memcpy(copy, match, size);
@@ -66,7 +77,8 @@ static mp_obj_t call_with_copy(mp_obj_t function, void *match, size_t size) {
 #define mp_call_function_1(function, object) \
     call_with_copy(function, match, sizeof(mp_obj_match_t) + caps_num * sizeof(char *))
 
-// `sub` can cut a character, or put `bytes` in a `str`. This function checks the text.
+// UPSTREAM(#115): `sub` can cut a character, or put `bytes` in a `str`, and does not check its result. This
+// function checks the text.
 #define mp_obj_new_str_from_utf8_vstr mp_obj_new_str_from_vstr
 
 #include "extmod/modre.c"

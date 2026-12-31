@@ -370,8 +370,8 @@ The module `binascii` differs from CPython:
 The module `hashlib` differs from CPython:
 
 - `sha256` is the only algorithm. There is no `new`, `md5` or `sha1`.
-- A hash object has `update` and `digest`. There is no `hexdigest`: use `binascii.hexlify(h.digest())` (feature
-  `binascii`).
+- A hash object has `update` and `digest`. There is no `hexdigest`: use
+  `str(binascii.hexlify(h.digest()), 'utf-8')` (feature `binascii`).
 - `digest` ends the hash. A second `digest`, or an `update` after it, raises `ValueError`.
 - `sha256` and `update` also take a `str`. They use its UTF-8 bytes.
 
@@ -379,7 +379,6 @@ The module `heapq` differs from CPython:
 
 - There is no `heapreplace`, `heappushpop`, `merge`, `nlargest` or `nsmallest`.
 - A heap must be a `list`, not an instance of a subclass: `TypeError`.
-- `__lt__` of an item must return `True` or `False`. Another value counts as `False` in some comparisons.
 - If `__lt__` changes the length of the list, `RuntimeError` is raised.
 
 The module `re` differs from CPython:
@@ -387,21 +386,30 @@ The module `re` differs from CPython:
 - A pattern can have `.`, `^`, `$`, `|`, `?`, `*`, `+`, `??`, `*?`, `+?`, a class such as `[^a-z_]`, `(...)`, `(?:...)`,
   and `\d`, `\D`, `\s`, `\S`, `\w` and `\W`. These six know ASCII only.
 - **Some patterns have another meaning, with no error.** `{` is an ordinary character: `a{3}` finds the text `a{3}`. A `\`
-  before another letter gives this letter: `r'\b'` finds a `b`, and `r'\n'` finds an `n`. For the end of a line, write
-  `'\n'` with no `r`.
+  before another character gives this character: `r'\b'` finds a `b`, `r'\n'` finds an `n`, and `r'(a)\1'` finds `a1`.
+  For the end of a line, write `'\n'` with no `r`. A `]` ends a class also at its start: write `[\]a]`.
+- In the new text of `sub`, only `\1`, `\g<1>` and `\\` have a meaning. A `\` before another character gives this
+  character: `r'\n'` gives an `n`.
 - `(?P<name>...)`, `(?=...)` and other groups that start with `(?` raise `ValueError`. So does a part that is too long: a
-  repeat or a choice jumps at most 127 bytes of code, and each letter needs 2 bytes.
+  repeat or a choice jumps at most 127 bytes of code, and each letter needs 2 bytes. A pattern has at most 63
+  groups, and a class at most 127 parts.
 - There is no `findall`, `finditer`, `fullmatch`, `escape` or `error`, no flag such as `IGNORECASE`, and no `split`
-  function: use `re.compile(pattern).split(text)`. `compile` ignores its second argument.
+  function: use `re.compile(pattern).split(text)`. Each function ignores the flags.
+- A class such as `[z-a]` or `[\d-z]` raises no error. `str` and `bytes` can be mixed. A negative `count` or `maxsplit`
+  sets no limit.
 - `.` also finds the end of a line, and `$` finds only the end of the text.
 - `group` needs a number: write `m.group(0)`. `groups` takes no default value.
 - `split` and `sub` stop at the first match that is empty. `split` with a group in the pattern raises
   `NotImplementedError`.
-- The search uses bytes. `.` and a class find one byte, so do not use a class with characters that are not ASCII. A result
-  that contains a part of a character raises `UnicodeError`. The numbers of `span`, `start` and `end` count characters.
+- The search uses bytes. `.` and a class find one byte, so do not use a class with characters that are not ASCII. For a
+  repeat of such a character, use a group: `(?:é)+`, not `é+`. A result that contains a part of a character raises
+  `UnicodeError`.
+- The numbers of `span`, `start` and `end` count characters. The positions that `match` and `search` of a pattern take
+  count bytes. An end before the start counts as the start.
 - A pattern, and the new text of `sub`, end at the first character of value 0.
-- Each turn of a repeat uses the stack. With the default stack limit of a Cortex-M4F, 8 KB, `.*` finds at most about 190
-  characters, and `(a|b)*` about 60. A longer text raises `RuntimeError`.
+- Each turn of a repeat uses the stack. With the default stack limit of a Cortex-M4F, 8 KB, `.*` finds at most about 150
+  characters, and `(a|b)*` about 35. A longer text raises `RuntimeError`. So does a repeat of a part that can be empty,
+  such as `(a?)*`, also for a short text.
 - Some patterns are very slow for some texts, for example `(a|a)*b`. `Host::poll` runs during a search, so it can
   [stop the script](../how-to/stop-a-script.md).
 

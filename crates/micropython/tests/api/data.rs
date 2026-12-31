@@ -1088,7 +1088,9 @@ h = sha256(b'abcdbcdecdefdefgefgh')
 h.update(b'fghighijhijkijkljklmklmnlmnomnopnopq')
 show(h.digest())
 show(sha256(b''.join([sha256(b'a' * n).digest() for n in range(130)])).digest())
-print(sha256('abc').digest() == sha256(b'abc').digest())
+h = sha256('é')
+h.update('à')
+print(h.digest() == sha256(b'\xc3\xa9\xc3\xa0').digest())
 ")
         .unwrap();
         assert_eq!(
@@ -1157,8 +1159,70 @@ print(heappop(tasks), heappop(tasks), tasks)
         raises(
             start,
             "TypeError",
-            &["heappop(())", "heapify('ab')", "heappush([1], 'a')"],
+            &[
+                "heappop(())",
+                "heapify('ab')",
+                "heappush([1], 'a')",
+                "class Heap(list): pass\nheappush(Heap(), 1)",
+            ],
         );
+    }
+
+    /// As in CPython, the list keeps each item when a comparison raises an exception.
+    #[test]
+    fn a_comparison_that_raises() {
+        let output = run(r"
+from heapq import *
+class Item:
+    def __init__(self, value):
+        self.value = value
+    def __lt__(self, other):
+        global left
+        left -= 1
+        if left < 0:
+            raise ValueError
+        return self.value < other.value
+for start in range(12):
+    for call in (heapify, heappop, lambda heap: heappush(heap, Item(0))):
+        heap = [Item(value) for value in (1, 2, 3, 4, 5, 6, 7)]
+        if call == heapify:
+            heap.sort(key=lambda item: -item.value)
+        left = start
+        try:
+            call(heap)
+            continue
+        except ValueError:
+            pass
+        values = sorted([item.value for item in heap])
+        if values not in (list(range(1, 8)), list(range(2, 8)), list(range(8))):
+            print(start, call, values)
+queue = [(1, {1: 1}), (5, 'b'), (7, 'c')]
+try:
+    heappush(queue, (1, {2: 2}))
+except TypeError:
+    print(queue)
+")
+        .unwrap();
+        assert_eq!(output, "[(1, {1: 1}), (1, {2: 2}), (7, 'c'), (5, 'b')]\n");
+    }
+
+    /// The result of `__lt__` can be any object.
+    #[test]
+    fn a_comparison_that_gives_no_bool() {
+        let output = run(r"
+from heapq import *
+class Item:
+    def __init__(self, value):
+        self.value = value
+    def __lt__(self, other):
+        return results[self.value < other.value]
+for results in ((0, 1), (None, 'yes'), ([], [0])):
+    heap = [Item(value) for value in (4, 1, 3, 5, 9, 6, 7, 8, 0, 2)]
+    heapify(heap)
+    print([heappop(heap).value for i in range(10)])
+")
+        .unwrap();
+        assert_eq!(output, "[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]\n".repeat(3));
     }
 
     /// The comparison makes the list shorter or longer. MicroPython has no check for it.
@@ -1190,9 +1254,10 @@ def grow():
         }
         // With the same length, each place has an item.
         let output = run(&format!(
-            "{start}\ndef change():\n    heap.append(heap.pop())\nheapify(heap)\nprint(len(heap))"
+            "{start}\ndef change():\n    heap.append(heap.pop())\nheapify(heap)\n\
+             print(len(heap), all([isinstance(item, Item) for item in heap]))"
         ))
         .unwrap();
-        assert_eq!(output, "200\n");
+        assert_eq!(output, "200 True\n");
     }
 }

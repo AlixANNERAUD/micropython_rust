@@ -1,4 +1,4 @@
-// `heapq`: `extmod/modheapq.c` of MicroPython, with a check after each comparison. The build script does
+// `heapq`: `extmod/modheapq.c` of MicroPython, with a correction of each comparison. The build script does
 // not compile `extmod/modheapq.c` by itself.
 #include "py/objlist.h"
 #include "py/runtime.h"
@@ -11,15 +11,18 @@
 static mp_obj_t compare(
     const mp_obj_list_t *heap, mp_binary_op_t operation, mp_obj_t left, mp_obj_t right) {
     size_t length = heap->len;
-    mp_obj_t result = mp_binary_op(operation, left, right);
+    // `modheapq.c` compares the result with `True` or with `False` only. `__bool__` can change the list too.
+    mp_obj_t result = mp_obj_new_bool(mp_obj_is_true(mp_binary_op(operation, left, right)));
     if (heap->len != length) {
         mp_raise_msg(&mp_type_RuntimeError, MP_ERROR_TEXT("list changed during comparison"));
     }
     return result;
 }
 
-// Each function of `modheapq.c` that compares has the variable `heap`.
-#define mp_binary_op(operation, left, right) compare(heap, operation, left, right)
+// Each function of `modheapq.c` that compares has these variables. It holds `item` and has another item
+// twice in the list, once at `pos`. With `item` at `pos`, an exception leaves the list complete.
+#define mp_binary_op(operation, left, right) \
+    (heap->items[pos] = item, compare(heap, operation, left, right))
 #include "extmod/modheapq.c"
 
 #endif
