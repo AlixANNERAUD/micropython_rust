@@ -46,7 +46,7 @@ impl Host for Log {
 }
 
 impl Files for Log {
-    // Only `import` calls this function.
+    // `import` and `os.stat` call this function.
     fn status(&mut self, _: &str) -> Result<Status, ErrorNumber> {
         Err(ErrorNumber::NOT_FOUND)
     }
@@ -138,14 +138,17 @@ Each function of the module `os` calls one function of `Files`. Implement the on
 | `os.remove`, `os.rename` | `remove_file`, `rename` | `OSError` 30 |
 
 `next_entry` writes one name to the buffer, and gives its length and `PathKind`. `None` is the end. Do not give `.` and
-`..`. `close` receives the numbers of files and of directories, so give each open one another number.
+`..`. `close` receives the numbers of files and of directories. Give each open file and each open directory a different
+number.
 
-The interpreter closes each directory before the function of the script returns, also after an error or a stop. A script
-cannot keep one open.
+The interpreter closes each directory before the function of the script returns, also after an error. A script cannot
+keep one open. After a stop, the interpreter calls `close` one time: a directory stays open if `close` then gives
+`NOT_READY`.
 
-## 4. Close the files that stay open
+## 4. Close what stays open
 
-After a stop or an exception, a script can leave files open. When `Interpreter::run` returns, close all of them.
+A script can leave files open, also after an exception. A stop can leave a directory open. When `Interpreter::run`
+returns, close all files and directories that are still open.
 
 ## 5. Check the paths
 
