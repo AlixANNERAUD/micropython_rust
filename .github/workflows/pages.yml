@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/pages.yml
+      - Cargo.toml
       - crates/**
       - mise.toml
       - webassembly/**
@@ -17,27 +18,35 @@ permissions:
   contents: read
 
 jobs:
-  publish:
-    name: Publish the example page
+  build:
+    name: Build the example page
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
-      id-token: write
-      pages: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
+          persist-credentials: false
       - uses: jdx/mise-action@v5
       - run: tools/install-packages.sh clang
       - run: mise run build-example
       - uses: actions/upload-pages-artifact@v5
         with:
           path: webassembly/example/page
+
+  # Only this job can publish. It runs no code of the repository and no other tool.
+  publish:
+    name: Publish the example page
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      pages: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5

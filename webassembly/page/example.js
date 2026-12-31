@@ -27,6 +27,7 @@ export async function testExample() {
     "Run without an end": "the program stopped the script",
   };
   const tests = {
+    "the script of the page when it opens": () => run("The total is 299995\n"),
     "each script that the page offers": async () => {
       const names = [...element("script").options].map((option) => option.value);
       if (names.join() !== Object.keys(examples).join()) throw new Error("other scripts");
