@@ -111,3 +111,38 @@ fn place_of_a_variable_of_a_closure() {
     accepts(1, &parameter(256));
     refuses(1, &parameter(257));
 }
+
+/// `break` and `continue` have the number of their target in 15 bits.
+#[test]
+fn jumps_of_a_function() {
+    // `if 0: pass` takes a number and gives no code.
+    let script = |count, body: &str| {
+        format!(
+            "def f():\n{} n = 0\n while n < 100:\n  n += 1\n  {body}\n return n\nassert f() >= 1",
+            " if 0: pass\n".repeat(count)
+        )
+    };
+    for body in ["break", "continue"] {
+        accepts(8, &script(32_000, body));
+        refuses(8, &script(33_000, body));
+    }
+    // Here the number has more than 16 bits.
+    refuses(16, &script(66_000, "continue"));
+}
+
+/// `break` and `continue` have the number of blocks that they leave in 7 bits.
+#[test]
+fn blocks_that_a_jump_leaves() {
+    for jump in ["break", "continue"] {
+        let script = |count| {
+            format!(
+                "class C:\n def __enter__(self): pass\n def __exit__(self, *a): pass\nc = C()\n\
+                 def f():\n for i in range(100):\n  for j in (1,):\n   with {}:\n    {jump}\n return i\nassert f() == 99",
+                items(count, |_| "c".to_owned())
+            )
+        };
+        accepts(1, &script(127));
+        refuses(1, &script(128));
+        refuses(1, &script(256));
+    }
+}

@@ -27,6 +27,7 @@ mp_obj_t micropython_native_stream(mp_obj_t object);
 void micropython_checked_stream_write_adaptor(void *stream, const char *text, size_t length);
 void micropython_checked_obj_cell_set(mp_obj_t cell, mp_obj_t object);
 void micropython_checked_emit_bc_set_source_line(emit_t *emit, mp_uint_t line);
+void micropython_checked_emit_bc_set_max_num_labels(emit_t *emit, mp_uint_t labels);
 void micropython_checked_emit_bc_start_pass(emit_t *emit, pass_kind_t pass, scope_t *scope);
 void micropython_checked_emit_bc_call_function(
     emit_t *emit, mp_uint_t positional, mp_uint_t keywords, mp_uint_t star_flags);
@@ -35,6 +36,7 @@ void micropython_checked_emit_bc_call_method(
 void micropython_checked_emit_bc_make_closure(emit_t *emit, scope_t *scope, mp_uint_t closed_over,
     mp_uint_t positional_defaults, mp_uint_t keyword_defaults);
 void micropython_checked_emit_bc_unpack_ex(emit_t *emit, mp_uint_t left, mp_uint_t right);
+void micropython_checked_emit_bc_unwind_jump(emit_t *emit, mp_uint_t label, mp_uint_t depth);
 
 mp_obj_t micropython_checked_binary_op(mp_binary_op_t operation, mp_obj_t left, mp_obj_t right) {
     mp_cstack_check();
@@ -251,6 +253,12 @@ static void check_count(size_t count, size_t maximum) {
     }
 }
 
+// `break` and `continue` keep the number of a target in 16 bits, and use the highest bit as a flag.
+void micropython_checked_emit_bc_set_max_num_labels(emit_t *emit, mp_uint_t labels) {
+    check_count(labels, MP_EMIT_BREAK_FROM_FOR);
+    emit_bc_set_max_num_labels(emit, labels);
+}
+
 void micropython_checked_emit_bc_start_pass(emit_t *emit, pass_kind_t pass, scope_t *scope) {
     // The bytecode has one byte for the local of each cell. The locals have their numbers before the
     // second pass, which has an `assert` for this.
@@ -287,4 +295,10 @@ void micropython_checked_emit_bc_make_closure(emit_t *emit, scope_t *scope, mp_u
 void micropython_checked_emit_bc_unpack_ex(emit_t *emit, mp_uint_t left, mp_uint_t right) {
     check_count(left | right, UINT8_MAX);
     mp_emit_bc_unpack_ex(emit, left, right);
+}
+
+// The number of blocks that `break` or `continue` leaves has 7 bits.
+void micropython_checked_emit_bc_unwind_jump(emit_t *emit, mp_uint_t label, mp_uint_t depth) {
+    check_count(depth, 0x7f);
+    mp_emit_bc_unwind_jump(emit, label, depth);
 }

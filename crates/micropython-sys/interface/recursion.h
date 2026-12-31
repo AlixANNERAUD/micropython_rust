@@ -148,10 +148,12 @@ void micropython_checked_stream_write_adaptor(void *stream, const char *text, si
 
 // UPSTREAM(compiler-counts): the compiler writes numbers in fields that are too small, and its
 // `assert`s are off. Each function below checks a number before `compile.c` gives it to the emitter.
+#define emit_bc_set_max_num_labels micropython_checked_emit_bc_set_max_num_labels
 #define mp_emit_bc_call_function micropython_checked_emit_bc_call_function
 #define mp_emit_bc_call_method micropython_checked_emit_bc_call_method
 #define mp_emit_bc_make_closure micropython_checked_emit_bc_make_closure
 #define mp_emit_bc_start_pass micropython_checked_emit_bc_start_pass
 #define mp_emit_bc_unpack_ex micropython_checked_emit_bc_unpack_ex
+#define mp_emit_bc_unwind_jump micropython_checked_emit_bc_unwind_jump
 
 #endif
