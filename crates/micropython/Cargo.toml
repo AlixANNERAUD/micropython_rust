@@ -35,6 +35,10 @@ environment = ["micropython-sys/environment"]
 micropython-sys = { path = "../micropython-sys", version = "=0.1.1" }
 
 # Not for the bare-metal targets, where `std` does not exist.
+# The example `desktop`.
+[target.'cfg(any(unix, windows))'.dev-dependencies]
+ctrlc = "3.4"
+
 [target.'cfg(unix)'.dev-dependencies]
 corosensei = "0.3"
 trybuild = "1.0"
