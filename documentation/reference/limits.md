@@ -9,6 +9,7 @@
 | Margin that the interpreter keeps inside `Limits::stack` | 1 KB on a 32-bit target, 2 KB on a 64-bit target |
 | `Limits::poll_interval`, default | 256 events |
 | A Python name, such as a variable, an attribute or a module in Rust | At most 255 bytes. In a script, a longer name raises `RuntimeError` |
+| Name of a class of the program | At most 255 bytes. `Python::instance` gives a `RuntimeError` for a longer one |
 | A module of `Host::module` (feature `dynamic-modules`) | Its name has no dot, so it has no submodules. Exception: with the feature `import`, a table with the entry `__path__` (the name of a directory) loads its submodules from the files of that directory. It stays loaded until the interpreter stops |
 | A module as bytecode (feature `bytecode`) | The output of `mpy-cross` for MicroPython 1.29.0, without native code |
 | Names in one interpreter | At most 65,535, with the built-in names. After this, code that needs a new name raises `RuntimeError: too many names`. A character of a string, such as `'é'[0]`, can also need a new name |

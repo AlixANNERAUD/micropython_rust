@@ -68,6 +68,16 @@ A `Module` is a constant table of names and values. It stays in flash. The inter
 
 On WebAssembly, the loader holds objects that the collector cannot see. This is correct, because it has no safe point: see the end of the conditions in `interface/webassembly.c`. `tools/update-micropython.sh --check` fails if the loader changes. All code uses the form of bytecode with a table of names for each module. A script in text then needs a little more heap (384 bytes in the program `measure`).
 
+## Objects of the program
+
+A `Class` is a constant table, as a `Module`. An object is one C type in `interface.c`. It holds the address of its class, a number and the name of the class, in one block of the heap. It does not hold a Rust value: such a value needs a finaliser. The collector for WebAssembly does not support finalisers, and a finaliser runs at an unknown time.
+
+The address of the class is its identity, so a class is a `static`. Each thread can read a `static`. The functions of a class are thus `Sync`, and a class has its own type of value, `Member`: a `Value` can hold a function that is not `Sync`.
+
+The function that finds a name in a class is not in `micropython_functions_t`: `micropython_new_instance` receives it. A program that makes no object thus contains neither this function nor the C type.
+
+A function in C, such as `sum`, calls `__next__` with no jump of the bytecode. The lookup of `__next__` thus calls `poll`, and it raises an interrupt. Without this, the program cannot stop such a function if `__next__` has no end.
+
 ## WebAssembly
 
 The target is `wasm32-unknown-unknown`, with Clang 19 or later and no C library. Two properties of WebAssembly need another design than the other targets.
