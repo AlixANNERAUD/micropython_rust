@@ -17,6 +17,7 @@ The API reference is on [docs.rs](https://docs.rs/micropython). These pages add 
 - [Handle errors](how-to/handle-errors.md)
 - [Choose the heap and the stack](how-to/choose-heap-and-stack.md)
 - [Recover a lost interpreter](how-to/recover-a-lost-interpreter.md)
+- [Move from version 0.1 to version 0.2](how-to/move-from-0.1-to-0.2.md)
 
 ## Reference
 
