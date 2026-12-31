@@ -624,7 +624,14 @@ assert len(list(d)) == 1000",
         let top = isize::MAX;
         let wraps = format!("bytearray(range({top} - 9, {top}, 100))");
         raises("", "ValueError", &[&wraps]);
-        raises("", "MemoryError", &["bytearray(range(1 << 30))"]);
+        // This heap is larger than the address that MicroPython takes as the length.
+        let _lock = lock();
+        let mut memory = heap(1024 * 1024);
+        let mut interpreter = micropython::Interpreter::new(&mut memory, LIMITS).unwrap();
+        interpreter.run(&mut TestHost::default(), |python| {
+            let result = python.execute("bytearray(range(1 << 30))");
+            assert!(result.unwrap_err().to_string().starts_with("MemoryError"));
+        });
     }
 
     /// `__str__` can move the text that `format` reads.

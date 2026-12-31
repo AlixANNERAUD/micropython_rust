@@ -190,8 +190,8 @@ A script can import your [modules in Rust](../how-to/write-a-module.md), also th
 
 | Module | Feature | Content |
 | --- | --- | --- |
-| `asyncio` | `asyncio` | `run`, `create_task`, `current_task`, `sleep`, `sleep_ms`, `gather`, `wait_for`, `wait_for_ms`, `Event`, `Lock`, `CancelledError`, `TimeoutError` |
 | `array` | `array` | `array`. The feature also adds the built-in name `memoryview` |
+| `asyncio` | `asyncio` | `run`, `create_task`, `current_task`, `sleep`, `sleep_ms`, `gather`, `wait_for`, `wait_for_ms`, `Event`, `Lock`, `CancelledError`, `TimeoutError` |
 | `binascii` | `binascii` | `a2b_base64`, `b2a_base64`, `crc32`, `hexlify`, `unhexlify` |
 | `collections` | `collections` | `deque`, `namedtuple`, `OrderedDict` |
 | `json` | `json` | `dump`, `dumps`, `load`, `loads` |
@@ -279,9 +279,11 @@ The module `struct` differs from CPython:
 - An item must not be an instance of a class, also not of a subclass of `int` or `float`: `TypeError`.
 - An array has `append`, `extend`, `+`, `+=`, comparisons, `len`, an index and iteration. There is no `del`, `insert`,
   `pop`, `tolist`, `typecode` or `itemsize`, and `in` does not search for a number.
-- `<`, `<=`, `>` and `>=` work only for unsigned items. `==` compares the bytes of two arrays whose type codes differ
-  only in sign, so `array.array('b', [-1]) == array.array('B', [255])`. Each other comparison of different type codes,
-  and each comparison with `f` or `d`, raises `NotImplementedError`.
+- A comparison reads the bytes, so it can be wrong. `<`, `<=`, `>` and `>=` are correct only if both sides have items of
+  one byte that are not negative: `array.array('H', [256]) < array.array('H', [1])` is `True`. They raise
+  `NotImplementedError` if both sides have signed items.
+- `==` accepts type codes that differ only in sign, so `array.array('b', [-1]) == array.array('B', [255])` is `True`.
+  Each other comparison of different type codes, and each comparison with `f` or `d`, raises `NotImplementedError`.
 - Slices need `extended-language`, and they have no step. A slice assignment also needs the feature `array`. It takes
   a `bytearray`, an `array` or a `memoryview` with items of the same size, or `bytes` for items of one byte. If the
   value is a view of the array that changes, the result can differ from CPython.
