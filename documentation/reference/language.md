@@ -231,6 +231,10 @@ The module `struct` differs from CPython:
 - A format whose bytes do not fit in the heap raises `ValueError`.
 - `pack_into` needs a `bytearray` (feature `extended-language`).
 
+`bytearray` differs from CPython:
+
+- An item must not be an instance of a class, also not of a subclass of `int`: `TypeError`.
+
 The module `collections` differs from CPython:
 
 - `namedtuple` takes a list, a tuple, or names with spaces between them, not commas. It does not check the names.

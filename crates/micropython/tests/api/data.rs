@@ -585,4 +585,46 @@ print(len(a), a[:14])
         .unwrap();
         assert_eq!(output, "56 bytearray(b'abc0123456789d')\n");
     }
+    /// These operations copy 0 bytes.
+    #[test]
+    fn empty() {
+        let output = run(r"
+a = bytearray(bytearray())
+a.extend(bytearray())
+print(a, a + bytearray(), a[0:])
+")
+        .unwrap();
+        assert_eq!(output, "bytearray(b'') bytearray(b'') bytearray(b'')\n");
+    }
+
+    /// `readinto` gets the buffer before the script gives the number of bytes. MicroPython then writes
+    /// in the objects that take the place of the old items.
+    #[cfg(feature = "files")]
+    #[test]
+    fn grows_during_read_into() {
+        let mut host = TestHost::default();
+        host.files
+            .insert("data".into(), "0123456789012345678901234567890123456789");
+        with(&mut host, |python| {
+            let script = r"
+b = bytearray(b'.' * 640)
+# These objects are after the items, so they move when the array grows.
+question = b'?' * 640
+more = bytes(700)
+keep = [None] * 280
+class Count:
+    def __int__(self):
+        b.extend(more)
+        for i in range(3000):
+            keep[i % 280] = bytearray(question)
+        return 40
+with open('data', 'rb') as f:
+    f.readinto(b, Count())
+print(len(b), all(bytes(k) == b'?' * 640 for k in keep))
+";
+            python.execute(script).map_err(|error| error.to_string())
+        })
+        .unwrap();
+        assert_eq!(host.text(), "1340 True\n");
+    }
 }
