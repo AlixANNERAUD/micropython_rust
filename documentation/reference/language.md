@@ -221,9 +221,14 @@ It differs from CPython:
 - When `run` ends, the tasks that did not end stop. Their `finally` blocks do not run. CPython cancels them.
 - An `Event` or a `Lock` keeps the tasks of an earlier `run` that wait for it. Make them in the coroutine of `run`.
 - A task cannot cancel itself: `RuntimeError`.
-- If nobody awaits a task that raised an exception, the module prints `Task exception wasn't retrieved:` and the
-  exception on the output of the script.
+- If no task awaits a task when it raises an exception, the module prints `Task exception wasn't retrieved:` and the
+  exception on the output of the script. It prints them also if a task awaits it later, and for the second exception of a
+  `gather`.
 - A cancelled `gather` cancels its tasks, and does not wait for their clean-up.
+- If two tasks of a `gather` fail in the same turn, it raises the exception of the first one in the order of the
+  arguments.
+- The time of `sleep` starts at the call, not at the `await`.
+- `wait_for` with a time of 0 or less runs the coroutine until it waits for the first time.
 - `sleep_ms` and `wait_for_ms` are additions of MicroPython. Without `float`, give `sleep` an integer.
 - A traceback gives line 1 for each line of `asyncio.py`: the bytecode has no line numbers.
 
