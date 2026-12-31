@@ -104,8 +104,8 @@ fn main() -> Result<(), micropython::SetupError> {
 - A function cannot keep an `Object`, a `Python` or its `Arguments` after it returns.
 - A function takes positional arguments only. A keyword argument raises `TypeError`.
 - A panic in a function stops the process. Return an error instead.
-- If functions suspend coroutines inside one `run`, end the calls in the opposite order of their start. If not, the
-  process stops.
+- If your program suspends coroutines inside one `run`, end the suspended calls of the interpreter in the reverse
+  order of their start. If not, the process stops.
 - `import led` and `from led import set` work. `from led import *` imports no name of the table.
 - A module has no submodules: `import led.part` raises `ImportError`. With the feature `import` and without the
   feature [`dynamic-modules`](load-modules-on-demand.md), it raises `AttributeError`. Exception: with the feature

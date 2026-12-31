@@ -1,5 +1,5 @@
-//! A panic in a function that C calls stops the process. It must not unwind into C. The return to a
-//! coroutine in the wrong order also stops it.
+//! A panic in a function that C calls stops the process. It must not unwind into C. Calls that
+//! end in the wrong order also stop it.
 
 use std::fmt;
 use std::os::unix::process::ExitStatusExt;
@@ -9,6 +9,7 @@ use corosensei::{Coroutine, Yielder};
 use micropython::*;
 
 use crate::common::*;
+use crate::coroutines::{TWO_CALLS, suspend_two};
 
 /// This variable selects the case in the child process.
 const CASE: &str = "MICROPYTHON_TEST_PANIC";
@@ -64,8 +65,8 @@ fn with_host(host: &mut dyn Host, program: impl FnOnce(Python)) {
 }
 
 fn panic_in(case: &str) {
-    if case == "the wrong order" {
-        return crate::coroutines::suspend_two(true);
+    if TWO_CALLS.contains(&case) {
+        return suspend_two(case, true);
     }
     let _lock = lock();
     if case == "a function that cannot unwind" {
@@ -89,13 +90,16 @@ fn stops_the_process() {
         let _ = std::panic::catch_unwind(|| panic_in(&case));
         std::process::exit(0);
     }
-    for case in [
+    // C stops the process with a trap, which is `SIGILL` or `SIGTRAP`. Rust uses `SIGABRT`.
+    let panics = [
         "the host",
         "the function",
         "the formatter",
         "a function that cannot unwind",
-        "the wrong order",
-    ] {
+    ]
+    .map(|case| (case, &[6][..]));
+    let traps = TWO_CALLS.map(|case| (case, &[4, 5][..]));
+    for (case, signals) in panics.into_iter().chain(traps) {
         let output = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "panics::stops_the_process", "--nocapture"])
             .env(CASE, case)
@@ -103,13 +107,7 @@ fn stops_the_process() {
             .unwrap();
         let text = String::from_utf8_lossy(&output.stderr);
         assert!(text.contains(&format!("in {case}")), "{text}");
-        // C stops the process with a trap, which is `SIGILL` or `SIGTRAP`. Rust uses `SIGABRT`.
-        let expected: &[i32] = if case == "the wrong order" {
-            &[4, 5]
-        } else {
-            &[6]
-        };
         let signal = output.status.signal().unwrap_or(0);
-        assert!(expected.contains(&signal), "{case}: {signal}: {text}");
+        assert!(signals.contains(&signal), "{case}: {signal}: {text}");
     }
 }

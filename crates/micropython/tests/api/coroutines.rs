@@ -205,38 +205,84 @@ fn a_stack_in_the_range() {
     with_module(&mut TestHost::default(), &MODULE, program);
 }
 
-#[test]
-fn two_coroutines() {
-    suspend_two(false);
+thread_local! {
+    static YIELDER: Cell<*const Yielder<(), ()>> = const { Cell::new(std::ptr::null()) };
 }
 
-/// Two coroutines are suspended in a function that their scripts call. In the wrong order, the program
-/// resumes the first one first, and its script would use the jump point of the second one.
-pub fn suspend_two(wrong_order: bool) {
-    thread_local! {
-        static YIELDER: Cell<*const Yielder<(), ()>> = const { Cell::new(std::ptr::null()) };
+/// Suspend the coroutine that runs.
+fn suspend() {
+    let yielder = YIELDER.get();
+    // SAFETY: The coroutine that runs set the pointer, at its start or below, so its yielder is alive.
+    unsafe { &*yielder }.suspend(());
+    YIELDER.set(yielder);
+}
+
+struct Suspending;
+
+impl Host for Suspending {
+    fn write(&mut self, _: &[u8]) {
+        suspend();
     }
+}
+
+impl std::fmt::Write for Suspending {
+    fn write_str(&mut self, _: &str) -> std::fmt::Result {
+        suspend();
+        Ok(())
+    }
+}
+
+/// The calls that two coroutines suspend, the first one first.
+pub const TWO_CALLS: [&str; 3] = [
+    "script and script",
+    "script and output",
+    "formatter and output",
+];
+
+#[test]
+fn two_coroutines() {
+    for calls in TWO_CALLS {
+        suspend_two(calls, false);
+    }
+}
+
+/// Two coroutines are suspended in functions of the program. In the wrong order, the first one continues
+/// first. Its call would then use the state of the second one.
+pub fn suspend_two(calls: &str, wrong_order: bool) {
     const MODULE: Module = Module {
         name: "host",
         entries: &[(
             "suspend",
             Value::Function(Function(&|python, _| {
-                // SAFETY: The coroutine that set the pointer runs this function, so its yielder is alive.
-                unsafe { &*YIELDER.get() }.suspend(());
-                python.none()
+                // The function does not use the interpreter after the suspension.
+                let result = python.none();
+                suspend();
+                result
             })),
         )],
     };
-    let program = |python: Python<'_>| {
+    // As in `a_stack_in_the_range`, the arrays must not be in the frame of `run`.
+    #[inline(never)]
+    fn program(python: Python, calls: &str, wrong_order: bool) {
+        let script = || {
+            let script = "import host\nhost.suspend()\nmissing";
+            let error = python.execute(script).unwrap_err();
+            assert!(error.to_string().contains("NameError"), "{error}");
+        };
+        let output = || write!({ python }, "text").unwrap();
+        let formatter = || write!(Suspending, "{}", python.object("text").unwrap()).unwrap();
+        let bodies: [&dyn Fn(); 2] = match calls {
+            "script and script" => [&script, &script],
+            "script and output" => [&script, &output],
+            _ => [&formatter, &output],
+        };
         let mut arrays = [[MaybeUninit::<u128>::uninit(); ArrayStack::SIZE / 16]; 2];
         let [low, high] = &mut arrays;
-        let [first, second] = [high, low].map(|array| {
+        let [first, second] = [(high, bodies[0]), (low, bodies[1])].map(|(array, body)| {
             let stack = ArrayStack(StackPointer::new(array.as_mut_ptr_range().end.addr()).unwrap());
             ScopedCoroutine::with_stack(stack, move |yielder: &Yielder<(), ()>, ()| {
                 YIELDER.set(yielder);
-                python
-                    .execute("import host\nhost.suspend()\nmissing")
-                    .unwrap_err();
+                body();
             })
         });
         first.scope(|mut first| {
@@ -244,14 +290,14 @@ pub fn suspend_two(wrong_order: bool) {
                 first.resume(()).as_yield().unwrap();
                 second.resume(()).as_yield().unwrap();
                 if wrong_order {
-                    eprintln!("in the wrong order");
+                    eprintln!("in {calls}");
                 } else {
                     second.resume(()).as_return().unwrap();
                 }
                 first.resume(()).as_return().unwrap();
             });
         });
-    };
+    }
     let _lock = lock();
     let mut heap = heap(65536);
     let limits = Limits {
@@ -260,7 +306,9 @@ pub fn suspend_two(wrong_order: bool) {
     };
     let mut interpreter = Interpreter::new(&mut heap, limits).unwrap();
     interpreter.register(&MODULE).unwrap();
-    interpreter.run(&mut TestHost::default(), program);
+    interpreter.run(&mut Suspending, |python| {
+        program(python, calls, wrong_order)
+    });
 }
 
 /// The program frees the stack of a coroutine on which a script runs.
