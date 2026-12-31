@@ -222,6 +222,8 @@ async def main():
     await asyncio.sleep_ms(1)
     lock.release()
     assert lock.locked()
+    # The lock is for `b`, so nobody can release it before `b` runs.
+    print(raises(RuntimeError, lock.release))
     tasks[0].cancel()
     print(await tasks[1])
     assert not lock.locked()
@@ -229,7 +231,8 @@ asyncio.run(main())
 ";
     assert_eq!(
         check(script),
-        "d True\ne True\nLock not acquired\nin a True\nin b True\nin c True\nin a True\nin c True\nin c True\nc\n"
+        "d True\ne True\nLock not acquired\nin a True\nin b True\nin c True\nin a True\nin c True\n\
+         Lock not acquired\nin c True\nc\n"
     );
 }
 
@@ -320,6 +323,11 @@ async def main():
     except asyncio.CancelledError:
         print('cancelled', task.done())
     # A wrong time raises in the caller, not in another task.
+    for wrong in ([], 'ab', 1):
+        try:
+            await asyncio.wait_for_ms(wrong, 1)
+        except TypeError:
+            print('refused')
     for wrong in ('1', [], {}):
         try:
             await asyncio.wait_for_ms(after(1), wrong)
@@ -330,7 +338,8 @@ asyncio.run(main())
     assert_eq!(
         output(&mut host, script),
         "in time\ntimeout\nno limit\nno limit\nignored the cancel\nsame time\n\
-         complete\ncomplete\ncomplete\nfailed\ncancelled True\nrefused\nrefused\nrefused\n"
+         complete\ncomplete\ncomplete\nfailed\ncancelled True\n\
+         refused\nrefused\nrefused\nrefused\nrefused\nrefused\n"
     );
     assert!(host.slept < 100_000, "{}", host.slept);
 }
@@ -359,6 +368,13 @@ async def main():
         await asyncio.sleep_ms(milliseconds)
         task.cancel()
         print(await outcome(task))
+    # A task that waits for its child refuses a cancel by it: this cancel does not count.
+    async def child(parent):
+        await asyncio.sleep_ms(1)
+        print(raises(RuntimeError, parent.cancel))
+        await asyncio.sleep_ms(100)
+    task = asyncio.create_task(child(asyncio.current_task()))
+    print(await outcome(asyncio.wait_for_ms(task, 10)))
     for inner, outer in ((10, 10), (10, 20), (20, 10)):
         print(await outcome(asyncio.wait_for_ms(asyncio.wait_for_ms(slow(), inner), outer)))
     # `wait_for` gives the lock to its caller, or nobody has it.
@@ -374,7 +390,8 @@ asyncio.run(main())
 ";
     assert_eq!(
         check(script),
-        "cancelled\ncancelled\ncancelled\ntimeout\ntimeout\ntimeout\n"
+        "cancelled\ncancelled\ncancelled\ncannot cancel the current task\ntimeout\n\
+         timeout\ntimeout\ntimeout\n"
     );
 }
 
