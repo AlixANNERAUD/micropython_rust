@@ -410,3 +410,7 @@
 "global x\x0a"
 "del x\x0a"
 "assert False, "
+"host.thing(3)"
+".apply(lambda o: o)"
+"with host.thing(1) as t:\x0a "
+"for x in host.thing(2):\x0a "

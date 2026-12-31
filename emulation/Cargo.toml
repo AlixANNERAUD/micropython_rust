@@ -27,6 +27,7 @@ all = [
     "random",
     "environment",
     "dynamic-modules",
+    "bytecode",
 ]
 import = ["micropython/import"]
 files = ["micropython/files"]
@@ -42,6 +43,7 @@ extended-methods = ["micropython/extended-methods"]
 random = ["micropython/random"]
 environment = ["micropython/environment"]
 dynamic-modules = ["micropython/dynamic-modules"]
+bytecode = ["dynamic-modules", "micropython/bytecode"]
 
 [dependencies]
 micropython = { path = "../crates/micropython" }

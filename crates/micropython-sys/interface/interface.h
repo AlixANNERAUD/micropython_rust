@@ -56,9 +56,10 @@ enum {
     MICROPYTHON_SYNTAX_ERROR,
     MICROPYTHON_TYPE_ERROR,
     MICROPYTHON_VALUE_ERROR,
+    MICROPYTHON_STOP_ITERATION,
 };
 // The kind of module that `module` gives.
-enum { MICROPYTHON_MODULE_NONE, MICROPYTHON_MODULE_RUST };
+enum { MICROPYTHON_MODULE_NONE, MICROPYTHON_MODULE_RUST, MICROPYTHON_MODULE_BYTECODE };
 
 // What `status` writes: the size of a file, and the time of its last change in seconds since 1970, or a
 // negative number if the time is not known.
@@ -144,8 +145,11 @@ typedef struct {
     //
     // A module for a name that is not loaded, at its `import`: `MICROPYTHON_MODULE_NONE` if there is
     // none. For `MICROPYTHON_MODULE_RUST`, `*data` is the table for `lookup`, and `*length` has no
-    // meaning. The table must stay valid until `micropython_stop`. The name comes from the
-    // script: it can hold any byte, also a dot, and it is UTF-8 only if the script gave UTF-8.
+    // meaning. For `MICROPYTHON_MODULE_BYTECODE`, which needs the feature `bytecode`, `*data` and
+    // `*length` are the unchanged output of `mpy-cross` of the same release. MicroPython does not verify
+    // it: other data can corrupt memory. Both must stay valid and unchanged until `micropython_stop`. The
+    // name comes from the script: it can hold any byte, also a dot, and it is UTF-8 only if the script
+    // gave UTF-8.
     int32_t (*module)(void *host, const uint8_t *name, size_t name_length, const void **data, size_t *length);
 } micropython_functions_t;
 
@@ -186,6 +190,17 @@ int32_t micropython_get_global(const uint8_t *name, size_t length, micropython_c
 int32_t micropython_set_global(const uint8_t *name, size_t length, const micropython_cell_t *value, micropython_cell_t **result);
 // Make a module whose names come from `lookup`. It raises `ValueError` if the module exists.
 int32_t micropython_new_module(const uint8_t *name, size_t length, const void *table, micropython_cell_t **result);
+
+// As `lookup` of `micropython_functions_t`: it finds a name in a table, and can call this interface.
+typedef int32_t (*micropython_lookup_t)(const void *table, const uint8_t *name, size_t length, micropython_cell_t **result);
+// Make an object of a class. The interpreter reads each attribute of the object with `lookup` from
+// `table`, and a function that `lookup` gives is a method: the object is its first argument. `table`
+// and `lookup` must stay valid until `micropython_stop`. All calls must give the same `lookup`.
+// `name` is the name of the class for the text of the object, at most 255 bytes of valid UTF-8.
+int32_t micropython_new_instance(micropython_lookup_t lookup, const void *table, const uint8_t *name, size_t length, size_t number, micropython_cell_t **result);
+// Write the number of an object that `micropython_new_instance` made with `table`. It raises
+// `TypeError` for another object.
+int32_t micropython_instance_number(const micropython_cell_t *object, const void *table, size_t *number, micropython_cell_t **result);
 
 int32_t micropython_new_constant(int32_t constant, micropython_cell_t **result);
 // Without the feature `big-integers`, a large value raises `OverflowError`.

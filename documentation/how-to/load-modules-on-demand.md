@@ -4,7 +4,8 @@
 its name for the first time. Use it when a script uses only some of your modules: a module takes no heap before
 its import.
 
-To write the modules, see [how to write a Python module in Rust](write-a-module.md).
+To write the modules, see [how to write a Python module in Rust](write-a-module.md). For a module in Python, see
+[how to run a module as bytecode](run-bytecode.md).
 
 ## 1. Turn on the feature
 

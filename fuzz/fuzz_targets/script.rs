@@ -2,9 +2,10 @@
 //! run a simple script.
 //!
 //! The last byte of the input selects the size of the heap. The other bytes are the script, which
-//! can use the module `host` without an `import`. They are also the file `module.py`, the input of
-//! `input()`, the source of the random bytes and the environment variable `SCRIPT`. For an odd last
-//! byte, the script runs as this file. The host also gives the module `lazy` at its import.
+//! can use the module `host` without an `import`, and the objects of `host.thing`. They are also
+//! the file `module.py`, the input of `input()`, the source of the random bytes and the environment
+//! variable `SCRIPT`. For an odd last byte, the script runs as this file. The host also gives the
+//! module `lazy` at its import, and the module `counter` as bytecode.
 //!
 //! A null byte ends the script. Each byte after it is the number of calls of `poll` before the next
 //! `KeyboardInterrupt`.
@@ -14,6 +15,7 @@
 use core::fmt::{self, Write};
 use core::mem::MaybeUninit;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use libfuzzer_sys::fuzz_target;
 use micropython::*;
@@ -74,7 +76,11 @@ impl Host for Script<'_> {
     }
 
     fn module(&mut self, name: &str) -> Option<ModuleSource> {
-        (name == "lazy").then_some(ModuleSource::Rust(&HOST))
+        match name {
+            "lazy" => Some(ModuleSource::Rust(&HOST)),
+            "counter" => Some(ModuleSource::Bytecode(COUNTER)),
+            _ => None,
+        }
     }
 
     fn environment_variable(&mut self, name: &str) -> Option<&str> {
@@ -321,16 +327,72 @@ fn run<'python>(python: Python<'python>, arguments: Arguments<'_, 'python>) -> O
     }
 }
 
+/// The turns that `__next__` has left for this input. Without a limit, `sum` of an object does not end.
+static TURNS: AtomicUsize = AtomicUsize::new(0);
+
+static THING: Class = Class {
+    name: "Thing",
+    entries: &[
+        ("apply", Member::method(&apply)),
+        ("number", Member::method(&get)),
+        ("__enter__", Member::method(&enter)),
+        ("__exit__", Member::method(&exit)),
+        ("__next__", Member::method(&next)),
+        ("size", Member::Integer(1)),
+    ],
+};
+
+/// `host.thing(number)`
+fn thing<'python>(python: Python<'python>, arguments: Arguments<'_, 'python>) -> Outcome<'python> {
+    python.instance(&THING, arguments.get(0)?.extract()?)
+}
+
+/// `thing.apply(function)`: a method that calls Python with its object.
+fn apply<'python>(_: Python<'python>, arguments: Arguments<'_, 'python>) -> Outcome<'python> {
+    arguments.get(1)?.call(&[&arguments.get(0)?])
+}
+
+fn get<'python>(python: Python<'python>, arguments: Arguments<'_, 'python>) -> Outcome<'python> {
+    python.object(arguments.get(0)?.number(&THING)?)
+}
+
+fn enter<'python>(python: Python<'python>, arguments: Arguments<'_, 'python>) -> Outcome<'python> {
+    python.object(&arguments.get(0)?)
+}
+
+/// An object with an odd number suppresses the exception.
+fn exit<'python>(python: Python<'python>, arguments: Arguments<'_, 'python>) -> Outcome<'python> {
+    python.object(arguments.get(0)?.number(&THING)? % 2 == 1)
+}
+
+fn next<'python>(python: Python<'python>, arguments: Arguments<'_, 'python>) -> Outcome<'python> {
+    let number = arguments.get(0)?.number(&THING)?;
+    TURNS
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |turns| {
+            turns.checked_sub(1)
+        })
+        .map_err(|_| python.error(ExceptionKind::StopIteration, ""))?;
+    python.object(number)
+}
+
 const HOST: Module = Module {
     name: "host",
     entries: &[
         ("call", Value::Function(Function(&call))),
         ("convert", Value::Function(Function(&convert))),
         ("run", Value::Function(Function(&run))),
+        ("thing", Value::Function(Function(&thing))),
         ("number", Value::Integer(-7)),
         ("ratio", Value::Float(0.5)),
         ("name", Value::Text("host")),
     ],
+};
+
+// SAFETY: `tools/compile-bytecode.sh` makes the file with `mpy-cross`.
+const COUNTER: Bytecode = unsafe {
+    Bytecode::new(include_bytes!(
+        "../../crates/micropython/tests/api/bytecode/counter.mpy"
+    ))
 };
 
 /// `None`: the heap is too small for the interpreter and its module.
@@ -368,6 +430,7 @@ fuzz_target!(|data: &[u8]| {
     let end = source.iter().position(|&byte| byte == 0);
     let (source, interrupts) = source.split_at(end.unwrap_or(source.len()));
     let text = String::from_utf8_lossy(source);
+    TURNS.store(100, Ordering::Relaxed);
     // A heap of the exact size, so that AddressSanitizer finds an access after its end.
     let size = LARGEST_HEAP - usize::from(selector ^ b'\n') * 248;
     let mut heap = vec![MaybeUninit::uninit(); size];

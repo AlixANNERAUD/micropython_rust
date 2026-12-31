@@ -83,7 +83,8 @@ impl<'python> Object<'python> {
     ///
     /// # Errors
     ///
-    /// `AttributeError` if it does not exist.
+    /// `AttributeError` if it does not exist. `RuntimeError` if the name has more than 255 bytes or
+    /// the interpreter has too many names.
     pub fn attribute(&self, name: &str) -> Result<Object<'python>, Error<'python>> {
         // SAFETY: The object owns its cell, and the name is valid during the call.
         unsafe {

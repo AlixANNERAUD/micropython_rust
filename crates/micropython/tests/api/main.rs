@@ -1,5 +1,8 @@
 //! Tests of the safe API, one module for each topic.
 
+#[cfg(feature = "bytecode")]
+mod bytecode;
+mod class;
 mod classes;
 mod common;
 mod conversions;

@@ -24,6 +24,45 @@ MP_NORETURN void micropython_abort(void) {
     nlr_jump_abort();
 }
 
+// UPSTREAM(#62): some places of MicroPython keep the number of a name in 16 bits: the name of each
+// function and class, and with `bytecode` each name in the code. A larger number would there become
+// another name. Thus no name has a larger number. The tests with `collect-always` have a small limit,
+// because the time to add a name increases with the number of names.
+#if MICROPYTHON_FEATURE_COLLECT_ALWAYS
+#define LARGEST_NAME (5000)
+#else
+#define LARGEST_NAME (UINT16_MAX)
+#endif
+
+// Refuse a new name before MicroPython adds it. A name that exists has a permitted number.
+static void check_name(const char *text, size_t length) {
+    const qstr_pool_t *pool = MP_STATE_VM(last_pool);
+    if (pool->total_prev_len + pool->len > LARGEST_NAME && qstr_find_strn(text, length) == MP_QSTRnull) {
+        mp_raise_msg(&mp_type_RuntimeError, MP_ERROR_TEXT("too many names"));
+    }
+}
+
+// The build script gives the names `micropython_add_...` to the functions of `qstr.c`.
+qstr micropython_add_name(const char *text, size_t length);
+qstr qstr_from_strn(const char *text, size_t length) {
+    check_name(text, length);
+    return micropython_add_name(text, length);
+}
+
+qstr qstr_from_str(const char *text) {
+    return qstr_from_strn(text, strlen(text));
+}
+
+#if MICROPYTHON_FEATURE_BYTECODE
+// The text of this name stays in the bytecode.
+qstr micropython_add_static_name(const char *text, size_t length);
+qstr qstr_from_strn_static(const char *text, size_t length);
+qstr qstr_from_strn_static(const char *text, size_t length) {
+    check_name(text, length);
+    return micropython_add_static_name(text, length);
+}
+#endif
+
 // Raise an exception if the stack has no space for `size` bytes.
 size_t micropython_check_stack(size_t size) {
     mp_uint_t usage = mp_cstack_usage();

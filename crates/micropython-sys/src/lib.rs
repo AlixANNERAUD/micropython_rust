@@ -52,6 +52,8 @@ pub const DICTIONARY: i32 = 1;
 pub const MODULE_NONE: i32 = 0;
 /// Module of the host: a table for [`Functions::lookup`].
 pub const MODULE_RUST: i32 = 1;
+/// Module of the host: bytecode (feature `bytecode`).
+pub const MODULE_BYTECODE: i32 = 2;
 
 /// Output of `str(object)`.
 pub const PRINT_STRING: i32 = 0;
@@ -113,6 +115,8 @@ pub const SYNTAX_ERROR: i32 = 10;
 pub const TYPE_ERROR: i32 = 11;
 /// Exception type: `ValueError`.
 pub const VALUE_ERROR: i32 = 12;
+/// Exception type: `StopIteration`.
+pub const STOP_ITERATION: i32 = 13;
 
 /// Operation of `change_path`: make a directory.
 pub const CHANGE_CREATE_DIRECTORY: i32 = 0;
@@ -235,9 +239,11 @@ pub struct Functions {
         name_length: usize,
         value_length: *mut usize,
     ) -> *const u8,
-    /// Give a module for a name that is not loaded: [`MODULE_NONE`], or [`MODULE_RUST`] with the
-    /// table in `*data`. The table must stay valid until `micropython_stop`. `*length` has no
-    /// meaning for [`MODULE_RUST`]. Only the feature `dynamic-modules` calls this function.
+    /// Give a module for a name that is not loaded: [`MODULE_NONE`], [`MODULE_RUST`] with the
+    /// table in `*data`, or [`MODULE_BYTECODE`] with the bytes in `*data` and `*length`. The table
+    /// or the bytes must stay valid until `micropython_stop`. `*length` has no meaning for
+    /// [`MODULE_RUST`]. The bytes must be the unchanged output of `mpy-cross` of the same release:
+    /// other data can corrupt memory. Only the feature `dynamic-modules` calls this function.
     pub module: extern "C" fn(
         host: *mut c_void,
         name: *const u8,
@@ -298,6 +304,31 @@ unsafe extern "C" {
         name: *const u8,
         length: usize,
         table: *const c_void,
+        result: *mut *mut Cell,
+    ) -> i32;
+
+    /// Make an object of a class. `lookup` finds its attributes in `table`, and a function that it
+    /// gives is a method. Both must stay valid until [`micropython_stop`], and all calls must give
+    /// the same `lookup`. The name is UTF-8 text of at most 255 bytes.
+    pub fn micropython_new_instance(
+        lookup: extern "C" fn(
+            table: *const c_void,
+            name: *const u8,
+            length: usize,
+            result: *mut *mut Cell,
+        ) -> i32,
+        table: *const c_void,
+        name: *const u8,
+        length: usize,
+        number: usize,
+        result: *mut *mut Cell,
+    ) -> i32;
+    /// Write the number of an object of the class `table`. [`EXCEPTION`] with a `TypeError` for
+    /// another object.
+    pub fn micropython_instance_number(
+        object: *const Cell,
+        table: *const c_void,
+        number: *mut usize,
         result: *mut *mut Cell,
     ) -> i32;
 

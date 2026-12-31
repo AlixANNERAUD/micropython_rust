@@ -82,7 +82,12 @@ impl Host for Console {
     }
 
     fn module(&mut self, name: &str) -> Option<ModuleSource> {
-        (name == "lazy").then_some(ModuleSource::Rust(&NEST))
+        match name {
+            "lazy" => Some(ModuleSource::Rust(&NEST)),
+            "counter" => Some(ModuleSource::Bytecode(COUNTER_AND_OBJECTS[0])),
+            "objects" => Some(ModuleSource::Bytecode(COUNTER_AND_OBJECTS[1])),
+            _ => None,
+        }
     }
 
     fn poll(&mut self) -> Control {
@@ -246,6 +251,19 @@ const NEST: Module = Module {
         ("hold", Value::Function(Function(&hold))),
         ("floats", Value::Function(Function(&floats))),
     ],
+};
+
+// SAFETY: `tools/compile-bytecode.sh` makes the files with `mpy-cross`.
+#[expect(unsafe_code)]
+const COUNTER_AND_OBJECTS: [Bytecode; 2] = unsafe {
+    [
+        Bytecode::new(include_bytes!(
+            "../../crates/micropython/tests/api/bytecode/counter.mpy"
+        )),
+        Bytecode::new(include_bytes!(
+            "../../crates/micropython/tests/api/bytecode/objects.mpy"
+        )),
+    ]
 };
 
 // The tests.
@@ -468,6 +486,35 @@ x = nest.hold(str(1) * 30, [str(2) * 30])
 if x != ('1' * 30, ['2' * 30]):
     raise ValueError(x)"
         ));
+        Ok(())
+    })
+}
+
+/// The level of each pin of `PIN`.
+static PINS: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
+
+/// `pin.set(level)`: make much garbage, then read the object. Only the C code holds it.
+fn set<'python>(
+    python: Python<'python>,
+    arguments: Arguments<'_, 'python>,
+) -> Result<Object<'python>, Error<'python>> {
+    python.execute(CHURN)?;
+    let pin = &PINS[arguments.get(0)?.number(&PIN)?];
+    pin.store(arguments.get(1)?.extract()?, Ordering::Relaxed);
+    python.none()
+}
+
+static PIN: Class = Class {
+    name: "Pin",
+    entries: &[("set", Member::method(&set))],
+};
+
+fn script_uses_an_object(heap: &mut Heap) -> Check {
+    with(heap, &mut Console::new(), |python| {
+        let pin = ok!(python.instance(&PIN, 1));
+        ok!(python.set_global("pin", pin));
+        ok!(python.execute("set = pin.set\ndel pin\nset(5)"));
+        check!(PINS[1].load(Ordering::Relaxed) == 5);
         Ok(())
     })
 }
@@ -732,6 +779,25 @@ assert lazy is again"
     })
 }
 
+fn host_gives_bytecode(heap: &mut Heap) -> Check {
+    let mut console = Console::new();
+    with(heap, &mut console, |python| {
+        ok!(python.execute(
+            "import counter
+c = counter.Counter(2)
+print(counter.add(2, 3), list(c.rest()), counter.NAMES[1])
+try: c.next()
+except ValueError as error: print(error)
+c = counter = None
+import objects
+print(objects.total)"
+        ));
+        Ok(())
+    })?;
+    check!(console.output.bytes() == b"5 [1, 2] two\nthe counter is at its limit, 2\n39800\n");
+    Ok(())
+}
+
 fn start_stop_start(heap: &mut Heap) -> Check {
     let mut second = [MaybeUninit::uninit(); 4096];
     for _ in 0..3 {
@@ -766,6 +832,10 @@ fn program() -> i32 {
         ("objects that Rust holds stay alive", objects_stay_alive),
         ("arguments that C holds stay alive", arguments_stay_alive),
         (
+            "a script uses an object of the program",
+            script_uses_an_object,
+        ),
+        (
             "floating-point registers survive an exception",
             floats_survive_exception,
         ),
@@ -783,6 +853,7 @@ fn program() -> i32 {
         ("a memory error has its place", memory_error_has_its_place),
         ("start, stop, start", start_stop_start),
         ("the host gives a module", host_gives_a_module),
+        ("the host gives bytecode", host_gives_bytecode),
         (
             "random numbers and environment variables",
             random_and_environment,

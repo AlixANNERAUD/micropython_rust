@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 /// Each Cargo feature. `mpconfigport.h` reads `MICROPYTHON_FEATURE_<NAME>`.
-const FEATURES: [&str; 15] = [
+const FEATURES: [&str; 16] = [
     "IMPORT",
     "FILES",
     "FLOAT",
@@ -25,6 +25,7 @@ const FEATURES: [&str; 15] = [
     "RANDOM",
     "ENVIRONMENT",
     "DYNAMIC_MODULES",
+    "BYTECODE",
     "COLLECT_ALWAYS",
 ];
 
@@ -391,8 +392,13 @@ fn main() {
     // `interface/interface.c` has the two functions that these files call for a traceback.
     let tracebacks = ["py/vm.c", "py/obj.c"].map(|path| micropython.join(path));
     sources.retain(|path| !tracebacks.contains(path));
-    for object in build
-        .clone()
+    let mut traced = build.clone();
+    if feature("BYTECODE") {
+        // UPSTREAM(#58): the opcode for a slice. `interface/bytecode.c` has the reason. `obj.c` does not
+        // read the option.
+        traced.define("MICROPY_PY_BUILTINS_SLICE", "1");
+    }
+    for object in traced
         .define(
             "mp_obj_exception_add_traceback",
             "micropython_add_traceback",
@@ -418,6 +424,38 @@ fn main() {
             .file(import)
             .compile_intermediates()
         {
+            build.object(object);
+        }
+    }
+
+    // `interface/port.c` has the functions that add a name. They check its number, and
+    // call these functions.
+    let names = micropython.join("py/qstr.c");
+    sources.retain(|path| *path != names);
+    let mut named = build.clone();
+    named
+        .define("qstr_from_str", "micropython_unused_from_str")
+        .define("qstr_from_strn", "micropython_add_name")
+        .define("qstr_from_strn_static", "micropython_add_static_name")
+        .file(names);
+    // The loader of bytecode. `mpconfigport.h` says why the other files do not have its option. With
+    // `MICROPY_VFS_ROM`, names, strings and code stay in the data of the program. For all files, this
+    // option needs a file system of MicroPython. `interface/bytecode.c` has the two functions.
+    let mut loader = build.clone();
+    if feature("BYTECODE") {
+        let source = micropython.join("py/persistentcode.c");
+        sources.retain(|path| *path != source);
+        loader
+            .define("mp_reader_try_read_rom", "micropython_checked_try_read_rom")
+            .define("mp_obj_new_tuple", "micropython_checked_new_tuple")
+            .file(source);
+        for part in [&mut named, &mut loader] {
+            part.define("MICROPY_PERSISTENT_CODE_LOAD", "1")
+                .define("MICROPY_VFS_ROM", "1");
+        }
+    }
+    for part in [named, loader] {
+        for object in part.compile_intermediates() {
             build.object(object);
         }
     }
