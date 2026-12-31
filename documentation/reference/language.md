@@ -114,6 +114,9 @@ With `files`, these results also differ from CPython:
 - The time is 0 if the program does not know it, or if it does not fit: a 32-bit target needs `big-integers`. A size
   that does not fit raises `OverflowError`.
 - The program decides what `os.rename` does when the new path exists.
+
+With `socket`, these results also differ from CPython:
+
 - `socket.socket` is a function, not a class: no subclass, no `isinstance`, and no keyword argument. The family and the
   protocol have no effect. An address is `(host, port)` only, with a port as an integer, also for IPv6.
 - `socket.getaddrinfo` does not resolve a name. It gives one entry with the same host and port.
@@ -128,6 +131,8 @@ With `files`, these results also differ from CPython:
   `TimeoutError`. The time is for one operation of the program, not for a complete `read` or `sendall`. After a timeout
   in such a method, the data that it already received is lost. A host without a clock has no timeout.
 - A socket that the script does not close stays open until the program closes it, after `Interpreter::run`.
+- A socket that waits stops all tasks of `asyncio`. In a task, use `settimeout(0)`, and `await asyncio.sleep_ms(10)`
+  before each new attempt.
 
 ## Objects of the program
 

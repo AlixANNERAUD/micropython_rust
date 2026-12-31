@@ -77,6 +77,7 @@ A task is a coroutine, which `async def` defines. `asyncio.run` runs one corouti
 - `task.cancel()` raises `asyncio.CancelledError` in the task.
 
 A task runs until it waits. A task that loops without `await` keeps all other tasks from running.
+A [socket](give-network-access.md) that waits does the same: use `settimeout(0)` in a task.
 
 When `run` ends, the tasks that did not end stop, and their `finally` blocks do not run. Cancel a task and await it if
 its clean-up is necessary:

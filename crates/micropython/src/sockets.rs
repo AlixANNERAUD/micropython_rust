@@ -54,6 +54,10 @@ pub trait Sockets {
     fn receive(&mut self, socket: SocketNumber, buffer: &mut [u8]) -> Result<usize, ErrorNumber>;
 
     /// Close the socket. After this call, [`open`](Sockets::open) can give its number again.
+    ///
+    /// A script expects that the data of an earlier [`send`](Sockets::send) still arrives. If your
+    /// network stack drops this data when it closes a socket, give
+    /// [`ErrorNumber::NOT_READY`] until all of it is sent.
     fn close(&mut self, socket: SocketNumber) -> Result<(), ErrorNumber>;
 }
 

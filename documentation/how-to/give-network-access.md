@@ -59,8 +59,9 @@ impl Host for Network {
 /// The number of an error. On Linux, it is the number that a script expects.
 fn number(error: io::Error) -> ErrorNumber {
     match error.kind() {
-        // The interpreter calls `poll`, then the function again.
-        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => ErrorNumber::NOT_READY,
+        // The end of the short time below, or a signal. The interpreter calls `poll`, then the function
+        // again. `TimedOut` is not here: it is the error of a host that does not answer.
+        io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted => ErrorNumber::NOT_READY,
         _ => error.raw_os_error().map_or(ErrorNumber::INPUT_OUTPUT, ErrorNumber),
     }
 }
