@@ -241,6 +241,27 @@ fn host_without_a_network() {
     assert_eq!(host.0, b"95\n");
 }
 
+/// The methods of a stream, as in common scripts of MicroPython.
+#[test]
+fn stream() {
+    let mut network = Network::receiving(b"first\nsecond\nrest of the data");
+    network.block = 3;
+    let script = "
+with socket.socket() as s:
+    s.connect(('example.com', 80))
+    f = s.makefile('rwb', 0)
+    print(f is s, f.write(b'request'), f.write(b'abc', 2))
+    print(f.readline(), f.readline(-1), f.readline(None), f.read(2))
+    print(f.read(3), f.readline(2), s.read(), s.read(), s.read(None))
+";
+    assert_eq!(
+        output(&mut network, script),
+        "True 7 2\nb'first\\n' b'second\\n' b'rest of the data' b''\nb'' b'' b'' b'' b''\n"
+    );
+    assert_eq!(network.sent, b"requestab");
+    assert!(network.open.is_empty());
+}
+
 /// The interpreter calls `poll`, then the function again with the same arguments.
 #[test]
 fn operations_that_are_not_ready() {
