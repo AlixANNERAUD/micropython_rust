@@ -26,6 +26,7 @@ all = [
     "extended-methods",
     "random",
     "environment",
+    "dynamic-modules",
 ]
 import = ["micropython/import"]
 files = ["micropython/files"]
@@ -40,6 +41,7 @@ extended-language = ["micropython/extended-language"]
 extended-methods = ["micropython/extended-methods"]
 random = ["micropython/random"]
 environment = ["micropython/environment"]
+dynamic-modules = ["micropython/dynamic-modules"]
 
 [dependencies]
 micropython = { path = "../crates/micropython" }

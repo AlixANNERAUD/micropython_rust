@@ -80,8 +80,9 @@ pub trait Host {
         None
     }
 
-    /// Give a module at the `import` of a name that is not loaded. The order of the search is: the
-    /// loaded modules, the built-in modules, this function, then the files. `None`: the interpreter
+    /// Give a module at the `import` of a name that is not loaded (feature `dynamic-modules`).
+    /// Without the feature, the interpreter does not call this function. The order of the search is:
+    /// the loaded modules, the built-in modules, this function, then the files. `None`: the interpreter
     /// looks for a file, and raises `ImportError` if there is none. It calls the function again at
     /// the next `import` of the name.
     ///
@@ -229,8 +230,9 @@ extern "C" fn poll(pointer: *mut c_void) -> bool {
     unsafe { host(pointer) }.poll().is_break()
 }
 
-// Without the feature `random` or `environment`, only a program that turns it on for `micropython-sys`
-// alone can call these functions. They are then empty, to save flash.
+// Without the feature `random`, `environment` or `dynamic-modules`, only a program that turns it on
+// for `micropython-sys` alone can call these functions, or `module` below. They are then empty, to
+// save flash.
 
 extern "C" fn random(pointer: *mut c_void, buffer: *mut u8, length: usize) -> i32 {
     // SAFETY: The C code gives the pointer of `run`, and an initialized buffer that nothing else
@@ -277,8 +279,9 @@ extern "C" fn module(
     let (host, name) = unsafe { (host(pointer), slice(name, name_length)) };
     // MicroPython can give a name with a dot: a complete dotted name without the feature `import`,
     // or a first part that starts with a dot.
-    let source = core::str::from_utf8(name)
-        .ok()
+    let source = cfg!(feature = "dynamic-modules")
+        .then_some(name)
+        .and_then(|name| core::str::from_utf8(name).ok())
         .filter(|name| name.bytes().all(|byte| byte != b'.'))
         .and_then(|name| host.module(name));
     match source {

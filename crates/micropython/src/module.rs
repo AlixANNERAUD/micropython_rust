@@ -55,7 +55,7 @@ pub enum Value<'environment> {
     Function(Function<'environment>),
 }
 
-/// What [`Host::module`](crate::Host::module) gives for a name.
+/// What [`Host::module`](crate::Host::module) gives for a name (feature `dynamic-modules`).
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub enum ModuleSource {

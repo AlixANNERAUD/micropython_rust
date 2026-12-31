@@ -6,7 +6,15 @@ its import.
 
 To write the modules, see [how to write a Python module in Rust](write-a-module.md).
 
-## Give the modules to the interpreter
+## 1. Turn on the feature
+
+```sh
+cargo add micropython --features dynamic-modules
+```
+
+Without `dynamic-modules`, the interpreter does not call `Host::module`.
+
+## 2. Give the modules to the interpreter
 
 Put the modules in a constant table, which stays in flash. Implement `Host::module`:
 

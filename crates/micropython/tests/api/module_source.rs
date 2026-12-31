@@ -126,9 +126,6 @@ fn dotted_name() {
         let message = "ImportError: no module named 'plugin.part'";
         import_error(&mut python, "import plugin.part", message);
         import_error(&mut python, "from plugin.part import x", message);
-        // The same for a registered module.
-        let message = "ImportError: no module named 'board.part'";
-        import_error(&mut python, "import board.part", message);
         // The first part of a name can start with a dot.
         for name in [".", ".plugin", "..", "a\\x00.plugin"] {
             let error = python

@@ -180,7 +180,7 @@ pub struct Functions {
     ) -> *const u8,
     /// Give a module for a name that is not loaded: [`MODULE_NONE`], or [`MODULE_RUST`] with the
     /// table in `*data`. The table must stay valid until `micropython_stop`. `*length` has no
-    /// meaning for [`MODULE_RUST`].
+    /// meaning for [`MODULE_RUST`]. Only the feature `dynamic-modules` calls this function.
     pub module: extern "C" fn(
         host: *mut c_void,
         name: *const u8,

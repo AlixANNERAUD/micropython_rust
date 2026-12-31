@@ -24,6 +24,7 @@ struct GiveFilesToScripts;
 #[doc = include_str!("../documentation/how-to/write-a-module.md")]
 struct WriteAModule;
 
+#[cfg(feature = "dynamic-modules")]
 #[doc = include_str!("../documentation/how-to/load-modules-on-demand.md")]
 struct LoadModulesOnDemand;
 

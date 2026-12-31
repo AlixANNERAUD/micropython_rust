@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 /// Each Cargo feature. `mpconfigport.h` reads `MICROPYTHON_FEATURE_<NAME>`.
-const FEATURES: [&str; 14] = [
+const FEATURES: [&str; 15] = [
     "IMPORT",
     "FILES",
     "FLOAT",
@@ -24,6 +24,7 @@ const FEATURES: [&str; 14] = [
     "EXTENDED_METHODS",
     "RANDOM",
     "ENVIRONMENT",
+    "DYNAMIC_MODULES",
     "COLLECT_ALWAYS",
 ];
 
@@ -387,37 +388,36 @@ fn main() {
         }
     }
 
-    // `interface/interface.c` has the functions that these files call under another name: for a
-    // traceback, and for a module.
-    for (names, renames) in [
-        (
-            &["py/vm.c", "py/obj.c"][..],
-            [
-                (
-                    "mp_obj_exception_add_traceback",
-                    "micropython_add_traceback",
-                ),
-                (
-                    "mp_obj_exception_get_traceback",
-                    "micropython_get_traceback",
-                ),
-            ],
-        ),
-        (
-            &["py/builtinimport.c"][..],
-            [
-                ("mp_module_get_builtin", "micropython_find_module"),
-                ("mp_load_method_maybe", "micropython_load_path"),
-            ],
-        ),
-    ] {
-        let paths: Vec<_> = names.iter().map(|path| micropython.join(path)).collect();
-        sources.retain(|path| !paths.contains(path));
-        let mut renamed = build.clone();
-        for (name, other) in renames {
-            renamed.define(name, other);
-        }
-        for object in renamed.files(paths).compile_intermediates() {
+    // `interface/interface.c` has the two functions that these files call for a traceback.
+    let tracebacks = ["py/vm.c", "py/obj.c"].map(|path| micropython.join(path));
+    sources.retain(|path| !tracebacks.contains(path));
+    for object in build
+        .clone()
+        .define(
+            "mp_obj_exception_add_traceback",
+            "micropython_add_traceback",
+        )
+        .define(
+            "mp_obj_exception_get_traceback",
+            "micropython_get_traceback",
+        )
+        .files(tracebacks)
+        .compile_intermediates()
+    {
+        build.object(object);
+    }
+
+    // With `dynamic-modules`, `builtinimport.c` calls two functions of `interface/interface.c`.
+    if feature("DYNAMIC_MODULES") {
+        let import = micropython.join("py/builtinimport.c");
+        sources.retain(|path| *path != import);
+        for object in build
+            .clone()
+            .define("mp_module_get_builtin", "micropython_find_module")
+            .define("mp_load_method_maybe", "micropython_load_path")
+            .file(import)
+            .compile_intermediates()
+        {
             build.object(object);
         }
     }

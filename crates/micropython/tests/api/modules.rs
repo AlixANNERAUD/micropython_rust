@@ -52,6 +52,32 @@ fn table() {
     assert_eq!(host.text(), "-30 the board 0 6\nFalse\n");
 }
 
+/// `import` reads `__path__` of the parent. Without `dynamic-modules`, the table raises for it.
+#[test]
+fn submodule_of_a_table() {
+    let expected = if cfg!(all(feature = "import", not(feature = "dynamic-modules"))) {
+        "AttributeError: module has no attribute '__path__'"
+    } else {
+        "ImportError: no module named 'board.part'"
+    };
+    with_module(&mut TestHost::default(), &BOARD, |python| {
+        let error = python.execute("import board.part").unwrap_err();
+        assert_eq!(error.to_string(), expected);
+    });
+}
+
+/// With an empty `sys.path` and the feature `import`, MicroPython does not look in the loaded
+/// modules. `dynamic-modules` finds a module with a table there.
+#[cfg(feature = "sys")]
+#[test]
+fn table_with_an_empty_path() {
+    let found = cfg!(any(feature = "dynamic-modules", not(feature = "import")));
+    with_module(&mut TestHost::default(), &BOARD, |python| {
+        python.execute("import sys\nsys.path.clear()").unwrap();
+        assert_eq!(python.execute("import board").is_ok(), found);
+    });
+}
+
 #[cfg(feature = "float")]
 #[test]
 fn float_constant() {

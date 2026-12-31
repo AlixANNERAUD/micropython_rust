@@ -60,8 +60,9 @@ Read \`micropython_add_traceback\` in crates/micropython-sys/interface/interface
 that a script can raise, add the file to \`tracebacks\` in build.rs. Then write the new list in $0."
 }
 
-# `build.rs` gives new names to two functions in `py/builtinimport.c`: `micropython_find_module` asks
-# the program for a module, and `micropython_load_path` reads `__path__`.
+# With the feature `dynamic-modules`, `build.rs` gives new names to two functions in
+# `py/builtinimport.c`: `micropython_find_module` asks the program for a module, and
+# `micropython_load_path` reads `__path__`.
 check_modules() {
   files="$(cd "$submodule" && grep -rlw mp_module_get_builtin --include='*.c' py extmod shared |
     LC_ALL=C sort | tr '\n' ' ')"

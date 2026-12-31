@@ -33,6 +33,7 @@ features = [
     "extended-methods",
     "random",
     "environment",
+    "dynamic-modules",
 ]
 
 [profile.release]

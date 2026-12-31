@@ -571,6 +571,8 @@ static mp_obj_t add_module(qstr name, const void *table) {
     return MP_OBJ_FROM_PTR(module);
 }
 
+#if MICROPYTHON_FEATURE_DYNAMIC_MODULES
+
 // The build script gives this name to the calls of `mp_module_get_builtin` in `builtinimport.c`.
 // A name that is not a built-in module can be a module of the program.
 mp_obj_t micropython_find_module(qstr name, bool extensible) {
@@ -608,6 +610,8 @@ mp_obj_t micropython_find_module(qstr name, bool extensible) {
 void micropython_load_path(mp_obj_t module, qstr name, mp_obj_t *dest) {
     mp_load_method_protected(module, name, dest, false);
 }
+#endif
+
 #endif
 
 static mp_obj_t new_module_body(const request_t *request) {
